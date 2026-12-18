@@ -1,6 +1,6 @@
 # Zan.Gui.DataTable - 企业级数据表格组件包
 
-使用 `using Zan.Gui.DataTable;` 导入组件，依赖见 `zan.pkg`。需要编辑 Office 工作簿、接入 `Zan.Office.Collab` 或导出分组报表时，可选用 [Zan.Gui.DataTable.Office](../Zan.Gui.DataTable.Office/README.md)。
+使用 `using Zan.Gui.DataTable;` 导入组件，依赖见 `zan.pkg`。需要编辑 Office 工作簿、接入 `Zan.Office.Collab` 或导出分组报表时，可选用 `Zan.Gui.DataTable.Office` (`github:joyspinch/zan-gui-datatable-office`: `README.md`)。
 
 ## 数据与报表约定
 
@@ -11,7 +11,7 @@
 - `GroupReportOptions` 的 `sortColumn` / `filterColumn` 使用聚合列的模型索引，对顶层组生效。`minimum`、`maximum` 为包含边界的范围。`subtotalsBelow` 将展开组的小计放到组末，`hideSingle` 隐藏只有一行的展开组标题，`subtotalLevels` 为空时显示全部层级，层级从 0 起。改完后调用 `options.Apply(st)`。
 - 本地源可以实现 `OrderRows(order, columns, groups, keys, out ends)`，一次处理筛选后的多键排序及分组顺序。输入行号按源顺序排列，返回新行号列表，所有键相等时保持原序。单层分组可返回按序递增的排他结束位置，末项等于结果行数。其余情况 `ends` 置空。返回 `null` 时沿用内置排序。无排序的单列分组继续走内置计数分组。
 - `UsesGroupRanges()` 返回 `true` 时，叶子组不额外构造 `members`。通过 `st.order` 中从 `group.start` 开始的 `group.count` 个位置访问该组成员，折叠不影响范围。
-- `summary = 6` 按同一组的基础聚合值计算，比例的分母为零时返回 0。`summary = 7` 统计当前过滤结果中的勾选行。`GroupAggregateEntry.realValue` 保留小数，未聚合列的条目可以为空。`CustomSummaryProvider.CalculateGroup` 接收排序后的 `[start, end)` 区间。
+- `summary = 6` 按同一组的基础聚合值计算，比例的分母为零时返回 0。`summary = 7` 统计当前过滤结果中的勾选行。`GroupAggregateEntry.realValue` 保留小数，未聚合列的条目可以为空。`CustomSummaryProvider.CalculateGroup` 接收排序后的 ``start, end)` 区间。
 - 远程源不完整时 `st.incomplete` 为真。通过 `DispCount`、`DispRowOf` 读取虚拟位置。服务端总计来自 `QueryResult.Aggregates()`，没有结果的列显示未加载完整。`ExportSnapshot` 全表导出要求数据完整，选区允许导出已加载的单个矩形。失败时可读取 `st.exportError`。文件导出使用同目录临时文件，数据版本变更或取消时放弃替换。异步任务期间不应原地修改未受版本追踪的源或列。
 - 查找框输入时分帧计数，显式 `CommitFind` 完整扫描。大选区在界面上分帧统计，`GetSelectionSummary` 同步给出当前结果。`SelectionSummary.incomplete` 表示选区仍有未加载数据。
 
@@ -73,7 +73,7 @@ int changed = plan.ApplyAtomic();
 
 自定义源可覆写 `TryApplyCells`，在同一事务内核对全部 `before` 并提交全部 `after`，失败须保持源不变。成功后按 `CellEditText` 读取实际存储值供撤销校验。默认实现拒绝整批写入。`ApplyAtomic()` 不会降级为逐格提交。
 
-`AtomicClipboardLimit()` 默认为 0，粘贴与填充逐格写入。实现批量提交的源可以返回正数，要求整批提交并限制变更格数。[协作工作表](../Zan.Gui.DataTable.Office/README.md#批量写入) 的上限为 4096 格。
+`AtomicClipboardLimit()` 默认为 0，粘贴与填充逐格写入。实现批量提交的源可以返回正数，要求整批提交并限制变更格数。[协作工作表` (`github:joyspinch/zan-gui-datatable-office`: `README.md#批量写入`) 的上限为 4096 格。
 
 ## 多级分色表头
 
@@ -134,7 +134,7 @@ datatable::grid { background-color: #39332b; }
 
 按行号定位且不支持插删的源可声明 `UsesPositionKeys()`。未安装业务键提供器时，初次绑定省去逐行键和布尔数组。单选或全选后仅排除一行时只记录一个行号，更多例外按每行一位分配。完整结果的全选、清空和表头勾选状态查询为常数时间。筛选后只批量更改结果内的行。读取选中行请使用 `DataTable.IsSelected`、`DataTable.PrimarySelected` 或 `st.SelectedRowIndices()`，最后一个接口会物化索引列表。
 
-按需生成行的大表可继承 `BackgroundVirtualSource`，参考 [Gallery 工单源](../../examples/gui_gallery/src/VirtualWorkOrders.zan)。每个控件独占一个源，默认从 `BackgroundThreshold = 100000` 行起在后台筛选、稳定排序、分组并计算数据条和汇总。公式、树表、主从详情、透视、转置、自定义汇总和按选中行计数仍走同步路径。普通 `DataSource` 的线程行为保持不变。
+按需生成行的大表可继承 `BackgroundVirtualSource`，参考 `Gallery 工单源` (`github:joyspinch/zan-lang`: `examples/gui_gallery/src/VirtualWorkOrders.zan`)。每个控件独占一个源，默认从 `BackgroundThreshold = 100000` 行起在后台筛选、稳定排序、分组并计算数据条和汇总。公式、树表、主从详情、透视、转置、自定义汇总和按选中行计数仍走同步路径。普通 `DataSource` 的线程行为保持不变。
 
 - 重写 `CreateOrderReader()`。它在界面线程调用，应快速返回与当前版本行数、行号和值一致的独立 `DataSource`。例如工单源只复制行数与编辑过的单元格。工作线程只读取该快照，请勿返回原源、访问控件或共享可变集合。修改内容或调整行数后调用 `DataTable.InvalidateData(st)`。
 - 初次加载或数据变动期间，`st.ShowingPreview` 表示可浏览原序只读预览。同一版本重排期间，`st.ShowingPreviousView` 表示保留上次结果。连续排序会取消旧请求，等待在途任务退出后再为最新请求创建快照。可开启 `st.showStatusBar` 显示提示。
@@ -142,7 +142,7 @@ datatable::grid { background-color: #39332b; }
 
 本地稳定排序在 4096 行起对值域紧凑的整数、整值实数及最多 1024 个不同值的文本尝试计数排序。其他文本按已有单调段归并下标，保持相同值的先后次序。后台计算仍需与匹配行数成比例的行号和排序键空间。
 
-Excel 大表可以直接绑定 [AsyncPagedSheetSource.OpenAsync](../Zan.Gui.DataTable.Office/README.md#后台打开)。打开期间 `st.ShowingPreview` 表示正在按原始顺序展示已解码的只读行。可用 `DataTable.DispCount(st)` 查询可浏览行数。取消或解析失败时撤下预览。文件校验完成后按固定版本读取磁盘快照，在后台完成筛选、分组和排序。应用通过 `OrderProgress` 获取进度，通过 `CancelOrder()` 请求取消。同一数据版本重算期间，`st.ShowingPreviousView` 表示当前仍展示上次结果。此时可继续浏览，复制和导出需等 `DataComplete()` 和 `CanExport()` 都返回 `true`。
+Excel 大表可以直接绑定 `AsyncPagedSheetSource.OpenAsync` (`github:joyspinch/zan-gui-datatable-office`: `README.md#后台打开`)。打开期间 `st.ShowingPreview` 表示正在按原始顺序展示已解码的只读行。可用 `DataTable.DispCount(st)` 查询可浏览行数。取消或解析失败时撤下预览。文件校验完成后按固定版本读取磁盘快照，在后台完成筛选、分组和排序。应用通过 `OrderProgress` 获取进度，通过 `CancelOrder()` 请求取消。同一数据版本重算期间，`st.ShowingPreviousView` 表示当前仍展示上次结果。此时可继续浏览，复制和导出需等 `DataComplete()` 和 `CanExport()` 都返回 `true`。
 
 `BackgroundQuerySource` 适合需要反复筛选、排序和翻页的内存表，默认只读。构造时在调用线程建立快照，大表宜在加载阶段创建。等宽数据按列连续保存字符串引用，返回页面时才构造行对象。不等宽数据保留各行原有长度。修改原列表或行不会影响已创建的快照。
 
@@ -207,7 +207,7 @@ if (!ok) { Console.WriteLine(st.exportError); }
 
 该接口在调用线程逐页读取查询明细，按当前可见列顺序写 UTF-8 BOM 文件。它不切换活动视口，不写入页面缓存，也不根据当前折叠状态省略明细。后端应提供稳定排序和一致的数据版本。短页按实际行数推进，支持续页游标。传入 `DataTableExportProgress` 可在页间获取进度并取消，进度包含表头，未知总行数时总量为 0。取消、权限丢失、版本变化、游标循环或空页无法推进时保留目标文件。
 
-只实现异步 `FetchQueryPlan` 的源不能使用此同步入口。它要求查询计划可以完整执行，不能有待本地处理的残余操作。大数据导出宜使用专用数据源实例，避免阻塞界面或跨线程共享可变状态。需要包含标题、小计和折叠状态的工作簿时，使用 [Office 报表适配层](../Zan.Gui.DataTable.Office/README.md)。
+只实现异步 `FetchQueryPlan` 的源不能使用此同步入口。它要求查询计划可以完整执行，不能有待本地处理的残余操作。大数据导出宜使用专用数据源实例，避免阻塞界面或跨线程共享可变状态。需要包含标题、小计和折叠状态的工作簿时，使用 `Office 报表适配层` (`github:joyspinch/zan-gui-datatable-office`: `README.md`)。
 
 ## 渲染流程
 
@@ -310,7 +310,7 @@ if (!ok) { Console.WriteLine(st.exportError); }
 
 ## 性能复测
 
-[宽表窗口基准](../../tests/perf/gui/datatable_wide_window.zan) 将隐藏窗口的客户区设为画布的物理尺寸（1280×720），输出画布尺寸 `size` 和实际客户区尺寸 `client`，然后调用 `BeginFrame`、`Arrange`、`RenderTree` 和 `PresentFrame`。虚拟源提供 100 万行，分别测试 100、1,000、10,000 列，包含两级表头和左右冻结列。万列场景额外测试倒数第二列自动换行（`wrap=1`），该列在滚动视口外，首个样本即可达到行数上限。默认每帧同时改变横纵滚动位置。万列纯文本还测试固定在中间列、只纵向滚动（`vertical=1`）。另设固定滚动位置的 `strip=1`，首帧完整绘制，之后只让表体第三行进入画布裁剪区，检查两端冻结列每帧各读一次。该场景仍执行完整布局和整窗提交，仅测绘制裁剪，不模拟窗口脏区调度。上述场景都检查两端冻结列及首个部分可见列是否被读取。每组预热 5 帧，记录 60 帧。`layout`、`render`、`present` 分别报告布局、绘制和提交调用的 P50、P95。`p50us`、`p95us` 和 `maxUs` 是从开帧到提交返回的耗时，单位均为微秒。`beforePresentP50us` 和 `beforePresentP95us` 统计每帧从开帧到绘制返回的耗时。各阶段分位数不能直接相加得到整帧分位数。
+`宽表窗口基准` (`github:joyspinch/zan-lang`: `tests/perf/gui/datatable_wide_window.zan`) 将隐藏窗口的客户区设为画布的物理尺寸（1280×720），输出画布尺寸 `size` 和实际客户区尺寸 `client`，然后调用 `BeginFrame`、`Arrange`、`RenderTree` 和 `PresentFrame`。虚拟源提供 100 万行，分别测试 100、1,000、10,000 列，包含两级表头和左右冻结列。万列场景额外测试倒数第二列自动换行（`wrap=1`），该列在滚动视口外，首个样本即可达到行数上限。默认每帧同时改变横纵滚动位置。万列纯文本还测试固定在中间列、只纵向滚动（`vertical=1`）。另设固定滚动位置的 `strip=1`，首帧完整绘制，之后只让表体第三行进入画布裁剪区，检查两端冻结列每帧各读一次。该场景仍执行完整布局和整窗提交，仅测绘制裁剪，不模拟窗口脏区调度。上述场景都检查两端冻结列及首个部分可见列是否被读取。每组预热 5 帧，记录 60 帧。`layout`、`render`、`present` 分别报告布局、绘制和提交调用的 P50、P95。`p50us`、`p95us` 和 `maxUs` 是从开帧到提交返回的耗时，单位均为微秒。`beforePresentP50us` 和 `beforePresentP95us` 统计每帧从开帧到绘制返回的耗时。各阶段分位数不能直接相加得到整帧分位数。
 
 `update` 场景把纵向起点固定在源行 200，水平起点固定在中间列，每帧交替修改源行 202 的显示值。首帧完整绘制，后续局部帧由 `InvalidateCell` 触发。基准逐帧检查目标格恰好读取一次、局部提交高度等于行高、列区之外没有额外读取。总耗时包含通知。`update=3`、`4` 由基准宿主显式跳过重复 `Arrange`，仅适用于固定布局，普通宿主仍自行决定是否重新布局。
 
@@ -345,7 +345,7 @@ if (!ok) { Console.WriteLine(st.exportError); }
 
 普通导航键移动光标后，输入路由会在同一事件内多次查询焦点。当焦点仍在表格本身、可见区域和绑定未变，且没有待处理的后台结果、编辑器或 `CellClick` 订阅时，这些查询可以直接沿用已准备的布局。输入状态仍标记为已变更，下一次输入、命中测试或布局会正常刷新。跨屏滚动、Shift 扩选和指针捕获等情况保持完整准备。
 
-[跨屏键盘基准](../../tests/perf/gui/datatable_navigation.zan) 在 812×360、100% DPI 的离屏控件中绑定百万行虚拟源，设置左右各一列冻结，分别测试 100、1,000 和 10,000 列。初始布局后依次发送 End、左箭头、Home 和右箭头，每次按键后调用一次 `Arrange`，检查目标列和水平滚动距离。End 和 Home 落在冻结列，左右箭头触发跨屏滚动。预热 8 次后统计 80 次输入。万列场景额外测试交换滚动区首尾列后的导航（`reordered=1`），以及在此基础上每次按键后、布局前将中间列宽在 100 和 120 之间切换（`resize=1`）。双列联动用例（`resize=2`）将相邻两列在 120、80 和 110、90 两组宽度之间交替切换，总宽保持 200。每次布局后检查变化列的实际显示宽度，`cycleUs` 包含调宽与布局耗时。每种场景分别关闭和开启行号（`rowNumbers=0` 和 `rowNumbers=1`），开启时还会把百万行行号栏的实际测量宽度计入预期滚动距离。
+`跨屏键盘基准` (`github:joyspinch/zan-lang`: `tests/perf/gui/datatable_navigation.zan`) 在 812×360、100% DPI 的离屏控件中绑定百万行虚拟源，设置左右各一列冻结，分别测试 100、1,000 和 10,000 列。初始布局后依次发送 End、左箭头、Home 和右箭头，每次按键后调用一次 `Arrange`，检查目标列和水平滚动距离。End 和 Home 落在冻结列，左右箭头触发跨屏滚动。预热 8 次后统计 80 次输入。万列场景额外测试交换滚动区首尾列后的导航（`reordered=1`），以及在此基础上每次按键后、布局前将中间列宽在 100 和 120 之间切换（`resize=1`）。双列联动用例（`resize=2`）将相邻两列在 120、80 和 110、90 两组宽度之间交替切换，总宽保持 200。每次布局后检查变化列的实际显示宽度，`cycleUs` 包含调宽与布局耗时。每种场景分别关闭和开启行号（`rowNumbers=0` 和 `rowNumbers=1`），开启时还会把百万行行号栏的实际测量宽度计入预期滚动距离。
 
 - `totalUs`、`totalBytes` 和 `polls` 分别累计 `ProcessOffscreenInput` 内的耗时（微秒）、当前线程分配字节数和数据源 `Poll()` 调用次数。
 - `cycleUs`、`cycleBytes` 和 `cyclePolls` 从输入开始累计到后续 `Arrange` 返回，已包含前一组指标。基准源的 `Poll()` 始终返回 `false`。每次输入前清零单次计数。
@@ -353,16 +353,16 @@ if (!ok) { Console.WriteLine(st.exportError); }
 
 自动行高每帧先筛出支持多行、未隐藏且宽度足够的换行列，再从数据源等距抽取最多 64 行。横向滚出视口的列仍参与测量。若某列的最大行数已不可能增加当前行高，就跳过该列剩余的采样。下一帧重新采样以反映编辑和异步加载结果。该策略估算统一行高，未采样行的长文本可能被截断。
 
-[后台查询用例](../../tests/perf/gui/datatable_background.zan) 从 10 万行中筛选 5 万行，按整数降序排序并计算分组与总计，校验前两页的实际值。`snapshotMs` 记录构造快照，`submitMs` 记录请求返回，`firstMs` 从发起请求计到首屏可读，已包含 `submitMs`。`nextMs` 记录首次请求第二页至可读的时间，包含轮询等待。用例不设机器相关的耗时门槛。
+`后台查询用例` (`github:joyspinch/zan-lang`: `tests/perf/gui/datatable_background.zan`) 从 10 万行中筛选 5 万行，按整数降序排序并计算分组与总计，校验前两页的实际值。`snapshotMs` 记录构造快照，`submitMs` 记录请求返回，`firstMs` 从发起请求计到首屏可读，已包含 `submitMs`。`nextMs` 记录首次请求第二页至可读的时间，包含轮询等待。用例不设机器相关的耗时门槛。
 
-[百万行快照用例](../../tests/perf/gui/datatable_million.zan) 保留 100 万行两列输入，显式查询筛出 50 万行，验证整数降序、组行数、总计和前两页。`snapshotBytes` 是构造线程在快照阶段的累计分配量。进程峰值工作集另行采集，包含原始输入、快照、工作线程及结果页。计时包含轮询等待，不含控件绘制。建议固定编译器和构建参数，独立运行三次并取各项中位数。
+`百万行快照用例` (`github:joyspinch/zan-lang`: `tests/perf/gui/datatable_million.zan`) 保留 100 万行两列输入，显式查询筛出 50 万行，验证整数降序、组行数、总计和前两页。`snapshotBytes` 是构造线程在快照阶段的累计分配量。进程峰值工作集另行采集，包含原始输入、快照、工作线程及结果页。计时包含轮询等待，不含控件绘制。建议固定编译器和构建参数，独立运行三次并取各项中位数。
 
-[候选搜索基准](../../tests/perf/gui/datatable_values.zan) 直接调用数据源，计时含线程调度和轮询，不含输入等待和绘制。
+`候选搜索基准` (`github:joyspinch/zan-lang`: `tests/perf/gui/datatable_values.zan`) 直接调用数据源，计时含线程调度和轮询，不含输入等待和绘制。
 
 - 200 万行虚拟源有 4 种状态。每轮重新打开菜单，依次搜索中英文、改变大小写、扩大范围、查找不存在的值并清空。`openMs` 单独记录打开时间。`totalMs` 统计 9 次搜索，`readers` 是搜索额外创建的读者数，`maxSubmitMs` 是最慢一次调用的返回耗时，`clearMs` 计到清空后候选可读。`callerBytes` 仅统计调用线程累计分配。默认 3 轮，设置环境变量 `ZAN_DATATABLE_VALUES_SOAK=1` 后跑 32 轮，每轮 9,000 次，方便外部按轮采集进程私有内存。
 - 快照源按逆序生成 100 万个不同的七位 ID，测量菜单请求返回、前两页各 512 个候选和全量搜索耗时。用例检查有序边界、搜索命中未加载的记录，以及数据页保持不变。`prefixMs` 计到 `12345` 的全部 120 个匹配可读，`refineMs` 统计再追加两位、依次缩小为 11 项和 1 项的总时间，`resetMs` 记录清空关键词并恢复原始首页的时间。
 - 另生成 200 万个带相同中文前缀的唯一编号，分别按升序和固定乱序运行。`submitMs` 记录打开请求返回，`initialMs` 记录首页可读，`nextMs` 和 `previousMs` 记录正反翻页。`searchMs` 记录搜索 `id-29` 到首批匹配可读，`pageMs` 记录搜索结果翻页，`narrowMs` 和 `oneMs` 分别记录改为 `ID-299` 和 `id-2999999` 的耗时。最后换词查找唯一编号 `1234567`（`sparseMs`）和不存在的 `华东-id-3`（`missMs`）。快照基准轮询间隔约 0.1 毫秒，以便观察短耗时操作。此间隔仅用于测量。
 
-[数据表性能用例](../../tests/perf/gui/datatable.zan) 使用 10 万行单组数据，测量首次分组、缓存命中时的 10,000 次勾选状态查询，以及 2,000、4,000 和 8,000 格批量清空。清空计时包含数据源写回和撤销日志，不含构造测试数据和恢复原值。各规模重复五次，建议在同一编译配置下比较中位数。
+`数据表性能用例` (`github:joyspinch/zan-lang`: `tests/perf/gui/datatable.zan`) 使用 10 万行单组数据，测量首次分组、缓存命中时的 10,000 次勾选状态查询，以及 2,000、4,000 和 8,000 格批量清空。清空计时包含数据源写回和撤销日志，不含构造测试数据和恢复原值。各规模重复五次，建议在同一编译配置下比较中位数。
 
-[历史性能用例](../../tests/perf/gui/datatable_history.zan) 使用单列虚拟源，通过 `WriteCellValue` 写入固定长度的值。无参数时连续写入 6,144 组，每组 4 格，保留最近 2,048 组。计时结束后检查全部可撤销组和重做边界。传入 `million` 时单组写入 100 万格，检查默认 32 MiB 预算下整组超限、写入成功和版本递增。`ms` 只计写入阶段，`allocated` 为同期线程累计托管分配字节数，`historyBytes` 为保留历史的记账量。进程峰值工作集请在外部单独采集。两个场景均不含绘制、文件解析和网络传输。
+`历史性能用例` (`github:joyspinch/zan-lang`: `tests/perf/gui/datatable_history.zan`) 使用单列虚拟源，通过 `WriteCellValue` 写入固定长度的值。无参数时连续写入 6,144 组，每组 4 格，保留最近 2,048 组。计时结束后检查全部可撤销组和重做边界。传入 `million` 时单组写入 100 万格，检查默认 32 MiB 预算下整组超限、写入成功和版本递增。`ms` 只计写入阶段，`allocated` 为同期线程累计托管分配字节数，`historyBytes` 为保留历史的记账量。进程峰值工作集请在外部单独采集。两个场景均不含绘制、文件解析和网络传输。

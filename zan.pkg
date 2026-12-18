@@ -5,11 +5,12 @@ description = "Enterprise data grid for Zan Gui: DataGrid/DataTable with column 
 author = "Zan Team"
 license = "MIT"
 catalog = "Zan.Gui.DataTable"
+capabilities = ["Clipboard", "File", "Native", "Net", "Process", "Registry"]
 
 [dependencies]
-Zan.Data = "^1.0.0"
-Zan.Formats = "^1.0.0"
-Zan.Globalization = "^1.0.0"
-Zan.Gui = "^1.0.0"
-Zan.Json = "^1.0.0"
-Zan.Net = "^1.0.0"
+Zan.Data = { version = "^1.0.0", source = "github:joyspinch/zan-data#main" }
+Zan.Formats = { version = "^1.0.0", source = "github:joyspinch/zan-formats#main" }
+Zan.Globalization = { version = "^1.0.0", source = "github:joyspinch/zan-globalization#main" }
+Zan.Gui = { version = "^1.0.0", source = "github:joyspinch/zan-gui#main" }
+Zan.Json = { version = "^1.0.0", source = "github:joyspinch/zan-json#main" }
+Zan.Net = { version = "^1.0.0", source = "github:joyspinch/zan-net#main" }
