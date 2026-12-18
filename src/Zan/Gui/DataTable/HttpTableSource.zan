@@ -94,7 +94,7 @@ public class HttpTableSource : ServerDataSource {
                 if (File.Exists(this.cachedPaths[i])) {
                     File.Delete(this.cachedPaths[i]);
                 }
-            } catch (Exception) { }
+            } catch (Exception) { /* best-effort: ignore temp/backup cleanup failure */ }
         }
         this.cachedPaths.Clear();
     }
@@ -122,7 +122,7 @@ public class HttpTableSource : ServerDataSource {
                 if (File.Exists(oldest)) {
                     File.Delete(oldest);
                 }
-            } catch (Exception) { }
+            } catch (Exception) { /* best-effort: ignore temp/backup cleanup failure */ }
         }
     }
 

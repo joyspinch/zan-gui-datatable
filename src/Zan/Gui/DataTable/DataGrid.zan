@@ -89,6 +89,7 @@ public class DataGrid<T> : DataTableHostBase {
                     object inst = ti.CreateInstance();
                     if (inst != null) { return (T)inst; }
                 } catch (Exception _ex) {
+                    // best-effort: ignore non-fatal fallback/cleanup failure
                 }
             }
             return null;
