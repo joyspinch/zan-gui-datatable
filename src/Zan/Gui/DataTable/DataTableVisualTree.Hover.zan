@@ -48,7 +48,7 @@ internal partial class DataTableVisualTree {
         if (column.isBool || column.cellType > 2) { st.tipOi = -1; return; }
         DataTableInputContext proof = this.InputContext();
         string text = DataTable.CellTextRouted(this.columns, this.source, DataTable.DispRowOf(st, order), cell);
-        if (!proof.Current()) { return; }
+        if (proof == null || !proof.Current()) { return; }
         if (column.cellType != 2) { text = DataTable.FormatCell(column, text); }
         int width = st.dispW[cell];
         if (Canvas.MeasureText(text, frame.fs) <= width - app.theme.paddingMedium * 2) { st.tipOi = -1; return; }
