@@ -320,6 +320,7 @@ internal class LocalQueryIndex {
     internal List<QueryAggregateValue> aggregates;
 }
 
+[ThreadSafe]
 internal class LocalQueryJob {
     LocalDataSource engine;
     LocalQueryIndex index;

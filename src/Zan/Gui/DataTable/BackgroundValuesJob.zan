@@ -5,6 +5,7 @@ using System.Threading;
 namespace Zan.Gui.DataTable;
 
 // 与 DistinctFiltered 一致，仅取当前筛选结果中的非空值，包括尚未加载的页。
+[ThreadSafe]
 internal class BackgroundValuesJob {
     DataSource rows;
     internal BackgroundTablePlan plan;

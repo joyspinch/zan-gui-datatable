@@ -4,6 +4,7 @@ using System.Threading;
 namespace Zan.Gui.DataTable;
 
 // 不持有控件或源。完成标志发布前只有工作线程能接触读者和工作视图。
+[ThreadSafe]
 internal class VirtualOrderJob {
     internal BackgroundOrderPlan plan;
     internal DataSource reader;
