@@ -1,0 +1,322 @@
+{
+  "conformance_gui_datatable": {
+    "flags": [
+      "@root/src/Zan/Gui/DataTable/DataTable.zan"
+    ],
+    "out": "tests/conformance/gui_datatable.out",
+    "src": "tests/gui/datatable_test.zan"
+  },
+  "conformance_gui_datatable_a11y": {
+    "flags": [
+      "@root/src/Zan/Gui/DataTable/DataTable.zan"
+    ],
+    "out": "tests/conformance/gui_datatable_a11y.out",
+    "src": "tests/gui/datatable_a11y_test.zan"
+  },
+  "conformance_gui_datatable_colchooser": {
+    "flags": [
+      "@root/src/Zan/Gui/DataTable/DataTable.zan"
+    ],
+    "out": "tests/conformance/gui_datatable_colchooser.out",
+    "src": "tests/gui/datatable_colchooser_test.zan"
+  },
+  "conformance_gui_datatable_ctxmenu_penetration": {
+    "flags": [
+      "@root/src/Zan/Gui/DataTable/DataTable.zan"
+    ],
+    "out": "tests/conformance/gui_datatable_ctxmenu_penetration.out",
+    "src": "tests/gui/datatable_ctxmenu_penetration_test.zan"
+  },
+  "conformance_gui_datatable_ctxmenu_selection": {
+    "flags": [
+      "@root/src/Zan/Gui/DataTable/DataTable.zan"
+    ],
+    "out": "tests/conformance/gui_datatable_ctxmenu_selection.out",
+    "src": "tests/gui/datatable_ctxmenu_selection_test.zan"
+  },
+  "conformance_gui_datatable_enterprise_features": {
+    "env": {
+      "ZAN_RT_HARD": "1"
+    },
+    "flags": [
+      "--subsystem",
+      "console",
+      "-g",
+      "--check-leaks",
+      "--arc-guard",
+      "--strict-runtime"
+    ],
+    "out": "tests/gui/datatable_enterprise_features_test.out",
+    "src": "tests/gui/datatable_enterprise_features_test.zan"
+  },
+  "conformance_gui_datatable_exportui": {
+    "flags": [
+      "@root/src/Zan/Gui/DataTable/DataTable.zan"
+    ],
+    "out": "tests/conformance/gui_datatable_exportui.out",
+    "src": "tests/gui/datatable_exportui_test.zan"
+  },
+  "conformance_gui_datatable_filter_penetration": {
+    "flags": [
+      "@root/src/Zan/Gui/DataTable/DataTable.zan"
+    ],
+    "out": "tests/conformance/gui_datatable_filter_penetration.out",
+    "src": "tests/gui/datatable_filter_penetration_test.zan"
+  },
+  "conformance_gui_datatable_filterbar": {
+    "flags": [
+      "@root/src/Zan/Gui/DataTable/DataTable.zan"
+    ],
+    "out": "tests/conformance/gui_datatable_filterbar.out",
+    "src": "tests/gui/datatable_filterbar_test.zan"
+  },
+  "conformance_gui_datatable_filtertree": {
+    "flags": [
+      "@root/src/Zan/Gui/DataTable/DataTable.zan"
+    ],
+    "out": "tests/conformance/gui_datatable_filtertree.out",
+    "src": "tests/gui/datatable_filtertree_test.zan"
+  },
+  "conformance_gui_datatable_formula": {
+    "flags": [
+      "@root/src/Zan/Gui/DataTable/DataTable.zan"
+    ],
+    "out": "tests/conformance/gui_datatable_formula.out",
+    "src": "tests/gui/datatable_formula_test.zan"
+  },
+  "conformance_gui_datatable_i18n": {
+    "flags": [
+      "@root/src/Zan/Gui/DataTable/DataTable.zan"
+    ],
+    "out": "tests/conformance/gui_datatable_i18n.out",
+    "src": "tests/gui/datatable_i18n_test.zan"
+  },
+  "conformance_gui_datatable_identity": {
+    "flags": [
+      "@root/src/Zan/Gui/DataTable/DataTable.zan"
+    ],
+    "out": "tests/conformance/gui_datatable_identity.out",
+    "src": "tests/gui/datatable_identity_test.zan"
+  },
+  "conformance_gui_datatable_integrity": {
+    "env": {
+      "ZAN_RT_HARD": "1"
+    },
+    "flags": [
+      "--subsystem",
+      "console",
+      "-g",
+      "--check-leaks",
+      "--arc-guard",
+      "--strict-runtime"
+    ],
+    "out": "tests/gui/datatable_integrity_test.out",
+    "src": "tests/gui/datatable_integrity_test.zan"
+  },
+  "conformance_gui_datatable_local_source": {
+    "flags": [
+      "@root/src/Zan/Gui/DataTable/DataTable.zan"
+    ],
+    "out": "tests/conformance/gui_datatable_local_source.out",
+    "src": "tests/gui/datatable_local_source_test.zan"
+  },
+  "conformance_gui_datatable_masterdetail": {
+    "flags": [
+      "@root/src/Zan/Gui/DataTable/DataTable.zan"
+    ],
+    "out": "tests/conformance/gui_datatable_masterdetail.out",
+    "src": "tests/gui/datatable_masterdetail_test.zan"
+  },
+  "conformance_gui_datatable_multirange": {
+    "env": {
+      "ZAN_RT_HARD": "1"
+    },
+    "flags": [
+      "@root/src/Zan/Gui/DataTable/DataTable.zan",
+      "-g",
+      "--strict-runtime",
+      "--check-leaks",
+      "--arc-guard"
+    ],
+    "out": "tests/conformance/gui_datatable_multirange.out",
+    "src": "tests/gui/datatable_multirange_test.zan"
+  },
+  "conformance_gui_datatable_multisort": {
+    "flags": [
+      "@root/src/Zan/Gui/DataTable/DataTable.zan"
+    ],
+    "out": "tests/conformance/gui_datatable_multisort.out",
+    "src": "tests/gui/datatable_multisort_test.zan"
+  },
+  "conformance_gui_datatable_nested_visual_tree": {
+    "env": {
+      "ZAN_RT_HARD": "1"
+    },
+    "flags": [
+      "--subsystem",
+      "console",
+      "-g",
+      "--check-leaks",
+      "--arc-guard",
+      "--strict-runtime"
+    ],
+    "out": "tests/gui/datatable_nested_visual_tree_test.out",
+    "src": "tests/gui/datatable_nested_visual_tree_test.zan"
+  },
+  "conformance_gui_datatable_query": {
+    "flags": [
+      "@root/src/Zan/Gui/DataTable/DataTable.zan"
+    ],
+    "out": "tests/conformance/gui_datatable_query.out",
+    "src": "tests/gui/datatable_query_test.zan"
+  },
+  "conformance_gui_datatable_query_plan_contract": {
+    "flags": [
+      "@root/src/Zan/Gui/DataTable/DataTable.zan"
+    ],
+    "out": "tests/conformance/gui_datatable_query_plan_contract.out",
+    "src": "tests/gui/datatable_query_plan_contract_test.zan"
+  },
+  "conformance_gui_datatable_query_source": {
+    "flags": [
+      "@root/src/Zan/Gui/DataTable/DataTable.zan"
+    ],
+    "out": "tests/conformance/gui_datatable_query_source.out",
+    "src": "tests/gui/datatable_query_source_test.zan"
+  },
+  "conformance_gui_datatable_query_transaction": {
+    "flags": [
+      "@root/src/Zan/Gui/DataTable/DataTable.zan"
+    ],
+    "out": "tests/conformance/gui_datatable_query_transaction.out",
+    "src": "tests/gui/datatable_query_transaction_test.zan"
+  },
+  "conformance_gui_datatable_realtime": {
+    "flags": [
+      "@root/src/Zan/Gui/DataTable/DataTable.zan"
+    ],
+    "out": "tests/conformance/gui_datatable_realtime.out",
+    "src": "tests/gui/datatable_realtime_test.zan"
+  },
+  "conformance_gui_datatable_selection_model": {
+    "env": {
+      "ZAN_RT_HARD": "1"
+    },
+    "flags": [
+      "@root/src/Zan/Gui/DataTable/DataTable.zan",
+      "-g",
+      "--strict-runtime",
+      "--check-leaks",
+      "--arc-guard"
+    ],
+    "out": "tests/conformance/gui_datatable_selection_model.out",
+    "src": "tests/gui/datatable_selection_model_test.zan"
+  },
+  "conformance_gui_datatable_selection_summary_shared": {
+    "env": {
+      "ZAN_RT_HARD": "1"
+    },
+    "flags": [
+      "@root/src/Zan/Gui/DataTable/DataTable.zan",
+      "--subsystem",
+      "console",
+      "-g",
+      "--check-leaks",
+      "--arc-guard",
+      "--strict-runtime"
+    ],
+    "out": "tests/gui/datatable_selection_summary_shared_test.out",
+    "src": "tests/gui/datatable_selection_summary_shared_test.zan"
+  },
+  "conformance_gui_datatable_spark": {
+    "flags": [
+      "@root/src/Zan/Gui/DataTable/DataTable.zan"
+    ],
+    "out": "tests/conformance/gui_datatable_spark.out",
+    "src": "tests/gui/datatable_spark_test.zan"
+  },
+  "conformance_gui_datatable_sparse_page": {
+    "flags": [
+      "@root/src/Zan/Gui/DataTable/DataTable.zan"
+    ],
+    "out": "tests/conformance/gui_datatable_sparse_page.out",
+    "src": "tests/gui/datatable_sparse_page_test.zan"
+  },
+  "conformance_gui_datatable_tip_suppress": {
+    "flags": [
+      "--subsystem",
+      "console"
+    ],
+    "out": "tests/gui/datatable_tip_suppress_test.out",
+    "src": "tests/gui/datatable_tip_suppress_test.zan"
+  },
+  "conformance_gui_datatable_topn": {
+    "flags": [
+      "@root/src/Zan/Gui/DataTable/DataTable.zan"
+    ],
+    "out": "tests/conformance/gui_datatable_topn.out",
+    "src": "tests/gui/datatable_topn_test.zan"
+  },
+  "conformance_gui_datatable_transaction": {
+    "flags": [
+      "@root/src/Zan/Gui/DataTable/DataTable.zan"
+    ],
+    "out": "tests/conformance/gui_datatable_transaction.out",
+    "src": "tests/gui/datatable_transaction_test.zan"
+  },
+  "conformance_gui_datatable_tree": {
+    "flags": [
+      "@root/src/Zan/Gui/DataTable/DataTable.zan"
+    ],
+    "out": "tests/conformance/gui_datatable_tree.out",
+    "src": "tests/gui/datatable_tree_test.zan"
+  },
+  "conformance_gui_genform_contract": {
+    "flags": [
+      "--embed",
+      "tests/gui/genform_contract.html"
+    ],
+    "out": "tests/conformance/gui_genform_contract.out",
+    "src": "tests/gui/genform_contract_test.zan"
+  },
+  "conformance_gui_httpsource": {
+    "out": "tests/conformance/gui_httpsource.out",
+    "src": "tests/gui/httpsource_test.zan"
+  },
+  "conformance_gui_large_data_render": {
+    "out": "tests/conformance/gui_large_data_render.out",
+    "src": "tests/gui/large_data_render_test.zan"
+  },
+  "conformance_gui_vue_binding_contract": {
+    "flags": [
+      "--embed",
+      "tests/gui/vue_binding_contract.html"
+    ],
+    "out": "tests/conformance/gui_vue_binding_contract.out",
+    "src": "tests/gui/vue_binding_contract_test.zan"
+  },
+  "datatable_hardening": {
+    "arc": true,
+    "out": "tests/conformance/datatable_hardening.out",
+    "src": "tests/conformance/datatable_hardening.zan"
+  },
+  "http_table_source_delivery": {
+    "arc": true,
+    "out": "tests/conformance/http_table_source_delivery.out",
+    "src": "tests/conformance/http_table_source_delivery.zan"
+  },
+  "pivot_source_lifetime": {
+    "arc": true,
+    "env": {
+      "ZAN_RT_HARD": "1"
+    },
+    "flags": [
+      "-g",
+      "--strict-runtime",
+      "--check-leaks",
+      "--arc-guard"
+    ],
+    "out": "tests/conformance/pivot_source_lifetime.out",
+    "src": "tests/conformance/pivot_source_lifetime.zan"
+  }
+}
