@@ -54,7 +54,8 @@ public partial class DataTable {
     // 从超紧凑单行令牌恢复视图状态：
     public static bool LoadLayoutToken(DataTableState st, List<DataColumn> cols, string token) {
         if (token == null || token.Length == 0) { return false; }
-        byte[] b = Convert.FromBase64String(token);
+        byte[]? b = Convert.FromBase64String(token);
+        if (b == null) { return false; }
         return DataTable.LoadLayoutMsgPack(st, cols, b);
     }
 
