@@ -1,4 +1,5 @@
 using System;
+using System.Text;
 using Zan.Gui;
 using Zan.Gui.Widget;
 
@@ -236,11 +237,18 @@ internal class DataTableFeaturePopup : Control {
         InputAt("search", state.colChooserSearch, DataTable.T("Search columns...", "搜索列..."), 10,
         p, p, prefW - p * 2, box);
         rowColumns = DataTable.ChooserOrder(state, context.columns);
-        string stamp = "chooser:" + state.colChooserSearch + ":";
+        StringBuilder stampSb = new StringBuilder();
+        stampSb.Append("chooser:");
+        stampSb.Append(state.colChooserSearch);
+        stampSb.Append(":");
         for (int i = 0; i < rowColumns.Count; i = i + 1) {
             int col = rowColumns[i];
-            stamp = stamp + Convert.ToString(col) + ":" + Convert.ToString(state.colHidden[col]) + ";";
+            stampSb.Append(Convert.ToString(col));
+            stampSb.Append(":");
+            stampSb.Append(Convert.ToString(state.colHidden[col]));
+            stampSb.Append(";");
         }
+        string stamp = stampSb.ToString();
         ListAt(app, stamp, rowColumns.Count, 26, p, p + box + gap,
         prefW - p * 2, app.Scale(232));
         int bw = (prefW - p * 2 - gap) / 2; int by = prefH - p - app.Scale(28);
@@ -524,10 +532,12 @@ internal class DataTableFeaturePopup : Control {
             cy = cy + app.Scale(22);
             DataTablePopupArea area = (DataTablePopupArea)Prior("batch");
             if (area == null) { area = new DataTablePopupArea(this); }
-            string text = "";
+            StringBuilder batchSb = new StringBuilder();
             for (int i = 0; i < state.batchLines.Count; i = i + 1) {
-                if (i > 0) { text = text + "\n"; } text = text + state.batchLines[i];
+                if (i > 0) { batchSb.Append("\n"); }
+                batchSb.Append(state.batchLines[i]);
             }
+            string text = batchSb.ToString();
             if (area.GetText() != text) { area.SetText(text); }
             int ah = bottom - cy - app.Scale(66); if (ah < app.Scale(48)) { ah = app.Scale(48); }
             Place("batch", area, p, cy, inner, ah); cy = cy + ah + app.Scale(6);
@@ -792,10 +802,13 @@ internal class DataTableFeaturePopup : Control {
         prefH = DataTable.MinI(p * 2 + rh + app.Scale(20) + state.cfClearItems.Count * rh + bh,
         viewH - app.Scale(16));
         Caption("title", DataTable.T("Clear formatting rules", "清除条件格式规则"), p, p, prefW - p * 2, rh);
-        string stamp = "clear:";
+        StringBuilder stampSb = new StringBuilder();
+        stampSb.Append("clear:");
         for (int i = 0; i < state.cfClearItems.Count; i = i + 1) {
-            stamp = stamp + Convert.ToString(state.cfClearItems[i].selected) + ":";
+            stampSb.Append(Convert.ToString(state.cfClearItems[i].selected));
+            stampSb.Append(":");
         }
+        string stamp = stampSb.ToString();
         ListAt(app, stamp, state.cfClearItems.Count, app.theme.heightMedium * 1000 / app.Scale(1000), p, p + rh + app.Scale(10),
         prefW - p * 2, prefH - p * 2 - rh - app.Scale(20) - bh);
         int bw = (prefW - p * 2 - app.Scale(12)) / 3; int y = prefH - p - bh;
@@ -845,10 +858,18 @@ internal class DataTableFeaturePopup : Control {
             int footerH = multi ? app.Scale(28) + gap : 0;
             prefW = app.Scale(240);
             prefH = p * 2 + listH + createH + footerH;
-            string stamp = "editor:" + Convert.ToString(col.editorKind) + ":" + state.editBuf;
+            StringBuilder stampSb = new StringBuilder();
+            stampSb.Append("editor:");
+            stampSb.Append(Convert.ToString(col.editorKind));
+            stampSb.Append(":");
+            stampSb.Append(state.editBuf);
             for (int i = 0; i < rowValues.Count; i = i + 1) {
-                stamp = stamp + ":" + rowValues[i] + "#" + Convert.ToString(DataTable.ChoiceColorOf(col, rowValues[i]));
+                stampSb.Append(":");
+                stampSb.Append(rowValues[i]);
+                stampSb.Append("#");
+                stampSb.Append(Convert.ToString(DataTable.ChoiceColorOf(col, rowValues[i])));
             }
+            string stamp = stampSb.ToString();
             ListAt(app, stamp, rowValues.Count, rowH, p, p, prefW - p * 2, listH);
             int curY = p + listH + gap;
             if (canCreate) {
