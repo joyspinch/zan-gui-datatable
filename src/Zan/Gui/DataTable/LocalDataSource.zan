@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 
 namespace Zan.Gui.DataTable;
 
@@ -261,17 +262,13 @@ public class LocalDataSource : QueryDataSource {
         if (mode == QueryFilterMode.Equals) { return cmp == 0; }
         if (mode == QueryFilterMode.Contains) {
             if (a.Length == 0) { return true; }
-            for (int i = 0; i + a.Length <= value.Length; i = i + 1) {
-                if (value.Substring(i, a.Length) == a) { return true; }
-            }
-            return false;
+            return value.IndexOf(a, 0) >= 0;
         }
         if (mode == QueryFilterMode.StartsWith) {
-            return value.Length >= a.Length && value.Substring(0, a.Length) == a;
+            return value.StartsWith(a);
         }
         if (mode == QueryFilterMode.EndsWith) {
-            return value.Length >= a.Length
-                && value.Substring(value.Length - a.Length, a.Length) == a;
+            return value.EndsWith(a);
         }
         if (mode == QueryFilterMode.Greater) { return cmp > 0; }
         if (mode == QueryFilterMode.GreaterOrEqual) { return cmp >= 0; }
@@ -436,13 +433,18 @@ public class LocalDataSource : QueryDataSource {
 
     // 一行在全部分组列下的组合键；原子带长度前缀，避免相邻值粘连歧义。
     public string GroupKey(int row, QueryPlan plan) {
-        string key = "";
-        for (int i = 0; i < plan.GroupCount(); i = i + 1) {
+        int count = plan.GroupCount();
+        if (count <= 0) { return ""; }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < count; i = i + 1) {
             string atom = this.GroupAtom(this.QueryCell(row, plan.GroupColumnAt(i)),
                 plan.GroupKindAt(i));
-            key = key + Convert.ToString(atom.Length) + ":" + atom + ";";
+            sb.Append(Convert.ToString(atom.Length));
+            sb.Append(":");
+            sb.Append(atom);
+            sb.Append(";");
         }
-        return key;
+        return sb.ToString();
     }
 
     // 累加 key 的行计数；不存在则新建计数为 1 的桶。
