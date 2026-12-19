@@ -5,7 +5,7 @@ description = "Enterprise data grid for Zan Gui: DataGrid/DataTable with column 
 author = "Zan Team"
 license = "MIT"
 catalog = "Zan.Gui.DataTable"
-capabilities = ["Clipboard", "File", "Native", "Net", "Process", "Registry"]
+capabilities = ["Clipboard", "File", "Native", "Net", "Process"]
 
 [dependencies]
 Zan.Data = { version = "^1.0.0", source = "github:joyspinch/zan-data#main" }
