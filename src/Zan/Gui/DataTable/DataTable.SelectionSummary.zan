@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using Zan.Gui;
 
 namespace Zan.Gui.DataTable;
@@ -120,18 +121,26 @@ public partial class DataTable {
     internal static SelectionStatistics FrameStatistics(App app, DataTableState st, List<DataColumn> cols, DataSource src) {
         int count = DataTable.RangeCount(st);
         long area = 0L;
-        string key = st.computeRevision.ToString() + "/" + st.contentRevision.ToString() + "/" + st.viewRevision.ToString()
-            + (st.showStatusBar ? "F" : "") + (st.showSelectionSummary ? "S" : "");
+        StringBuilder keySb = new StringBuilder();
+        keySb.Append(st.computeRevision.ToString()).Append("/")
+            .Append(st.contentRevision.ToString()).Append("/")
+            .Append(st.viewRevision.ToString());
+        if (st.showStatusBar) { keySb.Append("F"); }
+        if (st.showSelectionSummary) { keySb.Append("S"); }
         for (int i = 0; i < count; i = i + 1) {
             int a = -1; int b = -1; int c = -1; int d = -1;
             if (!DataTable.RangeAt(st, i, out a, out b, out c, out d)) { continue; }
             area = area + ((long)c - (long)a + 1L) * ((long)d - (long)b + 1L);
-            key = key + "/" + a.ToString() + "," + b.ToString() + "," + c.ToString() + "," + d.ToString();
+            keySb.Append("/").Append(a.ToString()).Append(",")
+                .Append(b.ToString()).Append(",")
+                .Append(c.ToString()).Append(",")
+                .Append(d.ToString());
         }
         if (area <= 8192L) {
             st.rangeCache = null;
             return new SelectionStatistics(st.showStatusBar, st.showSelectionSummary);
         }
+        string key = keySb.ToString();
         if (st.rangeCache == null || st.rangeCacheKey != key) {
             st.rangeCache = new SelectionStatistics(st.showStatusBar, st.showSelectionSummary);
             st.rangeCacheKey = key;

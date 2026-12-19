@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System;
+using System.Text;
 using Zan.Json;
 using Zan.Gui;
 using Zan.Gui.Widget;
@@ -276,13 +277,13 @@ public class DataGrid<T> : DataTableHostBase {
     }
 
     public string PreviewColumnsText() {
-        string outp = "";
+        StringBuilder outp = new StringBuilder();
         for (int i = 0; i < this.gcols.Count; i = i + 1) {
             DataColumn d = this.gcols[i].desc;
-            if (i > 0) { outp = outp + "|"; }
-            outp = outp + Convert.ToString(d.width) + "," + d.title;
+            if (i > 0) { outp.Append("|"); }
+            outp.Append(Convert.ToString(d.width)).Append(",").Append(d.title != null ? d.title : "");
         }
-        return outp;
+        return outp.ToString();
     }
 
     public string HitField() {
