@@ -220,11 +220,18 @@ public class HttpTableSource : ServerDataSource {
     }
 
     // 从缓存页文件读出块并交付（UI 线程）。
+    private const long MaxCacheFileBytes = 67108864L;
+
     public void ServeFile(string path) {
         this.RecordCacheFile(path);
         List<DataRow> rows = new List<DataRow>();
         string body = "";
         try {
+            long sz = File.GetSize64(path);
+            if (sz < 0L || sz > HttpTableSource.MaxCacheFileBytes) {
+                this.FinishBlock(null, -1);
+                return;
+            }
             body = File.ReadAllText(path);
         } catch (Exception) {
             this.FinishBlock(null, -1);
