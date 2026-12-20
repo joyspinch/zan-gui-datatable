@@ -384,7 +384,7 @@ internal partial class DataTableVisualTree {
         Control child = hit;
         while (child != null && child != host && child.parent != host) { child = child.parent; }
         if (child == null || child == host) { return hit; }
-        Rect bounds;
+        Rect bounds = null;
         if (!this.prepared || this.hitClips == null || !this.hitClips.TryGetValue(child, out bounds)
         || !bounds.Contains(x, y)) { return host; }
         return hit;

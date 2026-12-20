@@ -72,7 +72,7 @@ internal class FilterRange {
     }
 
     internal int Position(string text, int fallback) {
-        double key;
+        double key = 0.0;
         int steps = this.Steps();
         if (steps == 0 || !this.Key(text, out key)) { return fallback; }
         if (key <= this.low) { return 0; }
@@ -82,8 +82,8 @@ internal class FilterRange {
 
     // 滑块最多一万档。未动的一端可能比刻度精细，或带单位、日期格式，不能一起回算。
     internal void MoveBound(ColFilter draft, bool upper, int position) {
-        double a;
-        double b;
+        double a = 0.0;
+        double b = 0.0;
         if (this.Key(draft.cmpA, out a) && this.Key(draft.cmpB, out b) && a > b) {
             string tmp = draft.cmpA;
             draft.cmpA = draft.cmpB;
