@@ -140,8 +140,8 @@ public partial class DataTable {
         int selW = 0;
         if (st.showSelect) { selW = app.Scale(40); }
 
-        int gridColor = Style.Part(app, "datatable", "grid", "", "", "",
-        Style.SNormal()).BgOr(0);
+        DataTableStyleSnapshot styles = DataTableStyleSnapshot.Resolve(app, st);
+        int gridColor = styles.grid.BgOr(0);
         int menuIconW = app.Scale(app.TouchDevice() ? 24 : 16);
 
         int sbGutter = app.Scale(12);
@@ -226,7 +226,7 @@ public partial class DataTable {
         f.groupPanelH = groupPanelH;
         f.addColW = addColW;
         f.SetColumns(index, nLeft, nRight, st.scrollX);
-        f.styles = DataTableStyleSnapshot.Create(app);
+        f.styles = styles;
         return f;
     }
 

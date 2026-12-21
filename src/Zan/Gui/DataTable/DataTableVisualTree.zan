@@ -7,6 +7,8 @@ namespace Zan.Gui.DataTable;
 internal partial class DataTableVisualTree {
     weak Control owner;
     List<Control> visible;
+    private List<Control> visiblePoolA;
+    private List<Control> visiblePoolB;
     List<DataTableVisualSlot> slots;
     private PreparedCellRow[] cellRows;
     int generation;
@@ -62,8 +64,10 @@ internal partial class DataTableVisualTree {
 
     internal DataTableVisualTree(Control owner) {
         this.owner = owner;
-        this.visible = new List<Control>();
-        this.slots = new List<DataTableVisualSlot>();
+        this.visiblePoolA = new List<Control>(64);
+        this.visiblePoolB = new List<Control>(64);
+        this.visible = this.visiblePoolA;
+        this.slots = new List<DataTableVisualSlot>(16);
         this.generation = 0;
     }
 
@@ -127,13 +131,24 @@ internal partial class DataTableVisualTree {
         this.generation = this.generation + 1;
         int current = this.generation;
         this.prepared = false;
-        this.visible = new List<Control>();
-        this.slots = new List<DataTableVisualSlot>();
+        if (!previousPreparing) {
+            List<Control> nextVisible = this.visible == this.visiblePoolA ? this.visiblePoolB : this.visiblePoolA;
+            nextVisible.Clear();
+            this.visible = nextVisible;
+            this.slots.Clear();
+        } else {
+            this.visible = new List<Control>();
+            this.slots = new List<DataTableVisualSlot>();
+        }
         this.cellRows = null;
         if (this.hitClips == null) { this.hitClips = new Dictionary<Control, Rect>(); }
         else { this.hitClips.Clear(); }
-        this.clip = new Rect(host.bx, host.by, host.bw, host.bh);
-        this.clipShared = false;
+        if (this.clip == null || this.clipShared) {
+            this.clip = new Rect(host.bx, host.by, host.bw, host.bh);
+            this.clipShared = false;
+        } else {
+            this.clip.Set(host.bx, host.by, host.bw, host.bh);
+        }
         DataTableVisualTree previousTree = st != null ? st.visualTree : null;
         List<Control> previousDetails = st != null ? st.activeDetails : null;
         Control previousOwner = st != null ? st.ownerControl : null;

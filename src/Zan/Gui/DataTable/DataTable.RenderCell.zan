@@ -322,10 +322,12 @@ public partial class DataTable {
             }
         }
         string shown = DataTable.Truncate(full, fs, innerW);
-        int tw = Canvas.MeasureText(shown, fs);
         int tx = cx + pad;
-        if (col.align == 1) { tx = cx + (cw - tw) / 2; }
-        if (col.align == 2) { tx = cx + cw - pad - tw; }
+        if (col.align == 1 || col.align == 2) {
+            int tw = Canvas.MeasureText(shown, fs);
+            if (col.align == 1) { tx = cx + (cw - tw) / 2; }
+            else { tx = cx + cw - pad - tw; }
+        }
         int ty = Canvas.CenterTextY(cy, rowH, fs);
         DataTable.DrawCellFindHighlights(app, col, shown, tx, ty, fs, rowIdx, cc, st, styles);
         c.DrawText(tx, ty, shown, color, fs);
@@ -631,11 +633,139 @@ public partial class DataTable {
         app.canvas.DrawGlyph(val, cx + (cw - gsz) / 2, cy + (rowH - gsz) / 2, gsz, gcol);
     }
 
+    // 零堆分配迷你图序列解析（与 NumSeries + ParseReal 逐位等价，免除 Split 临时子串与二次解析）。
+    private static void ParseSparkSeriesInto(string s, List<double> outVals) {
+        outVals.Clear();
+        if (s == null) { return; }
+        int len = s.Length;
+        int segStart = 0;
+        for (int idx = 0; idx <= len; idx = idx + 1) {
+            if (idx == len || (int)s[idx] == 44) {
+                if (idx > segStart) {
+                    bool neg = false;
+                    double v = 0.0;
+                    bool seenDigit = false;
+                    bool seenDot = false;
+                    double scale = 1.0;
+                    for (int k = segStart; k < idx; k = k + 1) {
+                        int c = (int)s[k];
+                        if (c == 45 && !seenDigit && !seenDot) {
+                            neg = true;
+                        } else if (c >= 48 && c <= 57) {
+                            seenDigit = true;
+                            if (seenDot) { scale = scale * 10.0; v = v + (double)(c - 48) / scale; }
+                            else { v = v * 10.0 + (double)(c - 48); }
+                        } else if (c == 46 && !seenDot) {
+                            seenDot = true;
+                        }
+                    }
+                    outVals.Add(neg ? (0.0 - v) : v);
+                }
+                segStart = idx + 1;
+            }
+        }
+    }
+
+    private static void DrawSparkBarsVals(App app, DataColumn col, List<double> vals,
+    int n, int plotX, int plotY, int plotW, int plotH,
+    double posMax, double negMin, int zeroY,
+    int spark, int sparkNeg) {
+        Canvas c = app.canvas;
+        int slotW = plotW / n;
+        if (slotW < 1) { slotW = 1; }
+        int barW = slotW * 3 / 5;
+        if (barW < 1) { barW = 1; }
+        int areaTint = DataTable.ColorAlpha(spark, 45);
+        for (int bi = 0; bi < n; bi = bi + 1) {
+            double bv = vals[bi];
+            int bxc = plotX + slotW * bi + (slotW - barW) / 2;
+            if (bv >= 0.0) {
+                int bh = (int)(bv * (double)(zeroY - plotY) / posMax);
+                if (bh < 1 && bv > 0.0) { bh = 1; }
+                if (col.sparkArea && bh >= 1) {
+                    c.FillRect(bxc, plotY, barW, zeroY - plotY, areaTint);
+                }
+                c.FillRect(bxc, zeroY - bh, barW, bh, spark);
+            } else {
+                int bh = (int)((0.0 - bv) * (double)(plotY + plotH - zeroY)
+                / (0.0 - negMin));
+                if (bh < 1) { bh = 1; }
+                c.FillRect(bxc, zeroY, barW, bh, sparkNeg);
+            }
+        }
+    }
+
+    private static void DrawSparkLineVals(App app, DataColumn col, List<double> vals,
+    int n, int plotX, int plotY, int plotW, int plotH,
+    double posMax, double negMin, int zeroY,
+    int spark, int sparkNeg,
+    List<int> xs, List<int> ys, List<int> nx, List<int> ny) {
+        Canvas c = app.canvas;
+        int slotW = plotW / n;
+        if (slotW < 1) { slotW = 1; }
+        xs.Clear();
+        ys.Clear();
+        for (int i = 0; i < n; i = i + 1) {
+            xs.Add(plotX + slotW * i + slotW / 2);
+            ys.Add(DataTable.SparkValueY(vals[i], posMax, negMin, plotY, plotH));
+        }
+        int th = app.Scale(2);
+        if (col.sparkKind == 2) {
+            int x = xs[0];
+            int seg = 1;
+            while (x < xs[n - 1]) {
+                while (seg < n - 1 && xs[seg] <= x) { seg = seg + 1; }
+                int yF = ys[seg - 1] * 256;
+                if (xs[seg] > xs[seg - 1]) {
+                    yF = yF + (ys[seg] - ys[seg - 1]) * (x - xs[seg - 1]) * 256
+                    / (xs[seg] - xs[seg - 1]);
+                }
+                int colC = yF <= zeroY * 256 ? spark : sparkNeg;
+                RenderAA.FillColumnAA(c, x, yF, zeroY, colC, false, 45, 45, 45);
+                x = x + 1;
+            }
+        }
+        c.DrawPolyline(xs, ys, spark, th);
+        int i2 = 0;
+        while (i2 + 1 < n) {
+            if (ys[i2] <= zeroY && ys[i2 + 1] <= zeroY) { i2 = i2 + 1; continue; }
+            int j = i2 + 1;
+            while (j + 1 < n && ys[j + 1] > zeroY) { j = j + 1; }
+            nx.Clear();
+            ny.Clear();
+            if (ys[i2] <= zeroY) {
+                double t = (double)(zeroY - ys[i2]) / (double)(ys[i2 + 1] - ys[i2]);
+                nx.Add(xs[i2] + (int)(t * (double)(xs[i2 + 1] - xs[i2])));
+                ny.Add(zeroY);
+            }
+            int startK = ys[i2] <= zeroY ? i2 + 1 : i2;
+            for (int k = startK; k <= j; k = k + 1) { nx.Add(xs[k]); ny.Add(ys[k]); }
+            if (j + 1 < n && ys[j + 1] <= zeroY) {
+                double t = (double)(zeroY - ys[j]) / (double)(ys[j + 1] - ys[j]);
+                nx.Add(xs[j] + (int)(t * (double)(xs[j + 1] - xs[j])));
+                ny.Add(zeroY);
+            }
+            c.DrawPolyline(nx, ny, sparkNeg, th);
+            i2 = j + 1;
+        }
+        int mr = app.Scale(3);
+        int mc = spark;
+        if (ys[n - 1] > zeroY) { mc = sparkNeg; }
+        c.FillRoundRect(xs[n - 1] - mr, ys[n - 1] - mr, mr * 2, mr * 2, mr, mc);
+    }
+
     // 迷你图单元格（cellType 8）：柱状/折线/面积三种形态。
     private static void DrawCellSparkline(App app, DataColumn col, string val, int cx, int cy, int rowH,
     int pad, int innerW, DataTableState st, DataTableStyleSnapshot styles) {
-        List<string> seq = DataTable.NumSeries(val);
-        int n = seq.Count;
+        List<double> vals;
+        if (st != null) {
+            if (st.sparkVals == null) { st.sparkVals = new List<double>(16); }
+            vals = st.sparkVals;
+        } else {
+            vals = new List<double>(16);
+        }
+        DataTable.ParseSparkSeriesInto(val, vals);
+        int n = vals.Count;
         if (n <= 0) { return; }
         int plotW = innerW;
         if (plotW < app.Scale(8)) { plotW = app.Scale(8); }
@@ -646,7 +776,7 @@ public partial class DataTable {
         double posMax = 0.0;
         double negMin = 0.0;
         for (int si = 0; si < n; si = si + 1) {
-            double sv = DataTable.ParseReal(seq[si]);
+            double sv = vals[si];
             if (sv > posMax) { posMax = sv; }
             if (sv < negMin) { negMin = sv; }
         }
@@ -662,6 +792,7 @@ public partial class DataTable {
             if (sparkNeg == 0) { sparkNeg = DataTable.ColorAlpha(spark, 150); }
         }
         if (col.sparkKind == 1 || col.sparkKind == 2) {
+            List<int> xs; List<int> ys; List<int> nx; List<int> ny;
             if (st != null) {
                 if (st.sparkXs == null) {
                     st.sparkXs = new List<int>();
@@ -669,15 +800,15 @@ public partial class DataTable {
                     st.sparkNx = new List<int>();
                     st.sparkNy = new List<int>();
                 }
-                DataTable.DrawSparkLineScratch(app, col, seq, n, plotX, plotY,
-                plotW, plotH, posMax, negMin, zeroY,
-                spark, sparkNeg, st.sparkXs, st.sparkYs, st.sparkNx, st.sparkNy);
+                xs = st.sparkXs; ys = st.sparkYs; nx = st.sparkNx; ny = st.sparkNy;
             } else {
-                DataTable.DrawSparkLine(app, col, seq, n, plotX, plotY,
-                plotW, plotH, posMax, negMin, zeroY, spark, sparkNeg);
+                xs = new List<int>(); ys = new List<int>(); nx = new List<int>(); ny = new List<int>();
             }
+            DataTable.DrawSparkLineVals(app, col, vals, n, plotX, plotY,
+            plotW, plotH, posMax, negMin, zeroY,
+            spark, sparkNeg, xs, ys, nx, ny);
         } else {
-            DataTable.DrawSparkBars(app, col, seq, n, plotX, plotY,
+            DataTable.DrawSparkBarsVals(app, col, vals, n, plotX, plotY,
             plotW, plotH, posMax, negMin, zeroY, spark, sparkNeg);
         }
     }

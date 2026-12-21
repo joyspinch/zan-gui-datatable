@@ -4,6 +4,83 @@ using Zan.Gui;
 namespace Zan.Gui.DataTable;
 
 internal partial class DataTableVisualTree {
+    private string[] rowCheckSlotKeys;
+    private string[] detailSlotKeys;
+    private string[] rowGripSlotKeys;
+    private string[] titleColKeys;
+    private string[] gripColKeys;
+    private string[] filterColKeys;
+    private string[] resizeColKeys;
+    private string lastMoveSuffix = "";
+
+    private string RowCheckSlotKey(int slot) {
+        if (slot >= 0 && slot < 64) {
+            if (this.rowCheckSlotKeys == null) { this.rowCheckSlotKeys = new string[64]; }
+            string cached = this.rowCheckSlotKeys[slot];
+            if (cached == null) {
+                cached = "rowcheck@" + Convert.ToString(slot);
+                this.rowCheckSlotKeys[slot] = cached;
+            }
+            return cached;
+        }
+        return "rowcheck@" + Convert.ToString(slot);
+    }
+
+    private string DetailSlotKey(int slot) {
+        if (slot >= 0 && slot < 64) {
+            if (this.detailSlotKeys == null) { this.detailSlotKeys = new string[64]; }
+            string cached = this.detailSlotKeys[slot];
+            if (cached == null) {
+                cached = "detail@" + Convert.ToString(slot);
+                this.detailSlotKeys[slot] = cached;
+            }
+            return cached;
+        }
+        return "detail@" + Convert.ToString(slot);
+    }
+
+    private string RowGripSlotKey(int slot) {
+        if (slot >= 0 && slot < 64) {
+            if (this.rowGripSlotKeys == null) { this.rowGripSlotKeys = new string[64]; }
+            string cached = this.rowGripSlotKeys[slot];
+            if (cached == null) {
+                cached = "rowgrip@" + Convert.ToString(slot);
+                this.rowGripSlotKeys[slot] = cached;
+            }
+            return cached;
+        }
+        return "rowgrip@" + Convert.ToString(slot);
+    }
+
+    private string HeaderColKey(int kind, int cc) {
+        if (cc >= 0 && cc < 32) {
+            if (kind == 0) {
+                if (this.titleColKeys == null) { this.titleColKeys = new string[32]; }
+                string k = this.titleColKeys[cc];
+                if (k == null) { k = "title:" + Convert.ToString(cc); this.titleColKeys[cc] = k; }
+                return k;
+            }
+            if (kind == 1) {
+                if (this.gripColKeys == null) { this.gripColKeys = new string[32]; }
+                string k = this.gripColKeys[cc];
+                if (k == null) { k = "grip:" + Convert.ToString(cc); this.gripColKeys[cc] = k; }
+                return k;
+            }
+            if (kind == 2) {
+                if (this.filterColKeys == null) { this.filterColKeys = new string[32]; }
+                string k = this.filterColKeys[cc];
+                if (k == null) { k = "filter:" + Convert.ToString(cc); this.filterColKeys[cc] = k; }
+                return k;
+            }
+            if (this.resizeColKeys == null) { this.resizeColKeys = new string[32]; }
+            string rk = this.resizeColKeys[cc];
+            if (rk == null) { rk = "resize:" + Convert.ToString(cc); this.resizeColKeys[cc] = rk; }
+            return rk;
+        }
+        string s = Convert.ToString(cc);
+        return kind == 0 ? ("title:" + s) : (kind == 1 ? ("grip:" + s) : (kind == 2 ? ("filter:" + s) : ("resize:" + s)));
+    }
+
     internal void BeginRegionsFrame(DataTableState st) {
         if (st == null) { return; }
         if (st.inputControls == null) { st.inputControls = new DataTableInputControls(); }
@@ -35,9 +112,18 @@ internal partial class DataTableVisualTree {
             controls.regionMap[key] = region;
             if (action >= 26 && action <= 28) { controls.editorButtons.Add(region); }
         }
+        int prevAction = region.action;
+        int prevRow = region.row;
         region.tree = this; region.state = st; region.action = action; region.row = row; region.column = column;
-        region.a11yLabel = action == 1 ? DataTable.T("Select all rows", "选择所有行")
-            : action == 13 ? DataTable.TN("Select row {n}", row + 1, "选择第 {n} 行") : "";
+        if (action == 1) {
+            region.a11yLabel = DataTable.T("Select all rows", "选择所有行");
+        } else if (action == 13) {
+            if (prevAction != 13 || prevRow != row || region.a11yLabel == null || region.a11yLabel.Length == 0) {
+                region.a11yLabel = DataTable.TN("Select row {n}", row + 1, "选择第 {n} 行");
+            }
+        } else if (!(prevAction == action && ((action >= 2 && action <= 6) || action == 30 || action == 31))) {
+            region.a11yLabel = "";
+        }
         region.a11yRole = action == 1 || action == 13 ? "checkbox" : "button";
         DataTableVisualTree.LayoutControl(app, st, region, 10, row, column, x, y, w, h);
         return region;
@@ -58,6 +144,9 @@ internal partial class DataTableVisualTree {
         if (st.showSelect) {
             this.Region(app, st, "all", 1, -1, -1, x + f.numW, f.y, f.selW, f.headerH);
         }
+        string moveSuffix = DataTable.T(", move column", "，移动列");
+        bool sameLocale = this.lastMoveSuffix == moveSuffix;
+        this.lastMoveSuffix = moveSuffix;
         for (int i = 0; i < f.viewportColumns.Count; i = i + 1) {
             FrameColumn column = f.viewportColumns[i]; int cc = column.column;
             DataColumn col = cols[cc]; int cw = st.dispW[cc];
@@ -70,21 +159,27 @@ internal partial class DataTableVisualTree {
             int menuW = f.MenuWidth(st, col, cw);
             int contentW = cw - resizeW - menuW;
             int grip = f.GripWidth(contentW);
-            string key = Convert.ToString(cc);
-            DataTableInputRegion title = this.Region(app, st, "title:" + key, 2, -1, cc, column.x + grip, top,
+            DataTableInputRegion title = this.Region(app, st, this.HeaderColKey(0, cc), 2, -1, cc, column.x + grip, top,
             contentW - grip, height);
-            if (title != null) { title.a11yLabel = col.title; }
-            DataTableInputRegion handle = this.Region(app, st, "grip:" + key, 3, -1, cc, column.x, top, grip, height);
-            if (handle != null) { handle.a11yLabel = col.title + DataTable.T(", move column", "，移动列"); }
+            bool sameColTitle = sameLocale && title != null && title.a11yLabel == col.title;
+            if (title != null && !sameColTitle) { title.a11yLabel = col.title; }
+            DataTableInputRegion handle = this.Region(app, st, this.HeaderColKey(1, cc), 3, -1, cc, column.x, top, grip, height);
+            if (handle != null && (!sameColTitle || handle.a11yLabel == null || handle.a11yLabel.Length == 0)) {
+                handle.a11yLabel = col.title + moveSuffix;
+            }
             if (menuW > 0) {
-                DataTableInputRegion menu = this.Region(app, st, "filter:" + key, 4, -1, cc,
+                DataTableInputRegion menu = this.Region(app, st, this.HeaderColKey(2, cc), 4, -1, cc,
                 column.x + contentW, top, menuW, height);
-                if (menu != null) { menu.a11yLabel = col.title + DataTable.T(", column menu", "，列菜单"); }
+                if (menu != null && (!sameColTitle || menu.a11yLabel == null || menu.a11yLabel.Length == 0)) {
+                    menu.a11yLabel = col.title + DataTable.T(", column menu", "，列菜单");
+                }
             }
             if (resizeW > 0) {
-                DataTableInputRegion resize = this.Region(app, st, "resize:" + key, 5, -1, cc,
+                DataTableInputRegion resize = this.Region(app, st, this.HeaderColKey(3, cc), 5, -1, cc,
                 column.x + cw - resizeW, top, resizeW, height);
-                if (resize != null) { resize.a11yLabel = col.title + DataTable.T(", resize column", "，调整列宽"); }
+                if (resize != null && (!sameColTitle || resize.a11yLabel == null || resize.a11yLabel.Length == 0)) {
+                    resize.a11yLabel = col.title + DataTable.T(", resize column", "，调整列宽");
+                }
             }
         }
         if (st.allowAddColumn && f.addColW > 0) {
@@ -126,27 +221,33 @@ internal partial class DataTableVisualTree {
                 f.panelY + app.Scale(5), remove, f.groupPanelH - app.Scale(10));
             }
         }
+        bool pinRowIdentity = (app.focus is DataTableInputRegion)
+            || (app.GetCapturedPointer() is DataTableInputRegion);
         for (int r = 0; r < lay.visRows && lay.start + r < lay.total; r = r + 1) {
             int order = lay.start + r; int row = DataTable.DispRowOf(st, order);
             int top = lay.bodyTop + r * f.rowH; int kind = DataTable.DispKind(st, order);
-            string key = Convert.ToString(row);
             if (kind == 2) { continue; }
             if (kind == 1) {
                 if (st.virtualRows) { continue; }
                 GroupRow group = st.groups[row];
                 int checkX = x + f.numW + f.selW + group.level * app.Scale(16) + app.Scale(24);
-                this.Region(app, st, "groupcheck:" + key, 12, row, -1,
+                this.Region(app, st, "groupcheck:" + Convert.ToString(row), 12, row, -1,
                 checkX, top, app.Scale(18), f.rowH);
                 continue;
             }
             if (!src.CellReady(row, 0)) { continue; }
-            if (st.showSelect) { this.Region(app, st, "rowcheck:" + key, 13, row, -1,
-            x + f.numW, top, f.selW, f.rowH); }
+            string rowKey = null;
+            if (st.showSelect) {
+                string rk = pinRowIdentity ? ("rowcheck:" + Convert.ToString(row)) : this.RowCheckSlotKey(r);
+                this.Region(app, st, rk, 13, row, -1, x + f.numW, top, f.selW, f.rowH);
+            }
             if (st.showRowNum && DataTable.CanExpand(st, src, row)) {
-                this.Region(app, st, "detail:" + key, 14, row, -1, x, top, app.Scale(16), f.rowH);
+                string dk = pinRowIdentity ? ("detail:" + Convert.ToString(row)) : this.DetailSlotKey(r);
+                this.Region(app, st, dk, 14, row, -1, x, top, app.Scale(16), f.rowH);
             }
             if (st.showRowNum && st.rowReorder && !st.ShowingPreview && !st.ShowingPreviousView && st.groupCols.Count == 0) {
-                this.Region(app, st, "rowgrip:" + key, 15, order, -1,
+                string gk = pinRowIdentity ? ("rowgrip:" + Convert.ToString(row)) : this.RowGripSlotKey(r);
+                this.Region(app, st, gk, 15, order, -1,
                 x + f.numW - app.Scale(10), top, app.Scale(10), f.rowH);
             }
             PreparedCellRow cells = DataTableVisualTree.PreparedCells(st, r, row);
@@ -160,7 +261,8 @@ internal partial class DataTableVisualTree {
                 int left = f.BandClipLeft(column.band);
                 int right = f.BandClipRight(column.band);
                 DataTableVisualTree.SetVisibleClip(st, left, lay.bodyTop, right - left, lay.bodyH);
-                string cellKey = key + ":" + Convert.ToString(cc);
+                if (rowKey == null) { rowKey = pinRowIdentity ? Convert.ToString(row) : ("@" + Convert.ToString(r)); }
+                string cellKey = rowKey + ":" + Convert.ToString(cc);
                 if (toggle) {
                     this.Region(app, st, "bool:" + cellKey, 16, row, cc,
                     column.x, top, st.dispW[cc], f.rowH);

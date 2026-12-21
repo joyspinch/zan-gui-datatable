@@ -91,11 +91,39 @@ public class DataTableStyleSnapshot {
         ss.grid = Style.Part(app, "datatable", "grid", "", "", "", Style.SNormal());
         ss.toast = Style.Part(app, "datatable", "toast", "", "", "", Style.SNormal());
         ss.tagColorDefault = ss.tag.FgOr(0);
-        ss.tagColorPrimary = Style.Part(app, "datatable", "tag", "", "primary", "", Style.SNormal()).FgOr(0);
-        ss.tagColorInfo = Style.Part(app, "datatable", "tag", "", "info", "", Style.SNormal()).FgOr(0);
-        ss.tagColorSuccess = Style.Part(app, "datatable", "tag", "", "success", "", Style.SNormal()).FgOr(0);
-        ss.tagColorWarning = Style.Part(app, "datatable", "tag", "", "warning", "", Style.SNormal()).FgOr(0);
-        ss.tagColorError = Style.Part(app, "datatable", "tag", "", "error", "", Style.SNormal()).FgOr(0);
+        ss.tagColorPrimary = Style.PartRef(app, "datatable", "tag", "", "primary", "", Style.SNormal()).FgOr(0);
+        ss.tagColorInfo = Style.PartRef(app, "datatable", "tag", "", "info", "", Style.SNormal()).FgOr(0);
+        ss.tagColorSuccess = Style.PartRef(app, "datatable", "tag", "", "success", "", Style.SNormal()).FgOr(0);
+        ss.tagColorWarning = Style.PartRef(app, "datatable", "tag", "", "warning", "", Style.SNormal()).FgOr(0);
+        ss.tagColorError = Style.PartRef(app, "datatable", "tag", "", "error", "", Style.SNormal()).FgOr(0);
         return ss;
+    }
+
+    public static DataTableStyleSnapshot Resolve(App app, DataTableState st) {
+        if (app == null || st == null) { return DataTableStyleSnapshot.Create(app); }
+        int gen = app.HostBgThemeGen();
+        int scale = app.HostMetricsScale();
+        int dpi = app.HostDpiScale();
+        int rsig = app.CurrentStyleRuleSig();
+        if ((rsig & 1) != 0) {
+            rsig = rsig ^ (app.CssViewportWidth() * 397) ^ (app.CssViewportHeight() * 17);
+        }
+        DataTableStyleSnapshot hit = st.cachedStyles;
+        if (hit != null
+            && st.cachedStylesApp == app
+            && st.cachedStylesThemeGen == gen
+            && st.cachedStylesScale == scale
+            && st.cachedStylesDpi == dpi
+            && st.cachedStylesRuleSig == rsig) {
+            return hit;
+        }
+        DataTableStyleSnapshot fresh = DataTableStyleSnapshot.Create(app);
+        st.cachedStyles = fresh;
+        st.cachedStylesApp = app;
+        st.cachedStylesThemeGen = gen;
+        st.cachedStylesScale = scale;
+        st.cachedStylesDpi = dpi;
+        st.cachedStylesRuleSig = rsig;
+        return fresh;
     }
 }

@@ -614,10 +614,17 @@ public class DataTableState {
     public DataTableUndoState undoState;
     // 帧内热路径复用的临时缓冲（按需懒初始化，消除每格/每行堆分配）。
     internal List<double> formulaScratch;
+    internal List<double> sparkVals;
     internal List<int> sparkXs;
     internal List<int> sparkYs;
     internal List<int> sparkNx;
     internal List<int> sparkNy;
+    internal DataTableStyleSnapshot cachedStyles;
+    internal weak App cachedStylesApp;
+    internal int cachedStylesThemeGen = -1;
+    internal int cachedStylesScale = -1;
+    internal int cachedStylesDpi = -1;
+    internal int cachedStylesRuleSig = -1;
     public List<RowEdit> undoLog { get { return undoState.undoLog; } set { undoState.undoLog = value; } }
     public List<RowEdit> redoLog { get { return undoState.redoLog; } set { undoState.redoLog = value; } }
     public int undoLimit { get { return undoState.undoLimit; } set { undoState.undoLimit = value; } }
