@@ -11,52 +11,45 @@ namespace Zan.Gui.DataTable;
 public class DataTableUiExportProgress : DataTableExportProgress {
     // 当前弹层状态（包装入口 Bind；Cancelled 在后台线程读取）。
     public static DataTableExportUi ui;
-    static nint sLock;
+    private static readonly string sLock = "Zan.Gui.DataTable.UiExportProgress";
     static int sDone;
     static int sTotal;
     static bool sOk;
     static string sMsg;
     static bool sFinished;
 
-    private static void EnsureLock() {
-        if (DataTableUiExportProgress.sLock == 0) {
-            DataTableUiExportProgress.sLock = Mutex.Create();
+    // 包装入口在启动导出前登记状态对象并复位暂存（在 UI 线程、写盘线程启动前调用）。
+    public static void Bind(DataTableExportUi target) {
+        lock (DataTableUiExportProgress.sLock) {
+            DataTableUiExportProgress.ui = target;
+            DataTableUiExportProgress.sDone = 0;
+            DataTableUiExportProgress.sTotal = 0;
+            DataTableUiExportProgress.sOk = false;
+            DataTableUiExportProgress.sMsg = "";
+            DataTableUiExportProgress.sFinished = false;
         }
     }
 
-    // 包装入口在启动导出前登记状态对象并复位暂存（在 UI 线程、写盘线程启动前调用）。
-    public static void Bind(DataTableExportUi target) {
-        DataTableUiExportProgress.EnsureLock();
-        Mutex.Lock(DataTableUiExportProgress.sLock);
-        DataTableUiExportProgress.ui = target;
-        DataTableUiExportProgress.sDone = 0;
-        DataTableUiExportProgress.sTotal = 0;
-        DataTableUiExportProgress.sOk = false;
-        DataTableUiExportProgress.sMsg = "";
-        DataTableUiExportProgress.sFinished = false;
-        Mutex.Unlock(DataTableUiExportProgress.sLock);
-    }
-
     public override void OnStart(int totalRows) {
-        if (DataTableUiExportProgress.sLock != 0) { Mutex.Lock(DataTableUiExportProgress.sLock); }
-        DataTableUiExportProgress.sDone = 0;
-        DataTableUiExportProgress.sTotal = totalRows;
-        if (DataTableUiExportProgress.sLock != 0) { Mutex.Unlock(DataTableUiExportProgress.sLock); }
+        lock (DataTableUiExportProgress.sLock) {
+            DataTableUiExportProgress.sDone = 0;
+            DataTableUiExportProgress.sTotal = totalRows;
+        }
     }
 
     public override void OnProgress(int doneRows, int totalRows) {
-        if (DataTableUiExportProgress.sLock != 0) { Mutex.Lock(DataTableUiExportProgress.sLock); }
-        DataTableUiExportProgress.sDone = doneRows;
-        DataTableUiExportProgress.sTotal = totalRows;
-        if (DataTableUiExportProgress.sLock != 0) { Mutex.Unlock(DataTableUiExportProgress.sLock); }
+        lock (DataTableUiExportProgress.sLock) {
+            DataTableUiExportProgress.sDone = doneRows;
+            DataTableUiExportProgress.sTotal = totalRows;
+        }
     }
 
     public override void OnDone(bool ok, string error) {
-        if (DataTableUiExportProgress.sLock != 0) { Mutex.Lock(DataTableUiExportProgress.sLock); }
-        DataTableUiExportProgress.sOk = ok;
-        DataTableUiExportProgress.sMsg = error;
-        DataTableUiExportProgress.sFinished = true;
-        if (DataTableUiExportProgress.sLock != 0) { Mutex.Unlock(DataTableUiExportProgress.sLock); }
+        lock (DataTableUiExportProgress.sLock) {
+            DataTableUiExportProgress.sOk = ok;
+            DataTableUiExportProgress.sMsg = error;
+            DataTableUiExportProgress.sFinished = true;
+        }
     }
 
     public override bool Cancelled() {
@@ -67,15 +60,20 @@ public class DataTableUiExportProgress : DataTableExportProgress {
     // UI 线程：渲染弹层前把后台暂存拉取进弹层状态。完成态只在
     // 首次到达时提交（message/ok 不被后续帧改写）。
     public static void SyncUi() {
-        if (DataTableUiExportProgress.sLock == 0) { return; }
-        Mutex.Lock(DataTableUiExportProgress.sLock);
-        DataTableExportUi u = DataTableUiExportProgress.ui;
-        int done = DataTableUiExportProgress.sDone;
-        int total = DataTableUiExportProgress.sTotal;
-        bool finished = DataTableUiExportProgress.sFinished;
-        bool ok = DataTableUiExportProgress.sOk;
-        string msg = DataTableUiExportProgress.sMsg;
-        Mutex.Unlock(DataTableUiExportProgress.sLock);
+        DataTableExportUi u = null;
+        int done = 0;
+        int total = 0;
+        bool finished = false;
+        bool ok = false;
+        string msg = "";
+        lock (DataTableUiExportProgress.sLock) {
+            u = DataTableUiExportProgress.ui;
+            done = DataTableUiExportProgress.sDone;
+            total = DataTableUiExportProgress.sTotal;
+            finished = DataTableUiExportProgress.sFinished;
+            ok = DataTableUiExportProgress.sOk;
+            msg = DataTableUiExportProgress.sMsg;
+        }
         if (u == null) { return; }
         u.done = done;
         u.total = total;

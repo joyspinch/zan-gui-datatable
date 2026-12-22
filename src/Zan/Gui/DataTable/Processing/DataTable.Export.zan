@@ -294,7 +294,8 @@ public partial class DataTable {
             for (int k = 0; k < snap.rows.Count; k = k + 1) {
                 if (!snap.Current() || !src.CanExport() || (progress != null && progress.Cancelled())) {
                     w.Close();
-                    File.Delete(temp);
+                    w = null;
+                    if (File.Exists(temp)) { File.Delete(temp); }
                     if (progress != null) { progress.OnDone(false, DataTable.T("Cancelled or data changed", "已取消或数据已变化")); }
                     return false;
                 }
@@ -304,7 +305,8 @@ public partial class DataTable {
                     int cc = ecols[pos];
                     if (!src.CellReady(ri, cc)) {
                         w.Close();
-                        File.Delete(temp);
+                        w = null;
+                        if (File.Exists(temp)) { File.Delete(temp); }
                         if (progress != null) { progress.OnDone(false, DataTable.T("Selection not loaded", "选区尚未加载完整")); }
                         return false;
                     }
@@ -320,7 +322,7 @@ public partial class DataTable {
             w.Close();
             w = null;
             if (!snap.Current() || !src.CanExport() || (progress != null && progress.Cancelled())) {
-                File.Delete(temp);
+                if (File.Exists(temp)) { File.Delete(temp); }
                 if (progress != null) { progress.OnDone(false, DataTable.T("Cancelled or data changed", "已取消或数据已变化")); }
                 return false;
             }
