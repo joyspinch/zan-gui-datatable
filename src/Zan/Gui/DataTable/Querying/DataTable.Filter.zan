@@ -45,9 +45,7 @@ public partial class DataTable {
 
     // 单个单元格值是否通过列筛选的每个阶段。
     // 无显式列类型时的单元格筛选便捷重载：比较阶段回退为纯文本排序。
-    public static bool CellPasses(ColFilter f, string v) {
-        return DataTable.CellPassesCol(f, new DataColumn("", 0), v, 0);
-    }
+    public static bool CellPasses(ColFilter f, string v) { return DataTable.CellPassesCol(f, new DataColumn("", 0), v, 0); }
 
     // 单个单元格的行级筛选阶段。`today` 是当前日号，
     // 传入以确保一次遍历的每行都基于同一时刻
@@ -94,9 +92,7 @@ public partial class DataTable {
         int m = f.cmpMode;
         int dOrd = col.isDate ? col.dateOrder : 0;
         if (f.cachedCmpMode == m && f.cachedCmpKind == kind && f.cachedCmpDateOrder == dOrd
-            && f.cachedCmpA == f.cmpA && f.cachedCmpB == f.cmpB) {
-            return;
-        }
+            && f.cachedCmpA == f.cmpA && f.cachedCmpB == f.cmpB) { return; }
         f.cachedBoundsValid = true;
         f.cachedCmpMode = m;
         f.cachedCmpKind = kind;
@@ -242,9 +238,7 @@ public partial class DataTable {
     }
 
     // 今天的日号，用于解析相对日期预设。
-    public static int Today() {
-        return (int)DateTime.FloorDivL(DateTime.UtcNow().ToUnixSeconds(), 86400);
-    }
+    public static int Today() { return (int)DateTime.FloorDivL(DateTime.UtcNow().ToUnixSeconds(), 86400); }
 
     // 单元格比较：numeric 时按 ParseInt 比较，否则按文本。
     public static int CompareCell(string a, string b, bool numeric) {
@@ -296,9 +290,7 @@ public partial class DataTable {
 
     // 按字号与像素宽截断文本并追加省略号；本就放得下时原样返回。
     // 截断点回退到字符边界，避免多字节字符被切半。
-    public static string Truncate(string text, int fontSize, int maxW) {
-        return Ellipsis.Fit(text, maxW, fontSize, "…", true);
-    }
+    public static string Truncate(string text, int fontSize, int maxW) { return Ellipsis.Fit(text, maxW, fontSize, "…", true); }
 
     // 语义类型对应的主题前景色：1 primary、2 info、3 success、
     // 4 warning、5 error；样式无前景色时为 0。
@@ -312,5 +304,4 @@ public partial class DataTable {
         return Style.Part(app, "datatable", "tag", "", cls, "",
                           Style.SNormal()).FgOr(0);
     }
-
 }

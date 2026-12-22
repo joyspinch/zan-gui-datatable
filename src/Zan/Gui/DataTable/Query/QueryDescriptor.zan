@@ -76,56 +76,32 @@ public class QueryDescriptor {
 
     // 追加一个过滤子句；null 忽略。
     public void AddFilter(QueryFilterClause clause) {
-        if (clause != null) {
-            this.filters.Add(clause);
-            this.cachedFingerprint = -1;
-        }
+        if (clause != null) { this.filters.Add(clause); this.cachedFingerprint = -1; }
     }
 
     // 追加一个排序子句；null 忽略。
     public void AddSort(QuerySortClause clause) {
-        if (clause != null) {
-            this.sorts.Add(clause);
-            this.cachedFingerprint = -1;
-        }
+        if (clause != null) { this.sorts.Add(clause); this.cachedFingerprint = -1; }
     }
 
     // 追加一个分组子句；null 忽略。
     public void AddGroup(QueryGroupClause clause) {
-        if (clause != null) {
-            this.groups.Add(clause);
-            this.cachedFingerprint = -1;
-        }
+        if (clause != null) { this.groups.Add(clause); this.cachedFingerprint = -1; }
     }
 
     // 追加一个聚合子句；null 忽略。
     public void AddAggregate(QueryAggregateClause clause) {
-        if (clause != null) {
-            this.aggregates.Add(clause);
-            this.cachedFingerprint = -1;
-        }
+        if (clause != null) { this.aggregates.Add(clause); this.cachedFingerprint = -1; }
     }
 
     // 清空过滤子句。
-    void ClearFilters() {
-        this.filters.Clear();
-        this.cachedFingerprint = -1;
-    }
+    void ClearFilters() { this.filters.Clear(); this.cachedFingerprint = -1; }
     // 清空排序子句。
-    void ClearSorts() {
-        this.sorts.Clear();
-        this.cachedFingerprint = -1;
-    }
+    void ClearSorts() { this.sorts.Clear(); this.cachedFingerprint = -1; }
     // 清空分组子句。
-    void ClearGroups() {
-        this.groups.Clear();
-        this.cachedFingerprint = -1;
-    }
+    void ClearGroups() { this.groups.Clear(); this.cachedFingerprint = -1; }
     // 清空聚合子句。
-    void ClearAggregates() {
-        this.aggregates.Clear();
-        this.cachedFingerprint = -1;
-    }
+    void ClearAggregates() { this.aggregates.Clear(); this.cachedFingerprint = -1; }
 
     // 校验并构建查询计划（列数已知，columnCount<0 表示未知）。
     public QueryPlan BuildPlan(int columnCount, QueryCapabilities supported) {
@@ -145,41 +121,31 @@ public class QueryDescriptor {
             || this.dataset != other.dataset
             || this.dataRevision != other.dataRevision
             || this.queryRevision != other.queryRevision
-            || this.capabilities != other.capabilities) {
-            return false;
-        }
+            || this.capabilities != other.capabilities) { return false; }
         if (this.filters.Count != other.filters.Count) { return false; }
         for (int i = 0; i < this.filters.Count; i = i + 1) {
             QueryFilterClause a = this.filters[i];
             QueryFilterClause b = other.filters[i];
             if (a.Column() != b.Column() || a.Mode() != b.Mode() || a.Kind() != b.Kind()
-                || a.Value() != b.Value() || a.Value2() != b.Value2()) {
-                return false;
-            }
+                || a.Value() != b.Value() || a.Value2() != b.Value2()) { return false; }
         }
         if (this.sorts.Count != other.sorts.Count) { return false; }
         for (int i = 0; i < this.sorts.Count; i = i + 1) {
             QuerySortClause a = this.sorts[i];
             QuerySortClause b = other.sorts[i];
-            if (a.Column() != b.Column() || a.Direction() != b.Direction() || a.Kind() != b.Kind()) {
-                return false;
-            }
+            if (a.Column() != b.Column() || a.Direction() != b.Direction() || a.Kind() != b.Kind()) { return false; }
         }
         if (this.groups.Count != other.groups.Count) { return false; }
         for (int i = 0; i < this.groups.Count; i = i + 1) {
             QueryGroupClause a = this.groups[i];
             QueryGroupClause b = other.groups[i];
-            if (a.Column() != b.Column() || a.Kind() != b.Kind()) {
-                return false;
-            }
+            if (a.Column() != b.Column() || a.Kind() != b.Kind()) { return false; }
         }
         if (this.aggregates.Count != other.aggregates.Count) { return false; }
         for (int i = 0; i < this.aggregates.Count; i = i + 1) {
             QueryAggregateClause a = this.aggregates[i];
             QueryAggregateClause b = other.aggregates[i];
-            if (a.Column() != b.Column() || a.Mode() != b.Mode() || a.Kind() != b.Kind()) {
-                return false;
-            }
+            if (a.Column() != b.Column() || a.Mode() != b.Mode() || a.Kind() != b.Kind()) { return false; }
         }
         return true;
     }
@@ -286,9 +252,7 @@ public class QueryDescriptor {
     // FNV-1a 的 30 位稳定查询指纹；只是缓存键辅助，不替代文本比较。
     // 首度计算后缓存在成员字段，后续检索为 O(1)。
     public int QueryFingerprint() {
-        if (this.cachedFingerprint >= 0) {
-            return this.cachedFingerprint;
-        }
+        if (this.cachedFingerprint >= 0) { return this.cachedFingerprint; }
         this.cachedFingerprint = QueryDescriptor.HashText(this.QueryJson());
         return this.cachedFingerprint;
     }
@@ -299,9 +263,7 @@ public class QueryDescriptor {
     // 先用 64 位完成乘法，保留旧算法每轮的低 30 位，严格运行时也不溢出。
     private static int HashText(string text) {
         long h = 2166136261L;
-        for (int i = 0; i < text.Length; i = i + 1) {
-            h = ((h ^ ((long)text[i] & 255L)) * 16777619L) & 1073741823L;
-        }
+        for (int i = 0; i < text.Length; i = i + 1) { h = ((h ^ ((long)text[i] & 255L)) * 16777619L) & 1073741823L; }
         return (int)h;
     }
 
@@ -312,9 +274,7 @@ public class QueryDescriptor {
         JsonValue root = JsonValue.ParseLenient(text);
         if (root == null || !root.IsObject()) { return null; }
         if (!root.Has("ver") || !root.Has("dataset") || !root.Has("data")
-            || !root.Has("query") || !root.Has("view") || !root.Has("caps")) {
-            return null;
-        }
+            || !root.Has("query") || !root.Has("view") || !root.Has("caps")) { return null; }
         if (root.Int("ver", 0) != QueryDescriptor.FormatVersion) { return null; }
         int dataRev = root.Int("data", -1);
         int queryRev = root.Int("query", -1);
@@ -335,9 +295,7 @@ public class QueryDescriptor {
                 int op = item.Int("op", 0);
                 int kind = item.Int("kind", -1);
                 if (col < 0 || op < QueryFilterMode.Equals
-                    || op > QueryFilterMode.NotEmpty || kind < 0 || kind > 3) {
-                    return null;
-                }
+                    || op > QueryFilterMode.NotEmpty || kind < 0 || kind > 3) { return null; }
                 result.AddFilter(new QueryFilterClause(col, op,
                     item.Str("a", ""), item.Str("b", ""), kind));
             }
@@ -348,15 +306,11 @@ public class QueryDescriptor {
             for (int i = 0; i < sorts.Count(); i = i + 1) {
                 JsonValue item = sorts.At(i);
                 if (item == null || !item.IsObject()
-                    || !item.Has("col") || !item.Has("dir") || !item.Has("kind")) {
-                    return null;
-                }
+                    || !item.Has("col") || !item.Has("dir") || !item.Has("kind")) { return null; }
                 int col = item.Int("col", -1);
                 int dir = item.Int("dir", 0);
                 int kind = item.Int("kind", -1);
-                if (col < 0 || (dir != 1 && dir != 2) || kind < 0 || kind > 3) {
-                    return null;
-                }
+                if (col < 0 || (dir != 1 && dir != 2) || kind < 0 || kind > 3) { return null; }
                 result.AddSort(new QuerySortClause(col, dir, kind));
             }
         }
@@ -379,15 +333,11 @@ public class QueryDescriptor {
             for (int i = 0; i < aggregates.Count(); i = i + 1) {
                 JsonValue item = aggregates.At(i);
                 if (item == null || !item.IsObject()
-                    || !item.Has("col") || !item.Has("op") || !item.Has("kind")) {
-                    return null;
-                }
+                    || !item.Has("col") || !item.Has("op") || !item.Has("kind")) { return null; }
                 int col = item.Int("col", -1);
                 int op = item.Int("op", 0);
                 int kind = item.Int("kind", -1);
-                if (col < 0 || op < 1 || op > 5 || kind < 0 || kind > 3) {
-                    return null;
-                }
+                if (col < 0 || op < 1 || op > 5 || kind < 0 || kind > 3) { return null; }
                 result.AddAggregate(new QueryAggregateClause(col, op, kind));
             }
         }

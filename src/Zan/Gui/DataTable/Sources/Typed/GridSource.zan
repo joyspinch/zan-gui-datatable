@@ -49,9 +49,7 @@ public class GridSource<T> : DataSource {
         if (gc.num != null) { return gc.num(this.data[row]); }
         if (this.data[row] != null && gc.desc != null && gc.desc.field != null && gc.desc.field != "") {
             object obj = (object)this.data[row];
-            if (obj.HasField(gc.desc.field)) {
-                return obj.GetFieldInt(gc.desc.field);
-            }
+            if (obj.HasField(gc.desc.field)) { return obj.GetFieldInt(gc.desc.field); }
         }
         return DataTable.ParseInt(this.CellText(row, col));
     }
@@ -62,9 +60,7 @@ public class GridSource<T> : DataSource {
         if (gc.real != null) { return gc.real(this.data[row]); }
         if (this.data[row] != null && gc.desc != null && gc.desc.field != null && gc.desc.field != "") {
             object obj = (object)this.data[row];
-            if (obj.HasField(gc.desc.field)) {
-                return obj.GetFieldDouble(gc.desc.field);
-            }
+            if (obj.HasField(gc.desc.field)) { return obj.GetFieldDouble(gc.desc.field); }
         }
         return DataTable.ParseReal(this.CellText(row, col));
     }
@@ -75,9 +71,7 @@ public class GridSource<T> : DataSource {
         if (gc.truth != null) { return gc.truth(this.data[row]); }
         if (this.data[row] != null && gc.desc != null && gc.desc.field != null && gc.desc.field != "") {
             object obj = (object)this.data[row];
-            if (obj.HasField(gc.desc.field)) {
-                return obj.GetFieldBool(gc.desc.field);
-            }
+            if (obj.HasField(gc.desc.field)) { return obj.GetFieldBool(gc.desc.field); }
         }
         return DataTable.ParseBool(this.CellText(row, col));
     }
@@ -86,10 +80,7 @@ public class GridSource<T> : DataSource {
         if (col < 0 || col >= this.cols.Count) { return; }
         if (!this.Row(row)) { return; }
         GridColumn<T> gc = this.cols[col];
-        if (gc.setter != null) {
-            gc.setter(this.data[row], v);
-            return;
-        }
+        if (gc.setter != null) { gc.setter(this.data[row], v); return; }
         if (this.data[row] != null && gc.desc != null && gc.desc.field != null && gc.desc.field != "") {
             object obj = (object)this.data[row];
             string fname = gc.desc.field;
@@ -97,14 +88,10 @@ public class GridSource<T> : DataSource {
                 if (gc.desc.numeric) {
                     if (gc.desc.decimals > 0) {
                         obj.SetFieldDouble(fname, DataTable.ParseReal(v));
-                    } else {
-                        obj.SetFieldInt(fname, DataTable.ParseInt(v));
-                    }
+                    } else { obj.SetFieldInt(fname, DataTable.ParseInt(v)); }
                 } else if (gc.desc.isBool) {
                     obj.SetFieldBool(fname, DataTable.ParseBool(v));
-                } else {
-                    obj.SetFieldString(fname, v);
-                }
+                } else { obj.SetFieldString(fname, v); }
             }
         }
     }

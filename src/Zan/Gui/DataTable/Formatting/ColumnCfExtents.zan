@@ -83,10 +83,7 @@ public class ColumnCfExtents {
     }
 
     public void PopulateQuantiles(List<double> sortedAsc) {
-        if (sortedAsc == null || sortedAsc.Count == 0) {
-            this.InitLinearQuantiles();
-            return;
-        }
+        if (sortedAsc == null || sortedAsc.Count == 0) { this.InitLinearQuantiles(); return; }
         this.p20Real = ColumnCfExtents.QuantileSorted(sortedAsc, 0.20);
         this.p25Real = ColumnCfExtents.QuantileSorted(sortedAsc, 0.25);
         this.p33Real = ColumnCfExtents.QuantileSorted(sortedAsc, 1.0 / 3.0);

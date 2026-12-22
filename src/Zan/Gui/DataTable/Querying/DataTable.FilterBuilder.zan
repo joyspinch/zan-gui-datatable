@@ -5,15 +5,10 @@ namespace Zan.Gui.DataTable;
 public partial class DataTable {
     // 挂接（或 null 清除）组合筛选树。改动即失效显示模型，
     // 与 SetFilter 等入口一致。
-    public static void SetFilterTree(DataTableState st, FilterGroup root) {
-        st.filterTree = root;
-        DataTable.InvalidateQuery(st);
-    }
+    public static void SetFilterTree(DataTableState st, FilterGroup root) { st.filterTree = root; DataTable.InvalidateQuery(st); }
 
     // 当前组合筛选树（未挂接时 null）。
-    public static FilterGroup FilterTreeOf(DataTableState st) {
-        return st.filterTree;
-    }
+    public static FilterGroup FilterTreeOf(DataTableState st) { return st.filterTree; }
 
     // 组合筛选树是否有内容（null 或空组均为 false）。
     public static bool HasFilterTree(DataTableState st) {

@@ -96,10 +96,7 @@ public partial class DataTable {
     static readonly int HdrActCustomBase = 5000;
 
     // 在表格上显示一条短暂提示消息（toastFrames=90）。
-    public static void Flash(DataTableState st, string msg) {
-        st.toast = msg;
-        st.toastFrames = 90;
-    }
+    public static void Flash(DataTableState st, string msg) { st.toast = msg; st.toastFrames = 90; }
 
     // 懒领取菜单的稳定 id 块与结果信号（每状态一次）。表头菜单
     // 用 384：主面板 +256 起还有孙级色板（RichMenu 内部约定），
@@ -238,9 +235,7 @@ public partial class DataTable {
             items.Add(MenuItem.Shortcut(DataTable.T("Delete rows", "删除行"), "minus",
             "Ctrl+Del", DataTable.RowActDelete));
         }
-        if (undoN > 0) {
-            items.Add(MenuItem.Shortcut(undoLbl, "undo", "Ctrl+Z", DataTable.RowActUndo));
-        }
+        if (undoN > 0) { items.Add(MenuItem.Shortcut(undoLbl, "undo", "Ctrl+Z", DataTable.RowActUndo)); }
         items.Add(MenuItem.Separator());
         items.Add(MenuItem.Shortcut(DataTable.T("Select all", "全选"), "check", "Ctrl+A",
         DataTable.RowActSelAll));
@@ -275,9 +270,7 @@ public partial class DataTable {
             int ci = act - DataTable.RowActCustomBase;
             if (st.activeCustomMenuItems != null && ci >= 0 && ci < st.activeCustomMenuItems.Count) {
                 TableContextMenuItem item = st.activeCustomMenuItems[ci];
-                if (item != null && item.onClick != null) {
-                    item.onClick(st, src, st.ctxRow, st.ctxCol);
-                }
+                if (item != null && item.onClick != null) { item.onClick(st, src, st.ctxRow, st.ctxCol); }
             }
             return;
         }
@@ -322,9 +315,7 @@ public partial class DataTable {
         } else if (act == DataTable.RowActChart) {
             if (DataTable.BuildChartFromRange(st, cols, src)) {
                 st.chartOpen = true;
-            } else {
-                DataTable.Flash(st, DataTable.T("Select a range with numeric columns first", "请先框选含数值列的区域"));
-            }
+            } else { DataTable.Flash(st, DataTable.T("Select a range with numeric columns first", "请先框选含数值列的区域")); }
         } else if (act == DataTable.RowActPivotExit) {
             DataTable.ExitPivot(st);
             DataTable.Flash(st, DataTable.T("Exited pivot view", "已退出透视视图"));
@@ -342,9 +333,7 @@ public partial class DataTable {
                 DataTable.Flash(st, DataTable.T("Exited transpose view", "已退出转置视图"));
             } else if (DataTable.SetTranspose(st, cols, src)) {
                 DataTable.Flash(st, DataTable.T("Switched to transpose view", "已切换为转置视图"));
-            } else {
-                DataTable.Flash(st, DataTable.T("Nothing to transpose", "没有可转置的内容"));
-            }
+            } else { DataTable.Flash(st, DataTable.T("Nothing to transpose", "没有可转置的内容")); }
         } else if (act == DataTable.RowActPivotDrill) {
             // 右键命中格（优先使用右键打开时的 ctxRow/ctxCol，回退 hitRow/hitCol）
             // 背后的底层行：退出视图并把维度值钉成精确筛选。
@@ -359,10 +348,7 @@ public partial class DataTable {
             int at = src.RowCount();
             if (targetRow >= 0) { at = targetRow + 1; }
             int nr = DataTable.InsertRow(st, cols, src, at);
-            if (nr >= 0) {
-                DataTable.Recompute(st, cols, src);
-                DataTable.FocusRow(st, cols, src, nr);
-            }
+            if (nr >= 0) { DataTable.Recompute(st, cols, src); DataTable.FocusRow(st, cols, src, nr); }
         } else if (act == DataTable.RowActDelete) {
             int killed = DataTable.DeleteSelectedRows(st, cols, src);
             int targetRow = st.ctxRow >= 0 ? st.ctxRow : st.hitRow;
@@ -377,16 +363,11 @@ public partial class DataTable {
             if (DataTable.Undo(st, cols, src)) {
                 DataTable.Recompute(st, cols, src);
                 DataTable.Flash(st, DataTable.T("Undone", "已撤销"));
-            } else {
-                DataTable.Flash(st, DataTable.T("Nothing to undo", "没有可撤销的操作"));
-            }
+            } else { DataTable.Flash(st, DataTable.T("Nothing to undo", "没有可撤销的操作")); }
         } else if (act == DataTable.RowActSelAll) {
             DataTable.SelectAllRows(st, src, true);
             DataTable.ClearRange(st);
-        } else if (act == DataTable.RowActSelNone) {
-            DataTable.SelectAllRows(st, src, false);
-            DataTable.ClearRange(st);
-        }
+        } else if (act == DataTable.RowActSelNone) { DataTable.SelectAllRows(st, src, false); DataTable.ClearRange(st); }
     }
 
     // 准备持久菜单的项集和锚点，输入结果由 DataTableMenuSession 即时提交。
@@ -465,17 +446,13 @@ public partial class DataTable {
 
         // 遮罩 + 面板
         c.FillRect(x, y, viewW, viewH, t.overlay);
-        if (viewW > 0 && viewH > 0 && ((t.overlay >> 24) & 255) > 0) {
-            NativeLayer.Occlude(app, x, y, viewW, viewH);
-        }
+        if (viewW > 0 && viewH > 0 && ((t.overlay >> 24) & 255) > 0) { NativeLayer.Occlude(app, x, y, viewW, viewH); }
         // 模态：接管滚轮并屏蔽图表浮层下的所有命中
 
         int cardBg = sMenu.BgOr(0);
         c.FillRoundRect(px, py, pw, ph, t.borderRadiusMedium, cardBg);
         c.DrawRoundRect(px, py, pw, ph, t.borderRadiusMedium, sMenu.BorderOr(0), 1);
-        if (pw > 0 && ph > 0 && ((cardBg >> 24) & 255) > 0) {
-            NativeLayer.Occlude(app, px, py, pw, ph);
-        }
+        if (pw > 0 && ph > 0 && ((cardBg >> 24) & 255) > 0) { NativeLayer.Occlude(app, px, py, pw, ph); }
 
         // 标题栏
         int th = t.heightLarge;
@@ -553,7 +530,6 @@ public partial class DataTable {
 
         bool inside = app.mouseX >= px && app.mouseX < px + pw
         && app.mouseY >= py && app.mouseY < py + ph;
-
     }
 
     // 选区数据透视浮层已移除：透视升级为表格自身的视图
@@ -610,16 +586,12 @@ public partial class DataTable {
 
         // 遮罩 + 模态
         c.FillRect(x, y, viewW, viewH, t.overlay);
-        if (viewW > 0 && viewH > 0 && ((t.overlay >> 24) & 255) > 0) {
-            NativeLayer.Occlude(app, x, y, viewW, viewH);
-        }
+        if (viewW > 0 && viewH > 0 && ((t.overlay >> 24) & 255) > 0) { NativeLayer.Occlude(app, x, y, viewW, viewH); }
 
         int cardBg = sMenu.BgOr(0);
         c.FillRoundRect(px, py, pw, ph, t.borderRadiusMedium, cardBg);
         c.DrawRoundRect(px, py, pw, ph, t.borderRadiusMedium, sMenu.BorderOr(0), 1);
-        if (pw > 0 && ph > 0 && ((cardBg >> 24) & 255) > 0) {
-            NativeLayer.Occlude(app, px, py, pw, ph);
-        }
+        if (pw > 0 && ph > 0 && ((cardBg >> 24) & 255) > 0) { NativeLayer.Occlude(app, px, py, pw, ph); }
 
         int pad = app.Scale(16);
         int tx = px + pad;
@@ -635,9 +607,7 @@ public partial class DataTable {
             if (pct > 100) { pct = 100; }
         }
         string state = DataTable.TN("Exporting… {n}%", pct, "正在导出… {n}%");
-        if (ui.finished) {
-            state = ui.ok ? DataTable.T("Done", "已完成") : DataTable.T("Failed", "失败");
-        }
+        if (ui.finished) { state = ui.ok ? DataTable.T("Done", "已完成") : DataTable.T("Failed", "失败"); }
         int stateW = Canvas.MeasureText(state, fMed);
         c.DrawText(px + pw - pad - stateW, ty, state, sHint.FgOr(0), fMed);
         ty = ty + t.heightMedium + app.Scale(14);
@@ -647,9 +617,7 @@ public partial class DataTable {
         int barH = app.Scale(10);
         c.FillRect(tx, ty, barW, barH, sTrack.BgOr(0));
         int fillW = ui.finished ? (ui.ok ? barW : 0) : barW * pct / 100;
-        if (fillW > 0) {
-            c.FillRoundRect(tx, ty, fillW, barH, barH / 2, sFill.BgOr(0));
-        }
+        if (fillW > 0) { c.FillRoundRect(tx, ty, fillW, barH, barH / 2, sFill.BgOr(0)); }
         ty = ty + barH + app.Scale(12);
 
         // 明细：运行中给行数计数，结束给结果（路径或失败原因）
@@ -686,6 +654,5 @@ public partial class DataTable {
 
         // 运行中自驱重绘：进度条随后台写盘推进（完成后静止，
         // 等用户关闭）。
-
     }
 }

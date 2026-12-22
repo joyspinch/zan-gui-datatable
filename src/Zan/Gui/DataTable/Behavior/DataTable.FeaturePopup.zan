@@ -76,9 +76,7 @@ public partial class DataTable {
         if (app.overlayHost.ActiveRoot() != popup || popup.bx != px || popup.by != py) {
             app.overlayHost.ShowAtAnchor(app, owner, popup, px, py);
             if (kind == 4 && snapshot.Current() && app.overlayHost.ActiveRoot() == popup
-                && popup.ChildCount() == 1 && popup.ChildAt(0) is Calendar) {
-                popup.ChildAt(0).Focus(app);
-            }
+                && popup.ChildCount() == 1 && popup.ChildAt(0) is Calendar) { popup.ChildAt(0).Focus(app); }
         }
         else { popup.Arrange(px, py, popup.prefW, popup.prefH); }
     }

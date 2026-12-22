@@ -75,25 +75,18 @@ public class HttpTableSource : ServerDataSource {
     string LastError() { return lastError; }
 
     // 设置本源保留的磁盘缓存块数上限（默认 128；<= 0 表示不限制）。
-    public void SetMaxCacheFiles(int maxFiles) {
-        this.maxCacheFiles = maxFiles;
-        this.EvictCacheOverflow();
-    }
+    public void SetMaxCacheFiles(int maxFiles) { this.maxCacheFiles = maxFiles; this.EvictCacheOverflow(); }
 
     public int MaxCacheFiles() { return this.maxCacheFiles; }
 
-    public int TrackedCacheCount() {
-        return this.cachedPaths != null ? this.cachedPaths.Count : 0;
-    }
+    public int TrackedCacheCount() { return this.cachedPaths != null ? this.cachedPaths.Count : 0; }
 
     // 主动清理本源已追踪的磁盘缓存文件。
     public void ClearDiskCache() {
         if (this.cachedPaths == null) { return; }
         for (int i = 0; i < this.cachedPaths.Count; i = i + 1) {
             try {
-                if (File.Exists(this.cachedPaths[i])) {
-                    File.Delete(this.cachedPaths[i]);
-                }
+                if (File.Exists(this.cachedPaths[i])) { File.Delete(this.cachedPaths[i]); }
             } catch (Exception) { /* best-effort: ignore temp/backup cleanup failure */ }
         }
         this.cachedPaths.Clear();
@@ -104,10 +97,7 @@ public class HttpTableSource : ServerDataSource {
         if (path == null || path.Length == 0) { return; }
         if (this.cachedPaths == null) { this.cachedPaths = new List<string>(); }
         for (int i = 0; i < this.cachedPaths.Count; i = i + 1) {
-            if (this.cachedPaths[i] == path) {
-                this.cachedPaths.RemoveAt(i);
-                break;
-            }
+            if (this.cachedPaths[i] == path) { this.cachedPaths.RemoveAt(i); break; }
         }
         this.cachedPaths.Add(path);
         this.EvictCacheOverflow();
@@ -121,18 +111,12 @@ public class HttpTableSource : ServerDataSource {
         for (int i = 0; i < drop; i = i + 1) {
             string oldest = this.cachedPaths[i];
             try {
-                if (File.Exists(oldest)) {
-                    File.Delete(oldest);
-                }
+                if (File.Exists(oldest)) { File.Delete(oldest); }
             } catch (Exception) { /* best-effort: ignore temp/backup cleanup failure */ }
         }
         int keep = total - drop;
-        for (int i = 0; i < keep; i = i + 1) {
-            this.cachedPaths[i] = this.cachedPaths[i + drop];
-        }
-        while (this.cachedPaths.Count > keep) {
-            this.cachedPaths.RemoveAt(this.cachedPaths.Count - 1);
-        }
+        for (int i = 0; i < keep; i = i + 1) { this.cachedPaths[i] = this.cachedPaths[i + drop]; }
+        while (this.cachedPaths.Count > keep) { this.cachedPaths.RemoveAt(this.cachedPaths.Count - 1); }
     }
 
     // 块 (start,count) 的缓存文件路径（键=主机端口路径的净化串，
@@ -158,10 +142,7 @@ public class HttpTableSource : ServerDataSource {
         this.pending = null;
         this.page = null;
         string path = this.CachePath(start, count);
-        if (File.Exists(path)) {
-            this.ServeFile(path);
-            return;
-        }
+        if (File.Exists(path)) { this.ServeFile(path); return; }
         HttpTablePage result = new HttpTablePage();
         result.path = path;
         this.page = result;
@@ -187,9 +168,7 @@ public class HttpTableSource : ServerDataSource {
             HttpResponse resp = await client.SendBytesAsync("GET", url, "");
             if (resp.statusCode != 200) {
                 err = "HTTP " + Convert.ToString(resp.statusCode);
-            } else {
-                body = resp.body;
-            }
+            } else { body = resp.body; }
         } catch (Exception ex) {
             err = ex.Message;
         } finally {
@@ -237,20 +216,12 @@ public class HttpTableSource : ServerDataSource {
         string body = "";
         try {
             long sz = File.GetSize64(path);
-            if (sz < 0L || sz > HttpTableSource.MaxCacheFileBytes) {
-                this.FinishBlock(null, -1);
-                return;
-            }
+            if (sz < 0L || sz > HttpTableSource.MaxCacheFileBytes) { this.FinishBlock(null, -1); return; }
             body = File.ReadAllText(path);
-        } catch (Exception) {
-            this.FinishBlock(null, -1);
-            return;
-        }
+        } catch (Exception) { this.FinishBlock(null, -1); return; }
         if (this.ParsePage(body, rows)) {
             this.FinishBlock(rows, rows.Count);
-        } else {
-            this.FinishBlock(null, -1);
-        }
+        } else { this.FinishBlock(null, -1); }
     }
 
     // 解析线协议页：{"total":n,"rows":[[..],..]}。行一律 Push 成
@@ -260,9 +231,7 @@ public class HttpTableSource : ServerDataSource {
         JsonDoc doc = null;
         try {
             doc = JsonDoc.Parse(body);
-        } catch (Exception ex) {
-            return false;
-        }
+        } catch (Exception ex) { return false; }
         if (doc == null || doc.KindAt(doc.root) != 5) { return false; }
         int rowsSlot = doc.Get(doc.root, "rows");
         if (rowsSlot < 0 || doc.KindAt(rowsSlot) != 4) { return false; }
@@ -273,10 +242,7 @@ public class HttpTableSource : ServerDataSource {
                 DataRow d = new DataRow();
                 int colCount = doc.Count(rSlot);
                 int cSlot = doc.FirstChild(rSlot);
-                for (int j = 0; j < colCount; j = j + 1) {
-                    d.Push(doc.StrAt(cSlot, ""));
-                    cSlot = doc.NextSibling(cSlot);
-                }
+                for (int j = 0; j < colCount; j = j + 1) { d.Push(doc.StrAt(cSlot, "")); cSlot = doc.NextSibling(cSlot); }
                 dst.Add(d);
             }
             rSlot = doc.NextSibling(rSlot);

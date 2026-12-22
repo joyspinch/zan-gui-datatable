@@ -9,9 +9,7 @@ namespace Zan.Gui.DataTable;
 public class TableSpanModel : CellSpanProvider {
     Dictionary<string, CellSpan> spans;
 
-    TableSpanModel() {
-        this.spans = new Dictionary<string, CellSpan>();
-    }
+    TableSpanModel() { this.spans = new Dictionary<string, CellSpan>(); }
 
     public void AddSpan(int row, int col, int rowSpan, int colSpan) {
         if (rowSpan < 1) { rowSpan = 1; }
@@ -30,15 +28,11 @@ public class TableSpanModel : CellSpanProvider {
         }
     }
 
-    public void Clear() {
-        this.spans.Clear();
-    }
+    public void Clear() { this.spans.Clear(); }
 
     override CellSpan GetSpan(DataSource src, int row, int col) {
         string key = Convert.ToString(row) + "," + Convert.ToString(col);
-        if (this.spans.ContainsKey(key)) {
-            return this.spans[key];
-        }
+        if (this.spans.ContainsKey(key)) { return this.spans[key]; }
         return CellSpan.None();
     }
 }

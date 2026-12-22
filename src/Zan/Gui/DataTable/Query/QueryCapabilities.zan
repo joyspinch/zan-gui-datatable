@@ -34,9 +34,7 @@ public class QueryCapabilities {
     QueryCapabilities(int value) { this.mask = value; }
 
     // 以给定掩码构造能力集。
-    public static QueryCapabilities Of(int value) {
-        return new QueryCapabilities(value);
-    }
+    public static QueryCapabilities Of(int value) { return new QueryCapabilities(value); }
 
     // 原始能力掩码。
     int Mask() { return this.mask; }

@@ -10,8 +10,5 @@ public class ChartBar {
     string label;
     int val;
 
-    ChartBar(string l, int v) {
-        label = l;
-        val = v;
-    }
+    ChartBar(string l, int v) { label = l; val = v; }
 }

@@ -93,10 +93,7 @@ public class GridColumn<T> {
 
     public int DateOrder {
         get { return this.desc.dateOrder; }
-        set {
-            this.desc.isDate = true;
-            this.desc.dateOrder = value;
-        }
+        set { this.desc.isDate = true; this.desc.dateOrder = value; }
     }
 
     public int Decimals {
@@ -182,10 +179,7 @@ public class GridColumn<T> {
         get { return this.num; }
         set {
             this.num = value;
-            if (value != null) {
-                this.desc.numeric = true;
-                this.desc.align = 2;
-            }
+            if (value != null) { this.desc.numeric = true; this.desc.align = 2; }
         }
     }
 
@@ -205,10 +199,7 @@ public class GridColumn<T> {
         get { return this.truth; }
         set {
             this.truth = value;
-            if (value != null) {
-                this.desc.isBool = true;
-                this.desc.align = 1;
-            }
+            if (value != null) { this.desc.isBool = true; this.desc.align = 1; }
         }
     }
 
@@ -229,9 +220,7 @@ public class GridColumn<T> {
                 this.desc.sortable = false;
                 this.desc.filterable = false;
                 this.desc.editable = false;
-            } else {
-                this.desc.widgetProvider = null;
-            }
+            } else { this.desc.widgetProvider = null; }
         }
     }
 
@@ -273,9 +262,7 @@ public class GridColumn<T> {
             string fname = this.desc.field;
             if (obj.HasField(fname)) {
                 if (this.desc.numeric) {
-                    if (this.desc.decimals > 0) {
-                        return DataTable.FormatReal(obj.GetFieldDouble(fname), this.desc.decimals);
-                    }
+                    if (this.desc.decimals > 0) { return DataTable.FormatReal(obj.GetFieldDouble(fname), this.desc.decimals); }
                     return Convert.ToString(obj.GetFieldInt(fname));
                 }
                 if (this.desc.isBool) {

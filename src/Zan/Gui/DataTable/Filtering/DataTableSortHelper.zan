@@ -5,9 +5,7 @@ namespace Zan.Gui.DataTable;
 // 无状态颜色打包与归并排序原语：抽离纯算法逻辑以收窄 DataTable.Sort partial 体积。
 internal static class DataTableSortHelper {
     // 不透明 0xFFRRGGBB（alpha 高位使其作为 int 常为负）。
-    internal static int Rgb(int r, int g, int b) {
-        return unchecked((int)4278190080) + r * 65536 + g * 256 + b;
-    }
+    internal static int Rgb(int r, int g, int b) { return unchecked((int)4278190080) + r * 65536 + g * 256 + b; }
 
     // 相同 RGB 但带自定义 alpha（用于半透明单元格底色/数据条）。
     internal static int ColorAlpha(int packed, int a) {
@@ -180,9 +178,7 @@ internal static class DataTableSortHelper {
             } else if (kind == 2) {
                 if (rkey[i] < rkey[j]) { cmp = -1; }
                 else if (rkey[i] > rkey[j]) { cmp = 1; }
-            } else {
-                cmp = DataTable.CompareStr(skey[i], skey[j]);
-            }
+            } else { cmp = DataTable.CompareStr(skey[i], skey[j]); }
             if (dir == 2) { cmp = 0 - cmp; }
             if (cmp <= 0) {
                 otmp[k] = order[i];

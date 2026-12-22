@@ -17,10 +17,7 @@ internal partial class DataTableVisualTree {
         if (slot >= 0 && slot < 64) {
             if (this.rowCheckSlotKeys == null) { this.rowCheckSlotKeys = new string[64]; }
             string cached = this.rowCheckSlotKeys[slot];
-            if (cached == null) {
-                cached = "rowcheck@" + Convert.ToString(slot);
-                this.rowCheckSlotKeys[slot] = cached;
-            }
+            if (cached == null) { cached = "rowcheck@" + Convert.ToString(slot); this.rowCheckSlotKeys[slot] = cached; }
             return cached;
         }
         return "rowcheck@" + Convert.ToString(slot);
@@ -30,10 +27,7 @@ internal partial class DataTableVisualTree {
         if (slot >= 0 && slot < 64) {
             if (this.detailSlotKeys == null) { this.detailSlotKeys = new string[64]; }
             string cached = this.detailSlotKeys[slot];
-            if (cached == null) {
-                cached = "detail@" + Convert.ToString(slot);
-                this.detailSlotKeys[slot] = cached;
-            }
+            if (cached == null) { cached = "detail@" + Convert.ToString(slot); this.detailSlotKeys[slot] = cached; }
             return cached;
         }
         return "detail@" + Convert.ToString(slot);
@@ -43,10 +37,7 @@ internal partial class DataTableVisualTree {
         if (slot >= 0 && slot < 64) {
             if (this.rowGripSlotKeys == null) { this.rowGripSlotKeys = new string[64]; }
             string cached = this.rowGripSlotKeys[slot];
-            if (cached == null) {
-                cached = "rowgrip@" + Convert.ToString(slot);
-                this.rowGripSlotKeys[slot] = cached;
-            }
+            if (cached == null) { cached = "rowgrip@" + Convert.ToString(slot); this.rowGripSlotKeys[slot] = cached; }
             return cached;
         }
         return "rowgrip@" + Convert.ToString(slot);
@@ -106,9 +97,7 @@ internal partial class DataTableVisualTree {
         DataTableInputControls controls = st.inputControls;
         DataTableInputRegion region = null;
         if (!controls.regionMap.TryGetValue(key, out region)) {
-            if (!controls.priorRegionMap.TryGetValue(key, out region)) {
-                region = new DataTableInputRegion(); region.key = key;
-            }
+            if (!controls.priorRegionMap.TryGetValue(key, out region)) { region = new DataTableInputRegion(); region.key = key; }
             controls.regionMap[key] = region;
             if (action >= 26 && action <= 28) { controls.editorButtons.Add(region); }
         }
@@ -141,9 +130,7 @@ internal partial class DataTableVisualTree {
             controls.strip.Prepare(app, st, f, cols, DataTable.FilterChips(st, cols),
                 x + app.Scale(8), host.by + app.Scale(3), x + w - app.Scale(8), filterH - app.Scale(6), true);
         } else if (!st.showStatusBar) { controls.strip = null; }
-        if (st.showSelect) {
-            this.Region(app, st, "all", 1, -1, -1, x + f.numW, f.y, f.selW, f.headerH);
-        }
+        if (st.showSelect) { this.Region(app, st, "all", 1, -1, -1, x + f.numW, f.y, f.selW, f.headerH); }
         string moveSuffix = DataTable.T(", move column", "，移动列");
         bool sameLocale = this.lastMoveSuffix == moveSuffix;
         this.lastMoveSuffix = moveSuffix;
@@ -327,9 +314,7 @@ internal partial class DataTableVisualTree {
             if (st.selectionModel.AllSelected()) {
                 selected = count - st.selectionModel.ExcludedCount();
                 if (selected < 0) { selected = 0; }
-            } else {
-                selected = st.selectionModel.ExplicitCount();
-            }
+            } else { selected = st.selectionModel.ExplicitCount(); }
         } else if (st.selectionModel != null && st.selectionModel.AllSelected()) {
             selected = count - st.selectionModel.ExcludedCount();
             if (selected < 0) { selected = 0; }
@@ -355,10 +340,7 @@ internal partial class DataTableVisualTree {
         int left = host.bx + app.theme.paddingMedium;
         int right = host.bx + host.bw - app.theme.paddingMedium;
         int available = Math.Max(0, right - left);
-        if (st.showFilterPanel || st.pivotView) {
-            controls.statusText = DataTable.Truncate(text, font, available);
-            return;
-        }
+        if (st.showFilterPanel || st.pivotView) { controls.statusText = DataTable.Truncate(text, font, available); return; }
         List<FilterChip> chips = DataTable.FilterSummaryChips(st, cols);
         if (chips.Count == 0) {
             controls.strip = null;
@@ -470,10 +452,7 @@ internal partial class DataTableVisualTree {
                     if (before != col || DataTable.FreezeOf(st, col) != targetFreeze) {
                         st.hitCol = col;
                         while (st.colFreeze.Count <= col) { st.colFreeze.Add(0); }
-                        if (st.colFreeze[col] != targetFreeze) {
-                            st.colFreeze[col] = targetFreeze;
-                            DataTable.InvalidateView(st);
-                        }
+                        if (st.colFreeze[col] != targetFreeze) { st.colFreeze[col] = targetFreeze; DataTable.InvalidateView(st); }
                         DataTable.MoveColumn(st, col, before);
                         st.ColumnReorder.Raise(st.host);
                     }

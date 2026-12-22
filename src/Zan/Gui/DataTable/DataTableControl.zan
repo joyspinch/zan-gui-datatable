@@ -27,17 +27,11 @@ public class DataTableControl : DataTableHostBase {
         this.wiresOwnEvents = true;
     }
 
-    public DataTableControl(List<DataColumn> cols, DataSource src, DataTableState st) {
-        this.InitGrid(cols, src, st);
-    }
+    public DataTableControl(List<DataColumn> cols, DataSource src, DataTableState st) { this.InitGrid(cols, src, st); }
 
-    public DataTableControl(List<DataColumn> cols, DataSource src) {
-        this.InitGrid(cols, src, null);
-    }
+    public DataTableControl(List<DataColumn> cols, DataSource src) { this.InitGrid(cols, src, null); }
 
-    public DataTableControl() {
-        this.InitGrid(null, null, null);
-    }
+    public DataTableControl() { this.InitGrid(null, null, null); }
 
     protected override List<DataColumn> HostColumns() { return this.columns; }
     protected override DataSource HostSource() { return this.source; }
@@ -55,10 +49,7 @@ public class DataTableControl : DataTableHostBase {
 
     public DataTableState TableState {
         get { return this.state; }
-        set {
-            this.state = value != null ? value : new DataTableState();
-            this.state.host = this;
-        }
+        set { this.state = value != null ? value : new DataTableState(); this.state.host = this; }
     }
 
     public void Bind(List<DataColumn> cols, DataSource src) {
@@ -68,9 +59,7 @@ public class DataTableControl : DataTableHostBase {
         this.source = src;
         if (schemaChanged && this.state != null && this.state.inited) { DataTable.ResetSchema(this.state); }
         else if (changed && this.state != null) { DataTable.ResetBinding(this.state); }
-        if (this.state != null && this.source != null) {
-            DataTable.EnsureInit(this.state, this.columns, this.source);
-        }
+        if (this.state != null && this.source != null) { DataTable.EnsureInit(this.state, this.columns, this.source); }
         // Commit the binding before Cancel can reenter Bind with a newer source.
         if (changed) { this.RetireVisualTree(); }
     }
@@ -86,9 +75,7 @@ public class DataTableControl : DataTableHostBase {
         }
         if (w < app.Scale(240)) { w = app.Scale(360); }
         int h = app.Scale(240);
-        if (this.state != null && this.state.rowH > 0) {
-            h = this.state.rowH * 10;
-        }
+        if (this.state != null && this.state.rowH > 0) { h = this.state.rowH * 10; }
         this.prefW = w;
         this.prefH = h;
     }

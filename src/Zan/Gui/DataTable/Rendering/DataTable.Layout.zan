@@ -23,9 +23,7 @@ public partial class DataTable {
     // ---------- 保存 ----------
 
     // 企业级状态持久化导出（AG Grid / DevExpress 风格命名，等价于 SaveLayout）：
-    public static string ExportStateJson(DataTableState st, List<DataColumn> cols) {
-        return DataTable.SaveLayout(st, cols);
-    }
+    public static string ExportStateJson(DataTableState st, List<DataColumn> cols) { return DataTable.SaveLayout(st, cols); }
 
     // 企业级状态持久化恢复（AG Grid / DevExpress 风格命名，等价于 LoadLayout）：
     public static bool ImportStateJson(DataTableState st, List<DataColumn> cols, string json) {
@@ -92,12 +90,8 @@ public partial class DataTable {
             if (f.Length > 0) {
                 JsonValue c = JsonValue.NewObject();
                 c.Put("field", JsonValue.NewStr(f));
-                if (i < st.colWidths.Count) {
-                    c.Put("w", JsonValue.NewNum(Convert.ToString(st.colWidths[i])));
-                }
-                if (i < st.colHidden.Count && st.colHidden[i]) {
-                    c.Put("hidden", JsonValue.NewBool(true));
-                }
+                if (i < st.colWidths.Count) { c.Put("w", JsonValue.NewNum(Convert.ToString(st.colWidths[i]))); }
+                if (i < st.colHidden.Count && st.colHidden[i]) { c.Put("hidden", JsonValue.NewBool(true)); }
                 if (i < st.colFreeze.Count && st.colFreeze[i] != 0) {
                     c.Put("freeze", JsonValue.NewNum(Convert.ToString(st.colFreeze[i])));
                 }
@@ -141,9 +135,7 @@ public partial class DataTable {
         JsonValue ord = JsonValue.NewArray();
         for (int o = 0; o < st.colOrder.Count; o = o + 1) {
             int ci = st.colOrder[o];
-            if (ci >= 0 && ci < cols.Count && cols[ci].field.Length > 0) {
-                ord.Append(JsonValue.NewStr(cols[ci].field));
-            }
+            if (ci >= 0 && ci < cols.Count && cols[ci].field.Length > 0) { ord.Append(JsonValue.NewStr(cols[ci].field)); }
         }
         root.Put("order", ord);
 
@@ -164,17 +156,13 @@ public partial class DataTable {
         JsonValue gr = JsonValue.NewArray();
         for (int g = 0; g < st.groupCols.Count; g = g + 1) {
             int gc = st.groupCols[g];
-            if (gc >= 0 && gc < cols.Count && cols[gc].field.Length > 0) {
-                gr.Append(JsonValue.NewStr(cols[gc].field));
-            }
+            if (gc >= 0 && gc < cols.Count && cols[gc].field.Length > 0) { gr.Append(JsonValue.NewStr(cols[gc].field)); }
         }
         root.Put("group", gr);
 
         // ---- 折叠的表头 band（已按其路径作键）----
         JsonValue bc = JsonValue.NewArray();
-        for (int b = 0; b < st.bandCollapsed.Count; b = b + 1) {
-            bc.Append(JsonValue.NewStr(st.bandCollapsed[b]));
-        }
+        for (int b = 0; b < st.bandCollapsed.Count; b = b + 1) { bc.Append(JsonValue.NewStr(st.bandCollapsed[b])); }
         root.Put("bands", bc);
 
         // ---- 展开的主从详情行，按稳定 RowKey ----
@@ -186,9 +174,7 @@ public partial class DataTable {
         JsonValue ex = JsonValue.NewArray();
         for (int e2 = 0; e2 < st.expandedKeys.Count; e2 = e2 + 1) {
             RowKey ek = st.expandedKeys[e2];
-            if (ek != null && ek.Canonical().Length > 0) {
-                ex.Append(JsonValue.NewStr(ek.Canonical()));
-            }
+            if (ek != null && ek.Canonical().Length > 0) { ex.Append(JsonValue.NewStr(ek.Canonical())); }
         }
         if (ex.Count() == 0 && !st.expandedByKey) {
             for (int e3 = 0; e3 < st.expandedRows.Count; e3 = e3 + 1) {
@@ -202,9 +188,7 @@ public partial class DataTable {
         // 模型维护方过滤，这里只写业务键。没有键提供器的
         // 旧源不写选区：legacy 索引不是持久身份，恢复它会
         // 在数据变化后选错行。
-        if (st.selectionModel != null && st.expandedByKey) {
-            root.Put("selection", st.selectionModel.ToJsonValue());
-        }
+        if (st.selectionModel != null && st.expandedByKey) { root.Put("selection", st.selectionModel.ToJsonValue()); }
 
         // ---- 表级开关 ----
         JsonValue v = JsonValue.NewObject();
@@ -228,9 +212,7 @@ public partial class DataTable {
         JsonValue o = JsonValue.NewObject();
         if (f.hidden.Count > 0) {
             JsonValue h = JsonValue.NewArray();
-            for (int i = 0; i < f.hidden.Count; i = i + 1) {
-                h.Append(JsonValue.NewStr(f.hidden[i]));
-            }
+            for (int i = 0; i < f.hidden.Count; i = i + 1) { h.Append(JsonValue.NewStr(f.hidden[i])); }
             o.Put("hidden", h);
         }
         if (f.textQuery.Length > 0) {
@@ -239,9 +221,7 @@ public partial class DataTable {
         }
         if (f.batchTerms.Count > 0) {
             JsonValue b = JsonValue.NewArray();
-            for (int i = 0; i < f.batchTerms.Count; i = i + 1) {
-                b.Append(JsonValue.NewStr(f.batchTerms[i]));
-            }
+            for (int i = 0; i < f.batchTerms.Count; i = i + 1) { b.Append(JsonValue.NewStr(f.batchTerms[i])); }
             o.Put("batch", b);
             o.Put("bExact", JsonValue.NewBool(f.batchExact));
             o.Put("bKeep", JsonValue.NewBool(f.batchKeep));
@@ -256,16 +236,12 @@ public partial class DataTable {
             if (f.IncludeOtherText) { o.Put("rangeText", JsonValue.NewBool(true)); }
             if (f.IncludedStates != "") { o.Put("rangeStates", JsonValue.NewStr(f.IncludedStates)); }
         }
-        if (f.datePreset != 0) {
-            o.Put("dpre", JsonValue.NewNum(Convert.ToString(f.datePreset)));
-        }
+        if (f.datePreset != 0) { o.Put("dpre", JsonValue.NewNum(Convert.ToString(f.datePreset))); }
         if (f.topMode != 0) {
             o.Put("top", JsonValue.NewNum(Convert.ToString(f.topMode)));
             o.Put("topN", JsonValue.NewNum(Convert.ToString(f.topN)));
         }
-        if (f.cfMatchOnly) {
-            o.Put("cfMatch", JsonValue.NewBool(true));
-        }
+        if (f.cfMatchOnly) { o.Put("cfMatch", JsonValue.NewBool(true)); }
         return o;
     }
 
@@ -339,15 +315,11 @@ public partial class DataTable {
                         int ag = c.Int("agg", 0);
                         if (ag >= 0 && ag <= 6) { st.aggMode[ci] = ag; }
                         string af = c.Str("aggFormula", "");
-                        if (af.Length > 0 && ci < cols.Count) {
-                            cols[ci].formula = af;
-                        }
+                        if (af.Length > 0 && ci < cols.Count) { cols[ci].formula = af; }
                         st.filterRowText[ci] = c.Str("frow", "");
                         st.filters[ci].Reset();
                         JsonValue fj = c.Get("filter");
-                        if (fj != null && fj.IsObject()) {
-                            DataTable.FilterFromJson(st.filters[ci], fj);
-                        }
+                        if (fj != null && fj.IsObject()) { DataTable.FilterFromJson(st.filters[ci], fj); }
                         JsonValue cfj = c.Get("cf");
                         if (cfj != null && cfj.IsObject()) {
                             while (st.cfRules.Count <= ci) { st.cfRules.Add(ColumnCfRule.Create()); }
@@ -363,10 +335,7 @@ public partial class DataTable {
         if (r == null || (r.mode == 0 && !r.off)) { return null; }
         JsonValue o = JsonValue.NewObject();
         if (fieldName != null && fieldName.Length > 0) { o.Put("field", JsonValue.NewStr(fieldName)); }
-        if (r.off) {
-            o.Put("off", JsonValue.NewBool(true));
-            return o;
-        }
+        if (r.off) { o.Put("off", JsonValue.NewBool(true)); return o; }
         o.Put("mode", JsonValue.NewNum(Convert.ToString(r.mode)));
         if (r.color != 0) { o.Put("c1", JsonValue.NewStr(Convert.ToString(r.color))); }
         if (r.color2 != 0) { o.Put("c2", JsonValue.NewStr(Convert.ToString(r.color2))); }
@@ -500,18 +469,13 @@ public partial class DataTable {
                 if (e.IsObject()) {
                     int ci = DataTable.Col(cols, e.Str("field", ""));
                     int dir = e.Int("dir", 1);
-                    if (ci >= 0 && (dir == 1 || dir == 2)) {
-                        st.sortKeys.Add(new SortKey(ci, dir));
-                    }
+                    if (ci >= 0 && (dir == 1 || dir == 2)) { st.sortKeys.Add(new SortKey(ci, dir)); }
                 }
             }
         }
         // sortCol/sortDir 镜像主键以兼容旧版（见
         // DataTableState），因此要与刚构建的列表保持一致。
-        if (st.sortKeys.Count > 0) {
-            st.sortCol = st.sortKeys[0].col;
-            st.sortDir = st.sortKeys[0].dir;
-        }
+        if (st.sortKeys.Count > 0) { st.sortCol = st.sortKeys[0].col; st.sortDir = st.sortKeys[0].dir; }
     }
 
     // 分组列；折叠状态从零开始（键基于组值）。
@@ -558,13 +522,8 @@ public partial class DataTable {
                 if (k.Length == 0) { continue; }
                 if (k.Length > 7 && k.Substring(0, 7) == "legacy:") {
                     int rw = DataTable.ParseInt(k.Substring(7, k.Length - 7));
-                    if (rw >= 0 && st.expandedRows.IndexOf(rw) < 0) {
-                        st.expandedRows.Add(rw);
-                    }
-                } else if (!DataTable.ExpandedKeySeen(st, k)) {
-                    st.expandedKeys.Add(RowKey.Of(k));
-                    st.expandedByKey = true;
-                }
+                    if (rw >= 0 && st.expandedRows.IndexOf(rw) < 0) { st.expandedRows.Add(rw); }
+                } else if (!DataTable.ExpandedKeySeen(st, k)) { st.expandedKeys.Add(RowKey.Of(k)); st.expandedByKey = true; }
             }
         }
     }
@@ -613,17 +572,13 @@ public partial class DataTable {
     public static void FilterFromJson(ColFilter f, JsonValue o) {
         JsonValue h = o.Get("hidden");
         if (h != null && h.IsArray()) {
-            for (int i = 0; i < h.Count(); i = i + 1) {
-                f.hidden.Add(h.At(i).AsString(""));
-            }
+            for (int i = 0; i < h.Count(); i = i + 1) { f.hidden.Add(h.At(i).AsString("")); }
         }
         f.textQuery = o.Str("tq", "");
         f.textMode = o.Int("tm", 1);
         JsonValue b = o.Get("batch");
         if (b != null && b.IsArray()) {
-            for (int i = 0; i < b.Count(); i = i + 1) {
-                f.batchTerms.Add(b.At(i).AsString(""));
-            }
+            for (int i = 0; i < b.Count(); i = i + 1) { f.batchTerms.Add(b.At(i).AsString("")); }
         }
         f.batchExact = o.Bool("bExact", false);
         f.batchKeep = o.Bool("bKeep", true);

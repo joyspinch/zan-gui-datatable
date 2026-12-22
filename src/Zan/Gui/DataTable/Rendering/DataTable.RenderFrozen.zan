@@ -72,9 +72,7 @@ public partial class DataTable {
                 int px = x + (numW + selW - psz) / 2;
                 int py = ry + (rowH - psz) / 2;
                 c.DrawGlyphIn("pin", px, py, psz, psz, psz, sHint.FgOr(0));
-            } else {
-                c.DrawTextCentered(x, ry, numW + selW, rowH, prefixLabel, sHint.FgOr(0), fs);
-            }
+            } else { c.DrawTextCentered(x, ry, numW + selW, rowH, prefixLabel, sHint.FgOr(0), fs); }
         }
 
         int sBand = -1;
@@ -94,19 +92,13 @@ public partial class DataTable {
                                              rightX, pinnedW, pinnedRW, clipRight);
             // 列虚拟化裁剪（Column Virtualization）：中间滚动带滚出视口右侧时快速跳过后续不可见列
             if (fCol.band == 1 && cx >= sBandR) {
-                while (soi + 1 < frameColumns.Count && frameColumns[soi + 1].band == 1) {
-                    soi = soi + 1;
-                }
+                while (soi + 1 < frameColumns.Count && frameColumns[soi + 1].band == 1) { soi = soi + 1; }
                 continue;
             }
-            if (cx + cw <= sBandL) {
-                continue;
-            }
+            if (cx + cw <= sBandL) { continue; }
             if (cx + cw > sBandL && cx < sBandR) {
                 string cellText = "";
-                if (pRow != null && sc < pRow.cells.Count) {
-                    cellText = pRow.cells[sc];
-                }
+                if (pRow != null && sc < pRow.cells.Count) { cellText = pRow.cells[sc]; }
                 if (cellText.Length > 0) {
                     int pad = t.paddingMedium;
                     string shown = DataTable.Truncate(cellText, fs, cw - pad * 2);

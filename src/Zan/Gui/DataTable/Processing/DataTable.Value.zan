@@ -10,9 +10,7 @@ public partial class DataTable {
     // ---------- 小工具函数 ----------
 
     // 逐码点比较两个字符串，短者为小；返回 -1/0/1。
-    public static int CompareStr(string a, string b) {
-        return DataTable.CompareStrRange(a, 0, a.Length, b);
-    }
+    public static int CompareStr(string a, string b) { return DataTable.CompareStrRange(a, 0, a.Length, b); }
 
     // 比较 a 中指定区间与 b，嵌套分组可跳过父路径和末尾的分隔符，无需分配子串。
     internal static int CompareStrRange(string a, int offset, int la, string b) {
@@ -62,10 +60,7 @@ public partial class DataTable {
         while (i < n) {
             char ch = s[i];
             int c = (int)ch;
-            if (c < 48 || c > 57) { i = n; } else {
-                v = v * 10 + (c - 48);
-                i = i + 1;
-            }
+            if (c < 48 || c > 57) { i = n; } else { v = v * 10 + (c - 48); i = i + 1; }
         }
         if (neg) { return 0 - v; }
         return v;
@@ -104,9 +99,7 @@ public partial class DataTable {
                 seenDigit = true;
                 if (seenDot) { scale = scale * 10.0; v = v + (double)(c - 48) / scale; }
                 else { v = v * 10.0 + (double)(c - 48); }
-            } else if (c == 46 && !seenDot) {
-                seenDot = true;
-            }
+            } else if (c == 46 && !seenDot) { seenDot = true; }
             i = i + 1;
         }
         if (neg) { return 0.0 - v; }
@@ -126,10 +119,7 @@ public partial class DataTable {
         while (a >= 9223372036854775808.0) { a *= 0.5; shifts++; }
         long head = (long)a;
         List<long> digits = new List<long>();
-        while (head > 0L) {
-            digits.Add(head % 1000000000L);
-            head = head / 1000000000L;
-        }
+        while (head > 0L) { digits.Add(head % 1000000000L); head = head / 1000000000L; }
         while (shifts > 0) {
             int bits = shifts > 29 ? 29 : shifts;
             long factor = 1L << bits;
@@ -209,9 +199,7 @@ public partial class DataTable {
                 grouped = true;
             } else if (c == 48 || c == 35) {  // '0' '#'
                 anyDigit = true;
-            } else {
-                return "";
-            }
+            } else { return ""; }
         }
         if (!anyDigit) { return ""; }
         int intEnd = dotAt >= 0 ? dotAt : n;
@@ -234,10 +222,7 @@ public partial class DataTable {
         for (int i = 0; i < s.Length; i = i + 1) {
             if ((int)s[i] == 46) { dot = i; i = s.Length; }
         }
-        if (dot >= 0) {
-            ipart = s.Substring(0, dot);
-            fpart = s.Substring(dot + 1);
-        }
+        if (dot >= 0) { ipart = s.Substring(0, dot); fpart = s.Substring(dot + 1); }
         // `0.##` 不显示 1.50 的尾零：剪到 minDec 为止
         while (fpart.Length > minDec) {
             int last = fpart.Length - 1;
@@ -309,9 +294,7 @@ public partial class DataTable {
     // 因此混用“Yes”/“TRUE”/“1”的列也能一致地读取。
     public static bool ParseBool(string s) {
         string v = DataTable.LowerAscii(DataTable.TrimSpace(s));
-        if (v == "1" || v == "true" || v == "yes" || v == "y" || v == "on" || v == "t") {
-            return true;
-        }
+        if (v == "1" || v == "true" || v == "yes" || v == "y" || v == "on" || v == "t") { return true; }
         return v == Text.CharStr(10003);  // ✓
     }
 
@@ -415,21 +398,15 @@ public partial class DataTable {
         int y = t.Year();
         int m = t.Month();
         int d = t.Day();
-        if (dateFmt == 1) {
-            return DateTime.Pad2(d) + "/" + DateTime.Pad2(m) + "/" + Convert.ToString(y);
-        }
-        if (dateFmt == 2) {
-            return DateTime.Pad2(m) + "/" + DateTime.Pad2(d) + "/" + Convert.ToString(y);
-        }
+        if (dateFmt == 1) { return DateTime.Pad2(d) + "/" + DateTime.Pad2(m) + "/" + Convert.ToString(y); }
+        if (dateFmt == 2) { return DateTime.Pad2(m) + "/" + DateTime.Pad2(d) + "/" + Convert.ToString(y); }
         if (dateFmt == 3) {
             return Convert.ToString(y) + Text.CharStr(24180) + Convert.ToString(m)
                  + Text.CharStr(26376) + Convert.ToString(d) + Text.CharStr(26085);
         }
         if (dateFmt == 4) { return Convert.ToString(y) + "-" + DateTime.Pad2(m); }
         if (dateFmt == 5) { return Convert.ToString(y); }
-        if (dateFmt == 6) {
-            return Convert.ToString(d) + " " + DataTable.MonthAbbr(m) + " " + Convert.ToString(y);
-        }
+        if (dateFmt == 6) { return Convert.ToString(d) + " " + DataTable.MonthAbbr(m) + " " + Convert.ToString(y); }
         return Convert.ToString(y) + "-" + DateTime.Pad2(m) + "-" + DateTime.Pad2(d);
     }
 
@@ -470,10 +447,7 @@ public partial class DataTable {
         int y = t.Year();
         if (dateGroup == 1) { return Convert.ToString(y); }
         if (dateGroup == 2) { return Convert.ToString(y) + "-" + DateTime.Pad2(t.Month()); }
-        if (dateGroup == 3) {
-            int q = (t.Month() - 1) / 3 + 1;
-            return Convert.ToString(y) + " Q" + Convert.ToString(q);
-        }
+        if (dateGroup == 3) { int q = (t.Month() - 1) / 3 + 1; return Convert.ToString(y) + " Q" + Convert.ToString(q); }
         if (dateGroup == 4) { return DataTable.DayName(t.DayOfWeek()); }
         return DataTable.FormatDate(days, 0);
     }
@@ -504,10 +478,7 @@ public partial class DataTable {
         int rem = n % 3;
         if (rem == 0) { rem = 3; }
         sb.Append(ipart.Substring(0, rem));
-        for (int p = rem; p < n; p = p + 3) {
-            sb.Append(",");
-            sb.Append(ipart.Substring(p, 3));
-        }
+        for (int p = rem; p < n; p = p + 3) { sb.Append(","); sb.Append(ipart.Substring(p, 3)); }
         return sb.ToString();
     }
 
@@ -535,9 +506,7 @@ public partial class DataTable {
         if (raw.Length == 0) { return raw; }
         // 定点小数列从解析值重新渲染，使每个单元格
         // 显示相同的小数位（“5” -> “5.00”），无论输入时如何书写。
-        if (col.decimals > 0) {
-            raw = DataTable.FormatReal(DataTable.ParseReal(raw), col.decimals);
-        }
+        if (col.decimals > 0) { raw = DataTable.FormatReal(DataTable.ParseReal(raw), col.decimals); }
         string sign = "";
         string body = raw;
         if ((int)raw[0] == 45) { sign = "-"; body = raw.Substring(1); }
@@ -580,16 +549,12 @@ public partial class DataTable {
     public static string ValidateCell(DataColumn c, string v) {
         string trimmed = DataTable.TrimSpace(v);
         if (c.required && trimmed.Length == 0) { return "Value required"; }
-        if (c.maxLength > 0 && v.Length > c.maxLength) {
-            return "At most " + Convert.ToString(c.maxLength) + " characters";
-        }
+        if (c.maxLength > 0 && v.Length > c.maxLength) { return "At most " + Convert.ToString(c.maxLength) + " characters"; }
         // 可选列的空值跳过值相关规则：“未输入”
         // 不同于“输入格式错误”。
         if (trimmed.Length == 0) { return ""; }
         if (c.isDate && !c.MixedValues) {
-            if (DataTable.ParseDate(trimmed, c.dateOrder) == DataTable.NoDate()) {
-                return "Not a valid date";
-            }
+            if (DataTable.ParseDate(trimmed, c.dateOrder) == DataTable.NoDate()) { return "Not a valid date"; }
             return "";
         }
         double n = 0.0;
@@ -598,12 +563,8 @@ public partial class DataTable {
                 if (!DataTable.IsNumericStr(trimmed)) { return "Must be a number"; }
                 n = DataTable.ParseReal(trimmed);
             }
-            if (c.hasMin && n < c.editMin) {
-                return "Must be >= " + DataTable.FormatReal(c.editMin, c.decimals);
-            }
-            if (c.hasMax && n > c.editMax) {
-                return "Must be <= " + DataTable.FormatReal(c.editMax, c.decimals);
-            }
+            if (c.hasMin && n < c.editMin) { return "Must be >= " + DataTable.FormatReal(c.editMin, c.decimals); }
+            if (c.hasMax && n > c.editMax) { return "Must be <= " + DataTable.FormatReal(c.editMax, c.decimals); }
         }
         if (c.editorKind == 1 && c.choicesStrict) {
             for (int i = 0; i < c.choices.Count; i = i + 1) {
@@ -627,14 +588,10 @@ public partial class DataTable {
     public static string ValidateCellEx(DataColumn c, string v, int rowIdx, int col) {
         string trimmed = DataTable.TrimSpace(v);
         if (c.required && trimmed.Length == 0) { return "Value required"; }
-        if (c.maxLength > 0 && v.Length > c.maxLength) {
-            return "At most " + Convert.ToString(c.maxLength) + " characters";
-        }
+        if (c.maxLength > 0 && v.Length > c.maxLength) { return "At most " + Convert.ToString(c.maxLength) + " characters"; }
         if (trimmed.Length == 0) { return ""; }
         if (c.isDate && !c.MixedValues) {
-            if (DataTable.ParseDate(trimmed, c.dateOrder) == DataTable.NoDate()) {
-                return "Not a valid date";
-            }
+            if (DataTable.ParseDate(trimmed, c.dateOrder) == DataTable.NoDate()) { return "Not a valid date"; }
             return "";
         }
         double n = 0.0;
@@ -643,12 +600,8 @@ public partial class DataTable {
                 if (!DataTable.IsNumericStr(trimmed)) { return "Must be a number"; }
                 n = DataTable.ParseReal(trimmed);
             }
-            if (c.hasMin && n < c.editMin) {
-                return "Must be >= " + DataTable.FormatReal(c.editMin, c.decimals);
-            }
-            if (c.hasMax && n > c.editMax) {
-                return "Must be <= " + DataTable.FormatReal(c.editMax, c.decimals);
-            }
+            if (c.hasMin && n < c.editMin) { return "Must be >= " + DataTable.FormatReal(c.editMin, c.decimals); }
+            if (c.hasMax && n > c.editMax) { return "Must be <= " + DataTable.FormatReal(c.editMax, c.decimals); }
         }
         if (c.editorKind == 1 && c.choicesStrict) {
             for (int i = 0; i < c.choices.Count; i = i + 1) {

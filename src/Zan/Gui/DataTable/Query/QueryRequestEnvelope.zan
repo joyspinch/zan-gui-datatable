@@ -23,9 +23,7 @@ public class QueryRequestEnvelope {
     // 把契约、视口与请求身份绑定为传输包。
     public static QueryRequestEnvelope Build(QueryPlanContract contract,
                                       QueryViewport viewport,
-                                      QueryRequestToken token) {
-        return new QueryRequestEnvelope(contract, viewport, token);
-    }
+                                      QueryRequestToken token) { return new QueryRequestEnvelope(contract, viewport, token); }
 
     // 下推/残差契约。
     QueryPlanContract Contract() { return this.contract; }
@@ -83,9 +81,7 @@ public class QueryRequestEnvelope {
         root.Put("count", JsonValue.NewNum(Convert.ToString(count)));
         root.Put("cursor", JsonValue.NewStr(cursor));
         root.Put("valid", JsonValue.NewBool(this.IsValid()));
-        if (this.contract != null) {
-            root.Put("plan", this.contract.ToJsonValue());
-        }
+        if (this.contract != null) { root.Put("plan", this.contract.ToJsonValue()); }
         return root.ToJson();
     }
 }

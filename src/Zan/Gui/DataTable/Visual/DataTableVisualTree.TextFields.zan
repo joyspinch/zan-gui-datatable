@@ -39,9 +39,7 @@ internal partial class DataTableVisualTree {
             int boxW = app.Scale(200); int buttonW = app.Scale(26); int countW = 0;
             if (st.findScanning) { app.RequestRedraw(); }
             string count = DataTable.FindCountText(st);
-            if (count.Length > 0) {
-                countW = Canvas.MeasureText(count, Style.FontFallback(app, "small")) + app.Scale(10);
-            }
+            if (count.Length > 0) { countW = Canvas.MeasureText(count, Style.FontFallback(app, "small")) + app.Scale(10); }
             int width = app.Scale(28) + boxW + countW + buttonW * 3 + app.Scale(12);
             int x = host.bx + host.bw - width - app.Scale(10);
             int y = f.y + app.Scale(6); int height = app.theme.heightMedium;
@@ -86,9 +84,7 @@ internal partial class DataTableVisualTree {
                 if (slot.kind != 11) { continue; }
                 if ((slot.row == 3 && st.editing && st.editorFocusPending)
                 || (slot.row == 2 && st.findOpen && st.findFocused)
-                || (slot.row == 1 && slot.column == st.filterRowFocusCol)) {
-                    target = slot.control; break;
-                }
+                || (slot.row == 1 && slot.column == st.filterRowFocusCol)) { target = slot.control; break; }
             }
         }
         if (target == null) { return; }
@@ -146,9 +142,7 @@ internal partial class DataTableVisualTree {
                     context.frame, context.body.visRows,
                     Modifiers.HasShift(e.modifiers), e.keyCode == 9);
             }
-            if (!st.editing && owner != null) {
-                owner.Focus();
-            }
+            if (!st.editing && owner != null) { owner.Focus(); }
         } else if (field.field == 2) {
             if (e.keyCode == 27) { DataTable.CloseFind(st); }
             else if (e.keyCode == 13) {

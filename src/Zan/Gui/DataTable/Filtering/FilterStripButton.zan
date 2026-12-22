@@ -61,9 +61,7 @@ internal class FilterStripButton : Button {
             DataTable.RemoveFilterChip(st, chip);
             if (filter) { st.FilterChanged.Raise(st.host); }
         } else if (chip != null) {
-            if (chip.Kind() == 0 || chip.Kind() == 1) {
-                context.frame.RevealColumn(st, chip.Col());
-            }
+            if (chip.Kind() == 0 || chip.Kind() == 1) { context.frame.RevealColumn(st, chip.Col()); }
             DataTable.OpenFilterChip(st, context.columns, context.source, chip);
         }
     }

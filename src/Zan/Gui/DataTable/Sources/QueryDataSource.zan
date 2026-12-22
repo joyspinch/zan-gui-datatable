@@ -66,13 +66,9 @@ public class QueryDataSource : DataSource {
     // 取消活动事务 token、终结仍在 Pending 的事务并清理事务状态；
     // keepCurrent=false 时连同当前事务结果一起清除。
     public void ClearTransactionState(bool keepCurrent) {
-        if (this.activeTransactionToken != null) {
-            this.activeTransactionToken.Cancel();
-        }
+        if (this.activeTransactionToken != null) { this.activeTransactionToken.Cancel(); }
         if (this.activeTransaction != null
-            && this.activeTransaction.State() == TransactionState.Pending) {
-            this.activeTransaction.Cancel();
-        }
+            && this.activeTransaction.State() == TransactionState.Pending) { this.activeTransaction.Cancel(); }
         this.activeTransaction = null;
         this.activeTransactionToken = null;
         this.pendingTransactionResult = null;
@@ -142,22 +138,16 @@ public class QueryDataSource : DataSource {
     // 当前 schema 的浅拷贝列表。
     public List<SchemaColumn> DescribeSchema() {
         List<SchemaColumn> copy = new List<SchemaColumn>();
-        for (int i = 0; i < this.schema.Count; i = i + 1) {
-            copy.Add(this.schema[i]);
-        }
+        for (int i = 0; i < this.schema.Count; i = i + 1) { copy.Add(this.schema[i]); }
         return copy;
     }
     // 门面基类只承诺分页；子类按实际能力覆盖。
-    virtual QueryCapabilities Capabilities() {
-        return QueryCapabilities.Of(QueryCapabilities.Page);
-    }
+    virtual QueryCapabilities Capabilities() { return QueryCapabilities.Of(QueryCapabilities.Page); }
 
     // 构建远端执行契约。schema 尚未描述时使用未知列数，
     // 避免把未初始化的远端源误判为零列。
     virtual QueryPlanContract BuildQueryPlan(QueryDescriptor query) {
-        if (this.schema.Count > 0) {
-            return QueryPlanContract.Build(query, this.schema, this.Capabilities());
-        }
+        if (this.schema.Count > 0) { return QueryPlanContract.Build(query, this.schema, this.Capabilities()); }
         return QueryPlanContract.Build(query, -1, this.Capabilities());
     }
 
@@ -208,9 +198,7 @@ public class QueryDataSource : DataSource {
     }
 
     // 导出请求有独立序号，不替换活动视口、pending 页或页面缓存。
-    internal QueryRequestToken ExportToken(QueryDescriptor query) {
-        return this.NewToken(query, this.generation);
-    }
+    internal QueryRequestToken ExportToken(QueryDescriptor query) { return this.NewToken(query, this.generation); }
 
     internal bool ExportCurrent(QueryRequestToken token) {
         return token != null && !token.IsCancelled() && this.CanExport()
@@ -231,10 +219,7 @@ public class QueryDataSource : DataSource {
         } else {
             string expectedText = "";
             int expectedHash = 0;
-            if (query != null) {
-                expectedText = query.QueryJson();
-                expectedHash = query.QueryFingerprint();
-            }
+            if (query != null) { expectedText = query.QueryJson(); expectedHash = query.QueryFingerprint(); }
             if (token.IsCancelled() || token == this.activeToken
                 || token.SchemaVersion() != this.schemaVersion
                 || token.ServerRevision() != this.serverRevision
@@ -242,9 +227,7 @@ public class QueryDataSource : DataSource {
                 || token.QueryHash() != expectedHash
                 || token.Generation() != this.generation) { return null; }
         }
-        if (this.activeToken != null && this.requestActive) {
-            this.activeToken.Cancel();
-        }
+        if (this.activeToken != null && this.requestActive) { this.activeToken.Cancel(); }
         bool keepCurrent = this.currentResult != null
             && this.currentResult.Generation() == this.generation
             && this.currentResult.SchemaVersion() == this.schemaVersion
@@ -282,9 +265,7 @@ public class QueryDataSource : DataSource {
         if (this.CachedRow(row) != null) { return; }
         if (this.requestActive && this.activeViewport != null) {
             int activeStart = this.activeViewport.Start();
-            if (row >= activeStart && row < activeStart + this.activeViewport.Count()) {
-                return;
-            }
+            if (row >= activeStart && row < activeStart + this.activeViewport.Count()) { return; }
         }
         int start = (row / this.pageSize) * this.pageSize;
         // 对齐的页首可能已被短页占用。沿续页前进，避免命中同一缓存页后反复请求。
@@ -326,10 +307,7 @@ public class QueryDataSource : DataSource {
     // 数据覆盖取决于当前页和缓存的并集。回到前页后仍可能已持有所有行。
     override bool DataComplete() {
         if (this.currentResult == null) { return false; }
-        if (!this.coverageChecked) {
-            this.covered = this.CheckCoverage();
-            this.coverageChecked = true;
-        }
+        if (!this.coverageChecked) { this.covered = this.CheckCoverage(); this.coverageChecked = true; }
         return this.covered;
     }
 
@@ -377,9 +355,7 @@ public class QueryDataSource : DataSource {
                                 QueryRequestToken token) {
         if (contract == null || !contract.IsValid()) {
             string message = "query plan contract is invalid";
-            if (contract != null && contract.Error().Length > 0) {
-                message = contract.Error();
-            }
+            if (contract != null && contract.Error().Length > 0) { message = contract.Error(); }
             this.FinishQuery(QueryResult.Failure(token, viewport, message), token);
             return;
         }
@@ -395,9 +371,7 @@ public class QueryDataSource : DataSource {
     // 子类必须提供真实实现。
     virtual QueryResult Execute(QueryDescriptor query,
                                 QueryViewport viewport,
-                                QueryRequestToken token) {
-        return null;
-    }
+                                QueryRequestToken token) { return null; }
 
     // 构建独立于分页请求的事务传输包。
     TransactionRequestEnvelope BuildTransactionRequest(
@@ -446,9 +420,7 @@ public class QueryDataSource : DataSource {
         for (int i = 0; i < result.Count(); i = i + 1) {
             MutationResult value = result.ResultAt(i);
             if (value == null || !value.IsValid()
-                || !this.activeTransaction.HasMutationId(value.MutationId())) {
-                return false;
-            }
+                || !this.activeTransaction.HasMutationId(value.MutationId())) { return false; }
             for (int j = 0; j < i; j = j + 1) {
                 MutationResult previous = result.ResultAt(j);
                 if (previous != null
@@ -459,9 +431,7 @@ public class QueryDataSource : DataSource {
             else if (value.Status() == MutationResult.Conflict) { conflicts = conflicts + 1; }
             else if (value.Status() == MutationResult.Cancelled) { cancelled = cancelled + 1; }
         }
-        if (result.Status() == TableTransactionResult.Acked) {
-            return accepted == result.Count();
-        }
+        if (result.Status() == TableTransactionResult.Acked) { return accepted == result.Count(); }
         if (result.Status() == TableTransactionResult.Rejected) {
             if (rejected < 1 || conflicts > 0 || cancelled > 0) { return false; }
             return this.activeTransaction.Mode() == TransactionMode.BestEffort
@@ -472,9 +442,7 @@ public class QueryDataSource : DataSource {
             return this.activeTransaction.Mode() == TransactionMode.BestEffort
                 || accepted == 0;
         }
-        if (result.Status() == TableTransactionResult.Cancelled) {
-            return cancelled == result.Count();
-        }
+        if (result.Status() == TableTransactionResult.Cancelled) { return cancelled == result.Count(); }
         return false;
     }
 
@@ -500,9 +468,7 @@ public class QueryDataSource : DataSource {
             || !token.SameIdentity(this.activeTransactionToken)) { return; }
         token.Cancel();
         if (this.activeTransaction != null
-            && this.activeTransaction.State() == TransactionState.Pending) {
-            this.activeTransaction.Cancel();
-        }
+            && this.activeTransaction.State() == TransactionState.Pending) { this.activeTransaction.Cancel(); }
         this.activeTransaction = null;
         this.activeTransactionToken = null;
         this.pendingTransactionResult = null;
@@ -574,9 +540,7 @@ public class QueryDataSource : DataSource {
             MutationResult first = result.ResultAt(0);
             if (first != null && first.Message().Length > 0) { detail = first.Message(); }
             transaction.Reject(detail);
-        } else {
-            transaction.Cancel();
-        }
+        } else { transaction.Cancel(); }
         TableTransactionResult snapshot = result.Copy();
         if (this.activeTransactionToken != null) { this.activeTransactionToken.Cancel(); }
         this.activeTransaction = null;
@@ -717,22 +681,14 @@ public class QueryDataSource : DataSource {
     }
 
     // 单元格文本经 DataTable.ParseInt 的整数解读。
-    override int CellNum(int row, int col) {
-        return DataTable.ParseInt(this.CellText(row, col));
-    }
+    override int CellNum(int row, int col) { return DataTable.ParseInt(this.CellText(row, col)); }
 
     // 单元格文本经 DataTable.ParseReal 的实数解读。
-    override double CellReal(int row, int col) {
-        return DataTable.ParseReal(this.CellText(row, col));
-    }
+    override double CellReal(int row, int col) { return DataTable.ParseReal(this.CellText(row, col)); }
 
     // 单元格文本经 DataTable.ParseDate 的日号解读（order 为列的日期字段顺序）。
-    override int CellDay(int row, int col, int order) {
-        return DataTable.ParseDate(this.CellText(row, col), order);
-    }
+    override int CellDay(int row, int col, int order) { return DataTable.ParseDate(this.CellText(row, col), order); }
 
     // 单元格文本经 DataTable.ParseBool 的真值解读。
-    override bool CellBool(int row, int col) {
-        return DataTable.ParseBool(this.CellText(row, col));
-    }
+    override bool CellBool(int row, int col) { return DataTable.ParseBool(this.CellText(row, col)); }
 }

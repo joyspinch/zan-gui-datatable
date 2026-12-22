@@ -9,10 +9,7 @@ internal class DataTableColorDot : Control {
     internal int color;
     internal ColumnCfRule previewRule;
 
-    internal DataTableColorDot(int color) {
-        this.InitControl("datatable-color-dot");
-        this.color = color;
-    }
+    internal DataTableColorDot(int color) { this.InitControl("datatable-color-dot"); this.color = color; }
 
     public override int InputFocusCapabilities() { return 0; }
 
@@ -54,9 +51,7 @@ internal class DataTableColorDot : Control {
             int c0 = previewRule.color != 0 ? previewRule.color : DataTable.Rgb(226, 76, 72);
             int c1 = previewRule.color2 != 0 ? previewRule.color2 : DataTable.Rgb(68, 182, 112);
             int cm = previewRule.color3;
-            if (bw > 2 && bh > 2) {
-                c.FillGradMask(bx + 1, by + 1, bw - 2, bh - 2, Math.Max(0, rad - 1), 15, 1, c0, cm, c1);
-            }
+            if (bw > 2 && bh > 2) { c.FillGradMask(bx + 1, by + 1, bw - 2, bh - 2, Math.Max(0, rad - 1), 15, 1, c0, cm, c1); }
             string midTag = previewRule.usePercentile ? "P50" : DataTable.T("Mid", "中值");
             int ty = Canvas.CenterTextY(by, bh, fs);
             int labelFg = DataTable.Rgb(32, 36, 44);

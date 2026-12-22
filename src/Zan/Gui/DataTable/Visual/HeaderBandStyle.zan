@@ -11,10 +11,7 @@ public class HeaderBandStyle {
     public bool Collapsible;
     public int Alignment; // 0 左，1 中，2 右
 
-    public HeaderBandStyle(int background, int foreground) {
-        this.Background = background;
-        this.Foreground = foreground;
-    }
+    public HeaderBandStyle(int background, int foreground) { this.Background = background; this.Foreground = foreground; }
 }
 
 // 每个可见分段仅占一个标准 Label。冻结边界两侧独立布局，标题跟随可见部分。

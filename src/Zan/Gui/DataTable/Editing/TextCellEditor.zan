@@ -9,15 +9,10 @@ namespace Zan.Gui.DataTable;
 public class TextCellEditor : CellEditor {
     Input inp;
 
-    TextCellEditor() {
-        this.inp = null;
-    }
+    TextCellEditor() { this.inp = null; }
 
     override Control CreateWidget(App app, DataTableState st, DataColumn col) {
-        if (this.inp == null) {
-            this.inp = new Input();
-            this.inp.Autoselect = true;
-        }
+        if (this.inp == null) { this.inp = new Input(); this.inp.Autoselect = true; }
         return this.inp;
     }
 
@@ -27,23 +22,15 @@ public class TextCellEditor : CellEditor {
         input.SelectAll();
     }
 
-    override string GetValue(Control ctl, DataColumn col) {
-        Input input = (Input)ctl;
-        return input.GetText();
-    }
+    override string GetValue(Control ctl, DataColumn col) { Input input = (Input)ctl; return input.GetText(); }
 
     override void Focus(App app, Control ctl) {
-        if (app != null && ctl != null) {
-            Input inp = (Input)ctl;
-            app.focus.SetFocused(inp.wid);
-        }
+        if (app != null && ctl != null) { Input inp = (Input)ctl; app.focus.SetFocused(inp.wid); }
     }
 
     override bool OnKeyDown(Control ctl, int key, DataTableState st) {
         // Tab (9), Enter (13), Esc (27) 交给 DataTable 外层处理提交、跳转与取消
-        if (key == 13 || key == 9 || key == 27) {
-            return false;
-        }
+        if (key == 13 || key == 9 || key == 27) { return false; }
         return true;
     }
 

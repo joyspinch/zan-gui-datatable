@@ -71,10 +71,7 @@ public class BackgroundVirtualSource : DataSource {
         return this.RequestValues(st, cols, st.openMenu, st.menuVals[reverse ? 0 : st.menuVals.Count - 1], reverse);
     }
 
-    private void CancelValues() {
-        this.values.cancel.Store(1);
-        this.values.token.Cancel();
-    }
+    private void CancelValues() { this.values.cancel.Store(1); this.values.token.Cancel(); }
 
     // 与后台行序独立轮询。等待上次任务退出再创建读者，快速输入只保留最后一次请求。
     internal void PollValues(DataTableState st, List<DataColumn> cols) {
@@ -121,14 +118,8 @@ public class BackgroundVirtualSource : DataSource {
         st.menuLoading = false; st.menuFailed = true; st.menuRevision++;
     }
 
-    public override bool Previewing() {
-        DataTableState st = this.owner;
-        return st != null && st.ShowingPreview;
-    }
-    public override bool DataComplete() {
-        DataTableState st = this.owner;
-        return !this.pending && (st == null || !st.dirty);
-    }
+    public override bool Previewing() { DataTableState st = this.owner; return st != null && st.ShowingPreview; }
+    public override bool DataComplete() { DataTableState st = this.owner; return !this.pending && (st == null || !st.dirty); }
     public override bool CanExport() { return this.DataComplete(); }
 
     public override bool PrepareLocalView(DataTableState st, List<DataColumn> cols) {

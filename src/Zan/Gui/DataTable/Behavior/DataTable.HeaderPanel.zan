@@ -11,19 +11,14 @@ public partial class DataTable {
         if (st != null) { st.headerPanelFunc = fn; }
     }
 
-    public static HeaderPanelFunc GetHeaderPanelFunc(DataTableState st) {
-        return st != null ? st.headerPanelFunc : null;
-    }
+    public static HeaderPanelFunc GetHeaderPanelFunc(DataTableState st) { return st != null ? st.headerPanelFunc : null; }
 
     // 注册全局静态表头展开自定义面板（对所有列生效，按注册顺序追加）
     public static void AddHeaderPanel(DataTableState st, HeaderPanelTab tab) {
         if (st == null || tab == null || tab.build == null) { return; }
         if (st.headerPanels == null) { st.headerPanels = new List<HeaderPanelTab>(); }
         for (int i = 0; i < st.headerPanels.Count; i = i + 1) {
-            if (tab.key != "" && st.headerPanels[i].key == tab.key) {
-                st.headerPanels[i] = tab;
-                return;
-            }
+            if (tab.key != "" && st.headerPanels[i].key == tab.key) { st.headerPanels[i] = tab; return; }
         }
         st.headerPanels.Add(tab);
     }

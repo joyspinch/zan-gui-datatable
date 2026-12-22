@@ -13,15 +13,10 @@ public class DeltaBatch {
     public List<DeltaOp> ops;
 
     // 构造空批，版本固定为 FormatVersion。
-    public DeltaBatch() {
-        this.version = DeltaBatch.FormatVersion;
-        this.ops = new List<DeltaOp>();
-    }
+    public DeltaBatch() { this.version = DeltaBatch.FormatVersion; this.ops = new List<DeltaOp>(); }
 
     // 创建空批。
-    public static DeltaBatch Create() {
-        return new DeltaBatch();
-    }
+    public static DeltaBatch Create() { return new DeltaBatch(); }
 
     // 追加一个 op 的瘦身拷贝；null 忽略。
     public void Add(DeltaOp op) {
@@ -48,9 +43,7 @@ public class DeltaBatch {
                 if (k == DeltaOp.Remove || k == DeltaOp.Upsert) {
                     kept.RemoveAt(j);
                 } else if (k == DeltaOp.Cell && prior.Kind() == DeltaOp.Cell
-                    && prior.Field() == op.Field()) {
-                    kept.RemoveAt(j);
-                }
+                    && prior.Field() == op.Field()) { kept.RemoveAt(j); }
             }
             kept.Add(op);
         }
@@ -62,9 +55,7 @@ public class DeltaBatch {
         JsonValue root = JsonValue.NewObject();
         root.Put("ver", JsonValue.NewNum(Convert.ToString(this.version)));
         JsonValue arr = JsonValue.NewArray();
-        for (int i = 0; i < this.ops.Count; i = i + 1) {
-            arr.Append(this.ops[i].ToJsonValue());
-        }
+        for (int i = 0; i < this.ops.Count; i = i + 1) { arr.Append(this.ops[i].ToJsonValue()); }
         root.Put("ops", arr);
         return root;
     }
@@ -79,9 +70,7 @@ public class DeltaBatch {
         JsonDoc doc = null;
         try {
             doc = JsonDoc.Parse(text);
-        } catch (Exception ex) {
-            return null;
-        }
+        } catch (Exception ex) { return null; }
         if (doc == null || doc.KindAt(doc.root) != 5) { return null; }
         int verSlot = doc.Get(doc.root, "ver");
         int opsSlot = doc.Get(doc.root, "ops");

@@ -75,27 +75,21 @@ public class QueryPlan {
         if (ss != null) {
             for (int i = 0; i < ss.Count; i = i + 1) {
                 QuerySortClause s = ss[i];
-                if (s != null) {
-                    this.sorts.Add(new QuerySortClause(s.Column(), s.Direction(), s.Kind()));
-                }
+                if (s != null) { this.sorts.Add(new QuerySortClause(s.Column(), s.Direction(), s.Kind())); }
             }
         }
         this.groups = new List<QueryGroupClause>();
         if (gs != null) {
             for (int i = 0; i < gs.Count; i = i + 1) {
                 QueryGroupClause g = gs[i];
-                if (g != null) {
-                    this.groups.Add(new QueryGroupClause(g.Column(), g.Kind()));
-                }
+                if (g != null) { this.groups.Add(new QueryGroupClause(g.Column(), g.Kind())); }
             }
         }
         this.aggregates = new List<QueryAggregateClause>();
         if (aggs != null) {
             for (int i = 0; i < aggs.Count; i = i + 1) {
                 QueryAggregateClause a = aggs[i];
-                if (a != null) {
-                    this.aggregates.Add(new QueryAggregateClause(a.Column(), a.Mode(), a.Kind()));
-                }
+                if (a != null) { this.aggregates.Add(new QueryAggregateClause(a.Column(), a.Mode(), a.Kind())); }
             }
         }
         this.issue = problem;

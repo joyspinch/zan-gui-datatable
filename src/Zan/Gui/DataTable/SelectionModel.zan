@@ -21,9 +21,7 @@ public class SelectionModel {
         this.mode = selectionMode;
         if (this.mode != SelectionMode.Row
             && this.mode != SelectionMode.Cell
-            && this.mode != SelectionMode.Range) {
-            this.mode = SelectionMode.Row;
-        }
+            && this.mode != SelectionMode.Range) { this.mode = SelectionMode.Row; }
         this.allSelected = false;
         this.version = 0;
         this.explicitKeys = new List<string>();
@@ -143,14 +141,8 @@ public class SelectionModel {
     public bool ForgetKey(string key) {
         if (!this.ValidKey(key)) { return false; }
         bool changed = false;
-        if (this.explicitIndex.ContainsKey(key)) {
-            this.RemoveExplicit(key);
-            changed = true;
-        }
-        if (this.excludedIndex.ContainsKey(key)) {
-            this.RemoveExcluded(key);
-            changed = true;
-        }
+        if (this.explicitIndex.ContainsKey(key)) { this.RemoveExplicit(key); changed = true; }
+        if (this.excludedIndex.ContainsKey(key)) { this.RemoveExcluded(key); changed = true; }
         return changed;
     }
 
@@ -175,18 +167,14 @@ public class SelectionModel {
     // 显式选中键的副本列表（插入序）。
     public List<string> Keys() {
         List<string> copy = new List<string>();
-        for (int i = 0; i < this.explicitKeys.Count; i = i + 1) {
-            copy.Add(this.explicitKeys[i]);
-        }
+        for (int i = 0; i < this.explicitKeys.Count; i = i + 1) { copy.Add(this.explicitKeys[i]); }
         return copy;
     }
 
     // 排除键的副本列表（插入序）。
     public List<string> ExcludedKeys() {
         List<string> copy = new List<string>();
-        for (int i = 0; i < this.excludedKeys.Count; i = i + 1) {
-            copy.Add(this.excludedKeys[i]);
-        }
+        for (int i = 0; i < this.excludedKeys.Count; i = i + 1) { copy.Add(this.excludedKeys[i]); }
         return copy;
     }
 
@@ -197,22 +185,16 @@ public class SelectionModel {
         root.Put("mode", JsonValue.NewNum(Convert.ToString(this.mode)));
         root.Put("all", JsonValue.NewBool(this.allSelected));
         JsonValue keys = JsonValue.NewArray();
-        for (int i = 0; i < this.explicitKeys.Count; i = i + 1) {
-            keys.Append(JsonValue.NewStr(this.explicitKeys[i]));
-        }
+        for (int i = 0; i < this.explicitKeys.Count; i = i + 1) { keys.Append(JsonValue.NewStr(this.explicitKeys[i])); }
         root.Put("keys", keys);
         JsonValue excluded = JsonValue.NewArray();
-        for (int i = 0; i < this.excludedKeys.Count; i = i + 1) {
-            excluded.Append(JsonValue.NewStr(this.excludedKeys[i]));
-        }
+        for (int i = 0; i < this.excludedKeys.Count; i = i + 1) { excluded.Append(JsonValue.NewStr(this.excludedKeys[i])); }
         root.Put("excluded", excluded);
         return root;
     }
 
     // 序列化为 ver/mode/all/keys/excluded JSON 文本。
-    public string ToJson() {
-        return this.ToJsonValue().ToJson();
-    }
+    public string ToJson() { return this.ToJsonValue().ToJson(); }
 
     // 从 ToJson 文本恢复；文本为空或非对象返回 null。
     // all=true 时只保留排除表，否则只保留显式集。
@@ -221,9 +203,7 @@ public class SelectionModel {
         JsonDoc doc = null;
         try {
             doc = JsonDoc.Parse(text);
-        } catch (Exception ex) {
-            return null;
-        }
+        } catch (Exception ex) { return null; }
         if (doc == null || doc.KindAt(doc.root) != 5) { return null; }
         int modeSlot = doc.Get(doc.root, "mode");
         int mode = modeSlot >= 0 ? doc.IntAt(modeSlot, SelectionMode.Row) : SelectionMode.Row;
@@ -253,10 +233,7 @@ public class SelectionModel {
         if (result.allSelected) {
             result.explicitKeys.Clear();
             result.explicitIndex.Clear();
-        } else {
-            result.excludedKeys.Clear();
-            result.excludedIndex.Clear();
-        }
+        } else { result.excludedKeys.Clear(); result.excludedIndex.Clear(); }
         return result;
     }
 
@@ -268,10 +245,7 @@ public class SelectionModel {
         result.allSelected = root.Bool("all", false);
         JsonValue keys = root.Get("keys");
         if (keys != null && keys.IsArray()) {
-            for (int i = 0; i < keys.Count(); i = i + 1) {
-                string key = keys.At(i).AsString("");
-                result.AddExplicit(key);
-            }
+            for (int i = 0; i < keys.Count(); i = i + 1) { string key = keys.At(i).AsString(""); result.AddExplicit(key); }
         }
         JsonValue excluded = root.Get("excluded");
         if (excluded != null && excluded.IsArray()) {
@@ -283,10 +257,7 @@ public class SelectionModel {
         if (result.allSelected) {
             result.explicitKeys.Clear();
             result.explicitIndex.Clear();
-        } else {
-            result.excludedKeys.Clear();
-            result.excludedIndex.Clear();
-        }
+        } else { result.excludedKeys.Clear(); result.excludedIndex.Clear(); }
         return result;
     }
 }

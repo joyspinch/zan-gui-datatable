@@ -12,19 +12,13 @@ namespace Zan.Gui.DataTable;
 public class AutoCellSpanModel : CellSpanProvider {
     public List<int> mergeCols;
 
-    public AutoCellSpanModel() {
-        this.mergeCols = new List<int>();
-    }
+    public AutoCellSpanModel() { this.mergeCols = new List<int>(); }
 
     public void AddColumn(int colIndex) {
-        if (colIndex >= 0 && this.mergeCols.IndexOf(colIndex) < 0) {
-            this.mergeCols.Add(colIndex);
-        }
+        if (colIndex >= 0 && this.mergeCols.IndexOf(colIndex) < 0) { this.mergeCols.Add(colIndex); }
     }
 
-    public bool IsMergeCol(int colIndex) {
-        return this.mergeCols.IndexOf(colIndex) >= 0;
-    }
+    public bool IsMergeCol(int colIndex) { return this.mergeCols.IndexOf(colIndex) >= 0; }
 
     public override CellSpan GetSpan(DataSource src, int row, int col) {
         if (src == null || row < 0 || col < 0) { return CellSpan.None(); }
@@ -36,21 +30,14 @@ public class AutoCellSpanModel : CellSpanProvider {
         string curVal = src.CellText(row, col);
 
         // 如果与上一行值相同，则属于被覆盖格（从属从格，由首行合并绘制）
-        if (row > 0 && src.CellText(row - 1, col) == curVal) {
-            return CellSpan.Covered();
-        }
+        if (row > 0 && src.CellText(row - 1, col) == curVal) { return CellSpan.Covered(); }
 
         // 当前行为连续相同值的首行，向下探测连续相同行数
         int spanCount = 1;
         int nextRow = row + 1;
-        while (nextRow < total && src.CellText(nextRow, col) == curVal) {
-            spanCount = spanCount + 1;
-            nextRow = nextRow + 1;
-        }
+        while (nextRow < total && src.CellText(nextRow, col) == curVal) { spanCount = spanCount + 1; nextRow = nextRow + 1; }
 
-        if (spanCount > 1) {
-            return CellSpan.Make(spanCount, 1);
-        }
+        if (spanCount > 1) { return CellSpan.Make(spanCount, 1); }
         return CellSpan.None();
     }
 }

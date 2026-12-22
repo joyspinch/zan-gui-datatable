@@ -28,15 +28,10 @@ public class TabbedDetailProvider : DetailProvider {
     }
 
     public void AddTab(string title, DetailControlFactory factory) {
-        if (title != null && factory != null) {
-            this.tabTitles.Add(title);
-            this.tabFactories.Add(factory);
-        }
+        if (title != null && factory != null) { this.tabTitles.Add(title); this.tabFactories.Add(factory); }
     }
 
-    public override int Slots(DataSource src, int row) {
-        return this.slotCount;
-    }
+    public override int Slots(DataSource src, int row) { return this.slotCount; }
 
     public override Control ProvideControl(App app, DataSource src, int row,
                                            int x, int y, int w, int h) {
@@ -45,19 +40,13 @@ public class TabbedDetailProvider : DetailProvider {
         Tabs tabsBar = new Tabs(Tabs.Segment());
         for (int i = 0; i < this.tabTitles.Count; i = i + 1) {
             Control page = null;
-            if (i < this.tabFactories.Count && this.tabFactories[i] != null) {
-                page = this.tabFactories[i](app, src, row);
-            }
-            if (page == null) {
-                page = Panel.Column();
-            }
+            if (i < this.tabFactories.Count && this.tabFactories[i] != null) { page = this.tabFactories[i](app, src, row); }
+            if (page == null) { page = Panel.Column(); }
             tabsBar.AddPane(new TabPane(this.tabTitles[i], page));
         }
 
         int curTab = 0;
-        if (this.activeTabs.ContainsKey(row)) {
-            curTab = this.activeTabs[row];
-        }
+        if (this.activeTabs.ContainsKey(row)) { curTab = this.activeTabs[row]; }
         if (curTab >= this.tabTitles.Count) { curTab = 0; }
         tabsBar.Select(curTab);
 

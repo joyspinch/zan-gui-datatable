@@ -12,9 +12,7 @@ public class DeltaResult {
     public int missing;
 
     // 构造全零计数的结果。
-    public static DeltaResult Create() {
-        return new DeltaResult();
-    }
+    public static DeltaResult Create() { return new DeltaResult(); }
 
     // 追加的新行数。
     public int Inserted() { return this.inserted; }

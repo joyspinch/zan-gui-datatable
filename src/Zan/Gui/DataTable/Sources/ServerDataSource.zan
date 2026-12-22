@@ -43,15 +43,11 @@ public class ServerDataSource : DataSource {
     private CellFieldLookup cellFieldOf;
 
     // 默认构造：块大小 100。
-    public ServerDataSource() {
-        this.Setup(100);
-    }
+    public ServerDataSource() { this.Setup(100); }
 
     // 以给定块大小创建服务端数据源。
     // 之后调用 SetKnownTotal 固定总行数；不调用则保持未知并持续增长。
-    public ServerDataSource(int blockSize) {
-        this.Setup(blockSize);
-    }
+    public ServerDataSource(int blockSize) { this.Setup(blockSize); }
 
     // 初始化数据源。自行构建实例的子类（如
     // RowListSource.Create 之类的静态工厂）在使用前调用它。
@@ -79,9 +75,7 @@ public class ServerDataSource : DataSource {
     }
 
     // 安装列 Field 名查找（cell 增量按稳定名寻址）。
-    public void SetCellFieldLookup(CellFieldLookup lookup) {
-        this.cellFieldOf = lookup;
-    }
+    public void SetCellFieldLookup(CellFieldLookup lookup) { this.cellFieldOf = lookup; }
 
     // 当前已知行数：服务器已声明时为其总数，
     // 否则为已获取前缀（网格随数据到达而增长）。
@@ -95,9 +89,7 @@ public class ServerDataSource : DataSource {
 
     // 只有已获取的行可读；其余渲染为加载
     // 占位符并触发数据块请求。
-    public override bool CellReady(int row, int col) {
-        return row >= 0 && row < this.cache.Count;
-    }
+    public override bool CellReady(int row, int col) { return row >= 0 && row < this.cache.Count; }
 
     // 总数已知且已全部获取，或出现短块
     // 宣告结束时（未知模式），数据源即已耗尽。
@@ -161,9 +153,7 @@ public class ServerDataSource : DataSource {
         if (n > 0) {
             for (int i = 0; i < n; i = i + 1) { this.cache.Add(this.blockRows[i]); }
         }
-        if (this.knownTotal >= 0 && this.cache.Count > this.knownTotal) {
-            this.knownTotal = this.cache.Count;
-        }
+        if (this.knownTotal >= 0 && this.cache.Count > this.knownTotal) { this.knownTotal = this.cache.Count; }
         if (this.knownTotal < 0 && n < this.blockSize) {
             // 短块表示服务器在说“这是最后一块”。
             this.knownTotal = this.cache.Count;
@@ -184,9 +174,7 @@ public class ServerDataSource : DataSource {
 
     // 保存进行中获取的结果。Poll() 在下一帧
     // 将其并入缓存。
-    public void FinishBlock(List<DataRow> rows, int count) {
-        this.FinishBlock(rows, count, this.activeFetchId);
-    }
+    public void FinishBlock(List<DataRow> rows, int count) { this.FinishBlock(rows, count, this.activeFetchId); }
 
     // 带 nonce 的底层完成入口：nonce 不匹配当前请求时丢弃；
     // rows 为 null 或 count 越界视为失败块（Poll 将丢弃）。

@@ -98,9 +98,7 @@ public partial class DataTable {
                     if (!DataTableVisualTree.IsCurrentRender(st)) { return; }
                     if (!attached) { continue; }
                 }
-                if (cells == null) {
-                    cells = st.visualTree.RecordCellRow(r, row, Math.Min(lay.visRows, lay.total - lay.start));
-                }
+                if (cells == null) { cells = st.visualTree.RecordCellRow(r, row, Math.Min(lay.visRows, lay.total - lay.start)); }
                 if (painter != 0) {
                     if (cells.painters == null) { cells.painters = new byte[f.viewportColumns.Count]; }
                     cells.painters[i] = (byte)painter;

@@ -102,7 +102,5 @@ public class TableTransactionResult {
     }
 
     // 序列化为传输 JSON：事务 id/status 加逐条结果的 JSON 对象数组。
-    public string ToJson() {
-        return this.ToJsonValue().ToJson();
-    }
+    public string ToJson() { return this.ToJsonValue().ToJson(); }
 }

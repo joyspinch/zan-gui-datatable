@@ -9,8 +9,5 @@ public class GroupChipGeometry {
     int x;
     int width;
 
-    GroupChipGeometry(int xx, int w) {
-        x = xx;
-        width = w;
-    }
+    GroupChipGeometry(int xx, int w) { x = xx; width = w; }
 }

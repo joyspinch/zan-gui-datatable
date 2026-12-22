@@ -13,10 +13,7 @@ public class RowKey {
     public bool temporary;
 
     // 内部构造；优先经 Of()/Legacy() 创建。
-    public RowKey(string v, bool temp) {
-        this.value = v;
-        this.temporary = temp;
-    }
+    public RowKey(string v, bool temp) { this.value = v; this.temporary = temp; }
 
     // 以业务键文本构造稳定身份；空文本退化为临时 legacy 键。
     public static RowKey Of(string value) {
@@ -26,14 +23,10 @@ public class RowKey {
 
     // 为没有业务主键的旧位置数据生成兼容键。
     // 该键只在当前源实例中有意义。
-    public static RowKey Legacy(int row) {
-        return new RowKey("legacy:" + Convert.ToString(row), true);
-    }
+    public static RowKey Legacy(int row) { return new RowKey("legacy:" + Convert.ToString(row), true); }
 
     // 以任意文本（非行号）生成临时 legacy 键。
-    public static RowKey Legacy(string value) {
-        return new RowKey("legacy:" + value, true);
-    }
+    public static RowKey Legacy(string value) { return new RowKey("legacy:" + value, true); }
 
     // 规范化键文本，用作字典键与相等比较依据。
     public string Canonical() { return this.value; }

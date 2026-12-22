@@ -63,9 +63,7 @@ public partial class DataTable {
             if (DataTable.Undo(st, cols, src)) {
                 DataTable.Recompute(st, cols, src);
                 DataTable.Flash(st, DataTable.T("Undone", "已撤销"));
-            } else {
-                DataTable.Flash(st, DataTable.T("Nothing to undo", "没有可撤销的操作"));
-            }
+            } else { DataTable.Flash(st, DataTable.T("Nothing to undo", "没有可撤销的操作")); }
             return true;
         }
         // Shift 版必须在上面的撤销分支前排除：此前撤销分支重复
@@ -75,9 +73,7 @@ public partial class DataTable {
             if (DataTable.Redo(st, cols, src)) {
                 DataTable.Recompute(st, cols, src);
                 DataTable.Flash(st, DataTable.T("Redone", "已重做"));
-            } else {
-                DataTable.Flash(st, DataTable.T("Nothing to redo", "没有可重做的操作"));
-            }
+            } else { DataTable.Flash(st, DataTable.T("Nothing to redo", "没有可重做的操作")); }
             return true;
         }
         // Ctrl+D / Ctrl+R：选区内向下/向右填充（Excel 惯例）。
@@ -103,9 +99,7 @@ public partial class DataTable {
             if (killed > 0) {
                 DataTable.Recompute(st, cols, src);
                 DataTable.Flash(st, DataTable.TN("Deleted {n} rows (Ctrl+Z to undo)", killed, "已删除 {n} 行（Ctrl+Z 撤销）"));
-            } else {
-                DataTable.Flash(st, DataTable.T("This data source does not support deleting rows", "该数据源不支持删除行"));
-            }
+            } else { DataTable.Flash(st, DataTable.T("This data source does not support deleting rows", "该数据源不支持删除行")); }
             return true;
         }
         if (ctrl && kc == 45) {  // Ctrl+Insert 追加一行
@@ -113,9 +107,7 @@ public partial class DataTable {
             if (nr >= 0) {
                 DataTable.Recompute(st, cols, src);
                 DataTable.FocusRow(st, cols, src, nr);
-            } else {
-                DataTable.Flash(st, DataTable.T("This data source does not support adding rows", "该数据源不支持添加行"));
-            }
+            } else { DataTable.Flash(st, DataTable.T("This data source does not support adding rows", "该数据源不支持添加行")); }
             return true;
         }
         if ((kc == 46 || kc == 8) && !ctrl && !shift) {  // Delete / Backspace 清空选区
@@ -127,9 +119,7 @@ public partial class DataTable {
         }
         if (kc == 32) {  // Space 勾选该行 / 选区
             int r = st.hitRow;
-            if (r < 0 && st.rangeR0 >= 0 && DataTable.DispKind(st, st.rangeR0) == 0) {
-                r = DataTable.DispRowOf(st, st.rangeR0);
-            }
+            if (r < 0 && st.rangeR0 >= 0 && DataTable.DispKind(st, st.rangeR0) == 0) { r = DataTable.DispRowOf(st, st.rangeR0); }
             if (r >= 0) {
                 int rLo = DataTable.MinI(st.rangeR0, st.rangeR1);
                 int rHi = DataTable.MaxI(st.rangeR0, st.rangeR1);
@@ -145,9 +135,7 @@ public partial class DataTable {
                         int ri = DataTable.DispRowOf(st, s);
                         if (ri >= 0) { DataTable.SetSelected(st, src, ri, anyUnchecked); }
                     }
-                } else {
-                    DataTable.SetSelected(st, src, r, !DataTable.IsSelected(st, src, r));
-                }
+                } else { DataTable.SetSelected(st, src, r, !DataTable.IsSelected(st, src, r)); }
                 st.SelectionChanged.Raise(st.host);
                 return true;
             }

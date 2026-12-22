@@ -13,9 +13,7 @@ public partial class DataTable {
     static readonly int TransposeRowCap = 300;
 
     // 表格当前是否处于转置视图。
-    public static bool IsTransposeView(DataTableState st) {
-        return st.transposeView;
-    }
+    public static bool IsTransposeView(DataTableState st) { return st.transposeView; }
 
     // 把整个表格切换为转置投影：显示行 = 原列（首列是列
     // 标题），显示列 = 原（过滤前的前 TransposeRowCap）行。
@@ -82,9 +80,7 @@ public partial class DataTable {
 
     // 渲染管线使用的数据源：包装后的转置投影。
     public static DataSource TransposeViewSource(DataTableState st, DataSource src) {
-        if (st.trSource == null) {
-            st.trSource = new TransposeDataSource(st, src);
-        }
+        if (st.trSource == null) { st.trSource = new TransposeDataSource(st, src); }
         return st.trSource;
     }
 }

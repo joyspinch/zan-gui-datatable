@@ -116,9 +116,7 @@ public partial class DataTable {
                         while (li < mid && ri < hi) {
                             if (DataTable.CmpGroupCol(gcol, src, repRow[slotOrder[li]], repRow[slotOrder[ri]], kd, col) <= 0) {
                                 tmpSlot[wi] = slotOrder[li]; li = li + 1;
-                            } else {
-                                tmpSlot[wi] = slotOrder[ri]; ri = ri + 1;
-                            }
+                            } else { tmpSlot[wi] = slotOrder[ri]; ri = ri + 1; }
                             wi = wi + 1;
                         }
                         while (li < mid) { tmpSlot[wi] = slotOrder[li]; li = li + 1; wi = wi + 1; }
@@ -167,10 +165,7 @@ public partial class DataTable {
         if (n < 2) { return; }
         // O(N) 快路径：单非公式分组列，无需保留组内排序。
         if (st.groupCols.Count == 1 && st.sortKeys.Count == 0
-            && !DataTable.IsFormula(cols, st.groupCols[0])) {
-            DataTable.SortOrderGroupBucket(st, cols, src);
-            return;
-        }
+            && !DataTable.IsFormula(cols, st.groupCols[0])) { DataTable.SortOrderGroupBucket(st, cols, src); return; }
         bool allValid = true;
         for (int g = 0; g < st.groupCols.Count; g = g + 1) {
             int gc = st.groupCols[g];
@@ -191,9 +186,7 @@ public partial class DataTable {
                     DataTable.SortOrderByColCore(st, cols, src, gc, 1, token);
                     if (token != null && token.IsCancelled()) { return; }
                     DataTable.SortOrderByWeekday(st, cols, src, gc);
-                } else {
-                    DataTable.SortOrderByColCore(st, cols, src, gc, 1, token);
-                }
+                } else { DataTable.SortOrderByColCore(st, cols, src, gc, 1, token); }
             }
             return;
         }
@@ -405,10 +398,7 @@ public partial class DataTable {
     // 行号边栏显示的从 1 开始的数据行号（非数据行为 0）。
     public static int DispNo(DataTableState st, int i) {
         if (st.dispFlat) { return i + 1; }
-        if (st.projection != null) {
-            int code = st.projection.At(i);
-            return code < 0 ? 0 : code + 1;
-        }
+        if (st.projection != null) { int code = st.projection.At(i); return code < 0 ? 0 : code + 1; }
         return st.dispRows[i].no;
     }
 
@@ -569,9 +559,7 @@ public partial class DataTable {
                     if (curGrp[fe] != null) {
                         curGrp[fe].count = p - grpStart[fe];
                         DataTable.FillGroupAgg(st, cols, src, curGrp[fe], grpStart[fe], p, fe == 0);
-                        if (copyMembers && fe == G - 1) {
-                            DataTable.FillGroupMembers(st, curGrp[fe], grpStart[fe], p);
-                        }
+                        if (copyMembers && fe == G - 1) { DataTable.FillGroupMembers(st, curGrp[fe], grpStart[fe], p); }
                     }
                     fe = fe - 1;
                 }
@@ -598,9 +586,7 @@ public partial class DataTable {
             if (curGrp[fz] != null) {
                 curGrp[fz].count = N - grpStart[fz];
                 DataTable.FillGroupAgg(st, cols, src, curGrp[fz], grpStart[fz], N, fz == 0);
-                if (copyMembers && fz == G - 1) {
-                    DataTable.FillGroupMembers(st, curGrp[fz], grpStart[fz], N);
-                }
+                if (copyMembers && fz == G - 1) { DataTable.FillGroupMembers(st, curGrp[fz], grpStart[fz], N); }
             }
             fz = fz - 1;
         }
@@ -635,9 +621,7 @@ public partial class DataTable {
         // order 中每个源行的相对次序（小 = 早）。树投影用它
         // 决定兄弟次序与根次序。
         Dict<int, int> orderPos = new Dict<int, int>();
-        for (int i = 0; i < st.order.Count; i = i + 1) {
-            orderPos[st.order[i]] = i;
-        }
+        for (int i = 0; i < st.order.Count; i = i + 1) { orderPos[st.order[i]] = i; }
         // order 成员的子行列表（按 order 次序排好）。构建一次，
         // DFS 只查表不再扫描。
         Dict<int, List<int>> kids = new Dict<int, List<int>>();
@@ -648,9 +632,7 @@ public partial class DataTable {
             if (parent < 0 || !orderPos.ContainsKey(parent)) {
                 roots.Add(row);
             } else {
-                if (!kids.ContainsKey(parent)) {
-                    kids[parent] = new List<int>();
-                }
+                if (!kids.ContainsKey(parent)) { kids[parent] = new List<int>(); }
                 kids[parent].Add(row);
             }
         }
@@ -661,10 +643,7 @@ public partial class DataTable {
         Dict<int, bool> visited = new Dict<int, bool>();
         List<int> stRow = new List<int>();
         List<int> stDepth = new List<int>();
-        for (int i = roots.Count - 1; i >= 0; i = i - 1) {
-            stRow.Add(roots[i]);
-            stDepth.Add(0);
-        }
+        for (int i = roots.Count - 1; i >= 0; i = i - 1) { stRow.Add(roots[i]); stDepth.Add(0); }
         int dataNo = 0;
         while (stRow.Count > 0) {
             int last = stRow.Count - 1;
@@ -685,10 +664,7 @@ public partial class DataTable {
             if (childRows == null) { continue; }
             // 反向入栈使第一个子行先弹出。
             for (int k = childRows.Count - 1; k >= 0; k = k - 1) {
-                if (!visited.ContainsKey(childRows[k])) {
-                    stRow.Add(childRows[k]);
-                    stDepth.Add(depth + 1);
-                }
+                if (!visited.ContainsKey(childRows[k])) { stRow.Add(childRows[k]); stDepth.Add(depth + 1); }
             }
         }
         // 环状父子孤岛保护：若存在纯环连通分量（每个节点的父节点都在 order 中），
@@ -727,10 +703,7 @@ public partial class DataTable {
                 if (kids.ContainsKey(crow)) { childRows = kids[crow]; }
                 if (childRows == null) { continue; }
                 for (int k = childRows.Count - 1; k >= 0; k = k - 1) {
-                    if (!visited.ContainsKey(childRows[k])) {
-                        stRow.Add(childRows[k]);
-                        stDepth.Add(depth + 1);
-                    }
+                    if (!visited.ContainsKey(childRows[k])) { stRow.Add(childRows[k]); stDepth.Add(depth + 1); }
                 }
             }
         }

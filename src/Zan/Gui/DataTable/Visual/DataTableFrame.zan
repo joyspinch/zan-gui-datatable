@@ -30,9 +30,7 @@ public class DataTableFrame {
         return Math.Min(this.menuIconW, Math.Max(0, width - this.ResizeWidth(col)));
     }
 
-    internal int GripWidth(int remaining) {
-        return Math.Min(this.headerGripW, Math.Max(0, remaining / 3));
-    }
+    internal int GripWidth(int remaining) { return Math.Min(this.headerGripW, Math.Max(0, remaining / 3)); }
     int clipRight;  // 内容不得溢出的右边界
     int firstDataX;  // 第一个数据列的左边缘
     int dataViewW;
@@ -120,9 +118,7 @@ public class DataTableFrame {
         return this.allColumns == null ? 0 : this.allColumns.Count;
     }
 
-    internal int SourceAt(int pos) {
-        return this.index != null ? this.index.order[pos] : this.allColumns[pos].column;
-    }
+    internal int SourceAt(int pos) { return this.index != null ? this.index.order[pos] : this.allColumns[pos].column; }
 
     internal int PositionOf(int col) {
         if (this.index != null) { return this.index.Position(col); }
@@ -131,9 +127,7 @@ public class DataTableFrame {
 
     internal void RevealColumn(DataTableState st, int col) {
         if (this.index == null) {
-            if (this.allColumns != null) {
-                DataTable.ScrollColIntoView(st, this.allColumns, col, this.dataViewW, this.pinnedW);
-            }
+            if (this.allColumns != null) { DataTable.ScrollColIntoView(st, this.allColumns, col, this.dataViewW, this.pinnedW); }
             return;
         }
         int pos = this.index.Position(col);
@@ -166,10 +160,7 @@ public class DataTableFrame {
         return slot;
     }
 
-    internal FrameColumn ColumnFor(int col) {
-        int pos = this.index.Position(col);
-        return pos < 0 ? null : this.At(pos);
-    }
+    internal FrameColumn ColumnFor(int col) { int pos = this.index.Position(col); return pos < 0 ? null : this.At(pos); }
 
     // 与 ClipboardCols 的显示顺序一致。端点隐藏时按原列号范围选取仍可见的列。
     internal bool InRange(int col, int low, int high) {
@@ -205,9 +196,7 @@ public class DataTableFrame {
         return this.y + DataTable.BandDepth(col.band) * this.bandRowH;
     }
 
-    internal int BandClipLeft(int band) {
-        return DataTable.BandLeft(band, firstDataX, bandX, rightX);
-    }
+    internal int BandClipLeft(int band) { return DataTable.BandLeft(band, firstDataX, bandX, rightX); }
 
     internal int BandClipRight(int band) {
         return DataTable.BandRight(band, firstDataX, bandX, bandW,

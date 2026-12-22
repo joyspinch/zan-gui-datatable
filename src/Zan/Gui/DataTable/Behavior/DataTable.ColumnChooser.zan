@@ -24,9 +24,7 @@ public partial class DataTable {
     }
 
     // 列选择器弹层当前是否打开。
-    public static bool IsColumnChooserOpen(DataTableState st) {
-        return st.colChooserOpen;
-    }
+    public static bool IsColumnChooserOpen(DataTableState st) { return st.colChooserOpen; }
 
     // ---------- 纯数据辅助（测试面） ----------
 
@@ -46,9 +44,7 @@ public partial class DataTable {
         if (st.colChooserSearch.Length == 0) { return seq; }
         List<int> outp = new List<int>();
         for (int i = 0; i < seq.Count; i = i + 1) {
-            if (DataTable.ContainsCI(cols[seq[i]].title, st.colChooserSearch)) {
-                outp.Add(seq[i]);
-            }
+            if (DataTable.ContainsCI(cols[seq[i]].title, st.colChooserSearch)) { outp.Add(seq[i]); }
         }
         return outp;
     }
@@ -93,10 +89,7 @@ public partial class DataTable {
         // ChooserOrder 会把未登记的列补回声明位，因此剥掉
         // 的尾段语义不变。
         int last = cols.Count - 1;
-        while (seq.Count > 0 && seq[seq.Count - 1] == last) {
-            seq.RemoveAt(seq.Count - 1);
-            last = last - 1;
-        }
+        while (seq.Count > 0 && seq[seq.Count - 1] == last) { seq.RemoveAt(seq.Count - 1); last = last - 1; }
         st.colOrder = seq;
         DataTable.InvalidateView(st);
     }
@@ -104,9 +97,7 @@ public partial class DataTable {
     // ---------- 弹层渲染 ----------
 
     // 列表行的三段布局：勾选框 + 标题 + 排序按钮。
-    public static int ChooserRowH(App app) {
-        return app.Scale(26);
-    }
+    public static int ChooserRowH(App app) { return app.Scale(26); }
 
     // 渲染列选择器弹层：搜索框（按标题实时过滤）、虚拟化勾选
     // 列表（每行含 ←/→ 移动按钮与可拖拽滚动条）和页脚
@@ -114,16 +105,10 @@ public partial class DataTable {
     // 整体限制在窗口内。
 
     // 企业级列工具面板 API（AG Grid Columns Tool Panel 风格对齐）：
-    public static void OpenColumnToolPanel(DataTableState st) {
-        DataTable.SetColumnChooser(st, true);
-    }
+    public static void OpenColumnToolPanel(DataTableState st) { DataTable.SetColumnChooser(st, true); }
 
-    public static void CloseColumnToolPanel(DataTableState st) {
-        DataTable.SetColumnChooser(st, false);
-    }
+    public static void CloseColumnToolPanel(DataTableState st) { DataTable.SetColumnChooser(st, false); }
 
-    public static bool IsColumnToolPanelOpen(DataTableState st) {
-        return DataTable.IsColumnChooserOpen(st);
-    }
+    public static bool IsColumnToolPanelOpen(DataTableState st) { return DataTable.IsColumnChooserOpen(st); }
 }
 

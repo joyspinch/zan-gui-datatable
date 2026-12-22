@@ -21,9 +21,7 @@ internal class PolledOrder {
         } else if (this.kind == 2) {
             double v = src.CellReal(other, this.col);
             cmp = this.real < v ? -1 : (this.real > v ? 1 : 0);
-        } else {
-            cmp = DataTable.CompareStr(this.text, src.CellText(other, this.col));
-        }
+        } else { cmp = DataTable.CompareStr(this.text, src.CellText(other, this.col)); }
         return this.dir == 2 ? -cmp : cmp;
     }
 
@@ -102,9 +100,7 @@ internal class PolledOrder {
         if (st.groupCols.Count == 0 && st.sortKeys.Count == 0) {
             foreach (int row in affected) {
                 int pos = PolledOrder.LowerBound(st.order, row);
-                if (pos < st.order.Count && st.order[pos] == row) {
-                    removed.Insert(PolledOrder.LowerBound(removed, pos), pos);
-                }
+                if (pos < st.order.Count && st.order[pos] == row) { removed.Insert(PolledOrder.LowerBound(removed, pos), pos); }
             }
         } else if (affected.Count == 1) {
             int pos = st.order.IndexOf(affected[0]);
@@ -153,10 +149,7 @@ internal class PolledOrder {
         while (order.Count < count) { order.Add(0); }
         int read = kept;
         for (int i = rows.Count - 1; i >= 0; i--) {
-            while (read > gaps[i]) {
-                read--;
-                order[read + i + 1] = order[read];
-            }
+            while (read > gaps[i]) { read--; order[read + i + 1] = order[read]; }
             order[gaps[i] + i] = rows[i];
         }
     }

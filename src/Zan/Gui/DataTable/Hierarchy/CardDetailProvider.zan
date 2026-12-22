@@ -17,9 +17,7 @@ public class CardDetailProvider : DetailProvider {
         this.slotCount = slots > 0 ? slots : 3;
     }
 
-    override int Slots(DataSource src, int row) {
-        return this.slotCount;
-    }
+    override int Slots(DataSource src, int row) { return this.slotCount; }
 
     override void Paint(App app, DataSource src, int row,
                        int x, int y, int w, int h) {

@@ -67,10 +67,7 @@ public partial class DataTable {
                         if (!src.CellReady(drow, rci)) { res.incomplete = true; continue; }
                         bool dup = false;
                         for (int qj = 0; qj < qi; qj = qj + 1) {
-                            if (rri >= r0s[qj] && rri <= r1s[qj] && ranges[qj].IndexOf(rci) >= 0) {
-                                dup = true;
-                                break;
-                            }
+                            if (rri >= r0s[qj] && rri <= r1s[qj] && ranges[qj].IndexOf(rci) >= 0) { dup = true; break; }
                         }
                         if (!dup) {
                             double key = 0.0;
@@ -83,9 +80,7 @@ public partial class DataTable {
                                     stats.footerSum = stats.footerSum + frv;
                                 } else if (cols[rci].formula.Length == 0 && cols[rci].decimals > 0) {
                                     stats.footerSum = stats.footerSum + src.CellReal(drow, rci);
-                                } else {
-                                    stats.footerSum = stats.footerSum + src.CellNum(drow, rci);
-                                }
+                                } else { stats.footerSum = stats.footerSum + src.CellNum(drow, rci); }
                                 stats.footerCount = stats.footerCount + 1;
                             }
                             if (textSummary) {
@@ -113,9 +108,7 @@ public partial class DataTable {
             }
         }
 
-        if (res.numericCount > 0) {
-            res.average = res.sum / (double)res.numericCount;
-        }
+        if (res.numericCount > 0) { res.average = res.sum / (double)res.numericCount; }
     }
 
     internal static SelectionStatistics FrameStatistics(App app, DataTableState st, List<DataColumn> cols, DataSource src) {
@@ -136,10 +129,7 @@ public partial class DataTable {
                 .Append(c.ToString()).Append(",")
                 .Append(d.ToString());
         }
-        if (area <= 8192L) {
-            st.rangeCache = null;
-            return new SelectionStatistics(st.showStatusBar, st.showSelectionSummary);
-        }
+        if (area <= 8192L) { st.rangeCache = null; return new SelectionStatistics(st.showStatusBar, st.showSelectionSummary); }
         string key = keySb.ToString();
         if (st.rangeCache == null || st.rangeCacheKey != key) {
             st.rangeCache = new SelectionStatistics(st.showStatusBar, st.showSelectionSummary);
@@ -165,7 +155,5 @@ public partial class DataTable {
         DataTable.InvalidateView(st);
     }
 
-    public static bool GetShowSelectionSummary(DataTableState st) {
-        return st.showSelectionSummary;
-    }
+    public static bool GetShowSelectionSummary(DataTableState st) { return st.showSelectionSummary; }
 }

@@ -98,9 +98,7 @@ public partial class DataTable {
         return 0;
     }
 
-    public static bool FillWritable(DataColumn col) {
-        return col.editable && !col.required && col.formula.Length == 0;
-    }
+    public static bool FillWritable(DataColumn col) { return col.editable && !col.required && col.formula.Length == 0; }
 
     // 计算粘贴目标列序列：优先遵循视觉列序并跳过隐藏列。
     private static List<int> PasteTargetCols(DataTableState st, List<DataColumn> cols,
@@ -109,14 +107,10 @@ public partial class DataTable {
         if (cols == null || cols.Count == 0) { return targets; }
         if (st != null && st.colHidden != null && st.colHidden.Count >= cols.Count) {
             List<int> vorder = DataTable.VisibleOrder(st, cols);
-            if (rangeMode) {
-                return DataTable.ClipboardCols(st, cols, c0, c1, true);
-            }
+            if (rangeMode) { return DataTable.ClipboardCols(st, cols, c0, c1, true); }
             int startPos = vorder.IndexOf(c0);
             if (startPos >= 0) {
-                for (int i = startPos; i < vorder.Count; i = i + 1) {
-                    targets.Add(vorder[i]);
-                }
+                for (int i = startPos; i < vorder.Count; i = i + 1) { targets.Add(vorder[i]); }
                 return targets;
             }
         }
@@ -197,9 +191,7 @@ public partial class DataTable {
                         List<string> lines, int bw,
                         int slotR0, int slotR1, int c0, int ncols) {
         List<List<string>> rows = new List<List<string>>();
-        for (int i = 0; i < lines.Count; i = i + 1) {
-            rows.Add(DataTable.SplitTabs(lines[i]));
-        }
+        for (int i = 0; i < lines.Count; i = i + 1) { rows.Add(DataTable.SplitTabs(lines[i])); }
         return DataTable.PasteSegRows(st, cols, src, rows, bw, slotR0, slotR1, c0, ncols);
     }
 
@@ -591,9 +583,7 @@ public partial class DataTable {
         if (!hasQuote) {
             List<string> lines = DataTable.SplitLines(text);
             while (lines.Count > 0 && lines[lines.Count - 1].Length == 0) { lines.RemoveAt(lines.Count - 1); }
-            for (int li = 0; li < lines.Count; li = li + 1) {
-                rows.Add(DataTable.SplitTabs(lines[li]));
-            }
+            for (int li = 0; li < lines.Count; li = li + 1) { rows.Add(DataTable.SplitTabs(lines[li])); }
             return rows;
         }
 
@@ -618,9 +608,7 @@ public partial class DataTable {
                         i = i + 1;
                         segStart = i;
                     }
-                } else {
-                    i = i + 1;
-                }
+                } else { i = i + 1; }
             } else {
                 if (atFieldStart && ch == 34) {
                     inQuotes = true;
@@ -644,17 +632,11 @@ public partial class DataTable {
                     if (ch == 13 && i + 1 < n && (int)text[i + 1] == 10) { i = i + 2; }
                     else { i = i + 1; }
                     segStart = i;
-                } else {
-                    atFieldStart = false;
-                    i = i + 1;
-                }
+                } else { atFieldStart = false; i = i + 1; }
             }
         }
         if (n > segStart) { curField.Append(text.Substring(segStart, n - segStart)); }
-        if (curRow.Count > 0 || curField.Length > 0) {
-            curRow.Add(curField.ToString());
-            rows.Add(curRow);
-        }
+        if (curRow.Count > 0 || curField.Length > 0) { curRow.Add(curField.ToString()); rows.Add(curRow); }
         while (rows.Count > 0 && rows[rows.Count - 1].Count == 1 && rows[rows.Count - 1][0].Length == 0) {
             rows.RemoveAt(rows.Count - 1);
         }
@@ -663,14 +645,10 @@ public partial class DataTable {
 
     // 按 '\n' 分割并去掉 '\r'——剪贴板文本的
     // 换行符因复制来源而异。
-    public static List<string> SplitLines(string s) {
-        return s.Replace("\r", "").Split("\n");
-    }
+    public static List<string> SplitLines(string s) { return s.Replace("\r", "").Split("\n"); }
 
     // 按 '\t' 分割文本。
-    public static List<string> SplitTabs(string s) {
-        return s.Split("\t");
-    }
+    public static List<string> SplitTabs(string s) { return s.Split("\t"); }
 
     // 迷你图数值序列：按 ',' 分割，丢弃空段
     // （"1,,2" 与 "1,2" 等价）。元素交给 ParseInt/ParseReal

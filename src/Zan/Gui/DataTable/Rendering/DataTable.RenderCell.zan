@@ -24,10 +24,7 @@ public partial class DataTable {
         int row = 0;
         while (row < 3) {
             int col = 0;
-            while (col < 2) {
-                c.FillRect(gx + col * (d + gap), gy + row * (d + gap), d, d, color);
-                col = col + 1;
-            }
+            while (col < 2) { c.FillRect(gx + col * (d + gap), gy + row * (d + gap), d, d, color); col = col + 1; }
             row = row + 1;
         }
     }
@@ -49,9 +46,7 @@ public partial class DataTable {
     public static int SparkValueY(double v, double posMax, double negMin,
     int plotY, int plotH) {
         int zeroY = DataTable.SparkZeroY(negMin, posMax, plotY, plotH);
-        if (v >= 0.0 && posMax > 0.0) {
-            return zeroY - (int)(v * (double)(zeroY - plotY) / posMax);
-        }
+        if (v >= 0.0 && posMax > 0.0) { return zeroY - (int)(v * (double)(zeroY - plotY) / posMax); }
         if (v < 0.0 && negMin < 0.0) {
             return zeroY + (int)((0.0 - v) * (double)(plotY + plotH - zeroY)
             / (0.0 - negMin));
@@ -77,9 +72,7 @@ public partial class DataTable {
             if (bv >= 0.0) {
                 int bh = (int)(bv * (double)(zeroY - plotY) / posMax);
                 if (bh < 1 && bv > 0.0) { bh = 1; }
-                if (col.sparkArea && bh >= 1) {
-                    c.FillRect(bxc, plotY, barW, zeroY - plotY, areaTint);
-                }
+                if (col.sparkArea && bh >= 1) { c.FillRect(bxc, plotY, barW, zeroY - plotY, areaTint); }
                 c.FillRect(bxc, zeroY - bh, barW, bh, spark);
             } else {
                 int bh = (int)((0.0 - bv) * (double)(plotY + plotH - zeroY)
@@ -288,14 +281,8 @@ public partial class DataTable {
             }
         }
 
-        if (col.isBool) {
-            DataTable.DrawCellBool(app, col, val, cx, cy, cw, rowH, fs, pad, cfText, styles);
-            return;
-        }
-        if (col.cellType == 5) {
-            DataTable.DrawCellImage(app, val, cx, cy, cw, rowH, pad, styles);
-            return;
-        }
+        if (col.isBool) { DataTable.DrawCellBool(app, col, val, cx, cy, cw, rowH, fs, pad, cfText, styles); return; }
+        if (col.cellType == 5) { DataTable.DrawCellImage(app, val, cx, cy, cw, rowH, pad, styles); return; }
         if (col.cellType == 3 && TableValue.IsNumber(val)) {
             DataTable.DrawCellProgress(app, val, cx, cy, rowH, pad, innerW, styles);
             return;
@@ -312,14 +299,8 @@ public partial class DataTable {
             DataTable.DrawCellIcon(app, val, cx, cy, cw, rowH, cfHit ? cfText : fgOverride, cfText, styles);
             return;
         }
-        if (col.cellType == 8) {
-            DataTable.DrawCellSparkline(app, col, val, cx, cy, rowH, pad, innerW, st, styles);
-            return;
-        }
-        if (col.cellType == 7) {
-            DataTable.DrawCellButton(app, col, val, cx, cy, cw, rowH, innerW, st);
-            return;
-        }
+        if (col.cellType == 8) { DataTable.DrawCellSparkline(app, col, val, cx, cy, rowH, pad, innerW, st, styles); return; }
+        if (col.cellType == 7) { DataTable.DrawCellButton(app, col, val, cx, cy, cw, rowH, innerW, st); return; }
 
         int color = cfText;
         if (col.cellType == 1 && fgOverride == 0 && !cfHit) {
@@ -356,17 +337,12 @@ public partial class DataTable {
         if (text == null || text.Length == 0) { return; }
         if (bold || italic) {
             c.DrawTextStyled(tx, ty, text, color, fs, "", bold, italic);
-        } else {
-            c.DrawText(tx, ty, text, color, fs);
-        }
+        } else { c.DrawText(tx, ty, text, color, fs); }
         if (strikeout) {
             int tw = (bold || italic)
                 ? Canvas.MeasureTextStyled(text, fs, "", bold, italic)
                 : Canvas.MeasureText(text, fs);
-            if (tw > 0) {
-                int sy = ty + Canvas.FontHeight(fs) / 2;
-                c.FillRect(tx, sy, tw, 1, color);
-            }
+            if (tw > 0) { int sy = ty + Canvas.FontHeight(fs) / 2; c.FillRect(tx, sy, tw, 1, color); }
         }
     }
 
@@ -500,9 +476,7 @@ public partial class DataTable {
             int capCol = DataTable.ColorAlpha(baseColor, 224);
             int capX = growsLeft ? bx : (bx + bw - 1);
             int capPad = useRad > 1 ? 1 : 0;
-            if (bh > capPad * 2) {
-                c.FillRect(capX, by + capPad, 1, bh - capPad * 2, capCol);
-            }
+            if (bh > capPad * 2) { c.FillRect(capX, by + capPad, 1, bh - capPad * 2, capCol); }
         }
     }
 
@@ -649,9 +623,7 @@ public partial class DataTable {
                 numVal = col.decimals > 0 ? src.CellReal(rowIdx, cc) : (double)src.CellNum(rowIdx, cc);
                 isNum = true;
             }
-        } else {
-            isNum = TableValue.TryNumber(val, out numVal);
-        }
+        } else { isNum = TableValue.TryNumber(val, out numVal); }
 
         ColumnCfExtents ext = (st != null && st.cfExtents != null && cc >= 0 && cc < st.cfExtents.Count)
             ? st.cfExtents[cc] : null;
@@ -702,9 +674,7 @@ public partial class DataTable {
                     DataTable.CfResolveStyleAdaptive(col.cfStylePreset, col.cfColor, col.cfBgColor, true, out fg, out bg);
                 } else if (pr != null) {
                     pr.ResolveStyleCached(out fg, out bg);
-                } else {
-                    DataTable.CfResolveStyle(col.cfStylePreset, col.cfColor, col.cfBgColor, out fg, out bg);
-                }
+                } else { DataTable.CfResolveStyle(col.cfStylePreset, col.cfColor, col.cfBgColor, out fg, out bg); }
                 if (bg != 0) { c.FillRect(cx, cy, cw, rowH, bg); }
                 if (fg != 0) { cfText = fg; }
                 if (col.cfBold) { boldOut = true; }
@@ -877,10 +847,7 @@ public partial class DataTable {
             StyleBox mark;
             if (styles != null) {
                 mark = on ? styles.markOn : styles.markOff;
-            } else {
-                string mcls = on ? "" : "off";
-                mark = Style.Part(app, "datatable", "mark", "", mcls, "", Style.SNormal());
-            }
+            } else { string mcls = on ? "" : "off"; mark = Style.Part(app, "datatable", "mark", "", mcls, "", Style.SNormal()); }
             string mIco = on ? "check" : "close";
             c.DrawGlyph(mIco, bx + ins, by + ins, box - ins * 2, mark.FgOr(0));
             return;
@@ -901,20 +868,14 @@ public partial class DataTable {
         }
         int iw = 0;
         int ih = 0;
-        if (imgSrc != null && imgSrc != "") {
-            iw = Canvas.ImageWidth(imgSrc);
-            ih = Canvas.ImageHeight(imgSrc);
-        }
+        if (imgSrc != null && imgSrc != "") { iw = Canvas.ImageWidth(imgSrc); ih = Canvas.ImageHeight(imgSrc); }
         int boxW = cw - pad * 2;
         int boxH = rowH - app.Scale(4);
         if (boxH < app.Scale(6)) { boxH = app.Scale(6); }
         if (iw > 0 && ih > 0 && boxW > 0) {
             int dw = boxW;
             int dh = boxW * ih / iw;
-            if (dh > boxH) {
-                dh = boxH;
-                dw = boxH * iw / ih;
-            }
+            if (dh > boxH) { dh = boxH; dw = boxH * iw / ih; }
             if (dw < 1) { dw = 1; }
             if (dh < 1) { dh = 1; }
             c.BlitImage(imgSrc, cx + (cw - dw) / 2, cy + (rowH - dh) / 2, dw, dh, 0, 0, 0, 0);
@@ -1103,9 +1064,7 @@ public partial class DataTable {
                             seenDigit = true;
                             if (seenDot) { scale = scale * 10.0; v = v + (double)(c - 48) / scale; }
                             else { v = v * 10.0 + (double)(c - 48); }
-                        } else if (c == 46 && !seenDot) {
-                            seenDot = true;
-                        }
+                        } else if (c == 46 && !seenDot) { seenDot = true; }
                     }
                     outVals.Add(neg ? (0.0 - v) : v);
                 }
@@ -1130,9 +1089,7 @@ public partial class DataTable {
             if (bv >= 0.0) {
                 int bh = (int)(bv * (double)(zeroY - plotY) / posMax);
                 if (bh < 1 && bv > 0.0) { bh = 1; }
-                if (col.sparkArea && bh >= 1) {
-                    c.FillRect(bxc, plotY, barW, zeroY - plotY, areaTint);
-                }
+                if (col.sparkArea && bh >= 1) { c.FillRect(bxc, plotY, barW, zeroY - plotY, areaTint); }
                 c.FillRect(bxc, zeroY - bh, barW, bh, spark);
             } else {
                 int bh = (int)((0.0 - bv) * (double)(plotY + plotH - zeroY)
@@ -1209,9 +1166,7 @@ public partial class DataTable {
         if (st != null) {
             if (st.sparkVals == null) { st.sparkVals = new List<double>(16); }
             vals = st.sparkVals;
-        } else {
-            vals = new List<double>(16);
-        }
+        } else { vals = new List<double>(16); }
         DataTable.ParseSparkSeriesInto(val, vals);
         int n = vals.Count;
         if (n <= 0) { return; }
@@ -1249,9 +1204,7 @@ public partial class DataTable {
                     st.sparkNy = new List<int>();
                 }
                 xs = st.sparkXs; ys = st.sparkYs; nx = st.sparkNx; ny = st.sparkNy;
-            } else {
-                xs = new List<int>(); ys = new List<int>(); nx = new List<int>(); ny = new List<int>();
-            }
+            } else { xs = new List<int>(); ys = new List<int>(); nx = new List<int>(); ny = new List<int>(); }
             DataTable.DrawSparkLineVals(app, col, vals, n, plotX, plotY,
             plotW, plotH, posMax, negMin, zeroY,
             spark, sparkNeg, xs, ys, nx, ny);
@@ -1275,9 +1228,7 @@ public partial class DataTable {
             int tw2 = Canvas.MeasureText(label, bFont);
             bw = tw2 + app.Scale(20);
             if (icon != "") { bw = bw + app.Scale(14) + t.gapSmall; }
-        } else if (icon != "") {
-            bw = app.Scale(26);
-        }
+        } else if (icon != "") { bw = app.Scale(26); }
         if (bw > innerW) { bw = innerW; }
         if (bw < app.Scale(16)) { bw = app.Scale(16); }
         int bxc = cx + (cw - bw) / 2;
@@ -1296,13 +1247,8 @@ public partial class DataTable {
             : (icon != "" ? iconSz : labelW);
         int cx0 = bxc + (bw - contentW) / 2;
         int bFg = bs.FgOr(0);
-        if (icon != "") {
-            c.DrawGlyph(icon, cx0, byc + (bh - iconSz) / 2, iconSz, bFg);
-            cx0 = cx0 + iconSz + t.gapSmall;
-        }
-        if (label != "") {
-            c.DrawText(cx0, Canvas.CenterTextY(byc, bh, bFont), label, bFg, bFont);
-        }
+        if (icon != "") { c.DrawGlyph(icon, cx0, byc + (bh - iconSz) / 2, iconSz, bFg); cx0 = cx0 + iconSz + t.gapSmall; }
+        if (label != "") { c.DrawText(cx0, Canvas.CenterTextY(byc, bh, bFont), label, bFg, bFont); }
     }
 
     // 查找/快速检索命中高亮：查询串在已显示文本中的全部出现垫强调色底。
@@ -1339,9 +1285,7 @@ public partial class DataTable {
         List<string> lines = DataTable.WrapTextLines(text, innerW, fs, maxLines);
         int blockH = lines.Count * lineH;
         int y0 = cy + (rowH - blockH) / 2;
-        for (int i = 0; i < lines.Count; i = i + 1) {
-            c.DrawText(tx, y0 + i * lineH + (lineH - fs) / 2, lines[i], color, fs);
-        }
+        for (int i = 0; i < lines.Count; i = i + 1) { c.DrawText(tx, y0 + i * lineH + (lineH - fs) / 2, lines[i], color, fs); }
     }
 
     // 按像素宽度把 `text` 断成至多 `maxLines` 行：逐行探测
@@ -1368,9 +1312,7 @@ public partial class DataTable {
                 int ce = Text.ClampCharStart(text, start + tryLen) - start;
                 if (ce > fit && Canvas.MeasureText(text.Substring(start, ce), fs) <= maxW) {
                     fit = ce;
-                } else {
-                    step = step / 2;
-                }
+                } else { step = step / 2; }
             }
             if (fit <= 0) {
                 // 单字符都放不下：硬进一个字符，保证每轮前进。
@@ -1398,5 +1340,4 @@ public partial class DataTable {
         }
         return outp;
     }
-
 }

@@ -17,15 +17,9 @@ public class PivotDataSource : DataSource {
     weak DataTableState st;
     DataSource inner;
 
-    PivotDataSource(DataTableState state, DataSource innerSrc) {
-        this.st = state;
-        this.inner = innerSrc;
-    }
+    PivotDataSource(DataTableState state, DataSource innerSrc) { this.st = state; this.inner = innerSrc; }
 
-    public override int RowCount() {
-        DataTableState state = this.st;
-        return state != null ? state.pvRowKeys.Count : 0;
-    }
+    public override int RowCount() { DataTableState state = this.st; return state != null ? state.pvRowKeys.Count : 0; }
 
     public override string CellText(int row, int col) {
         DataTableState state = this.st;
@@ -39,16 +33,10 @@ public class PivotDataSource : DataSource {
         int dec = 0;
         if (state.pivotAgg == 1) { dec = 2; }
         else if (state.pvOrigColsList != null && state.pvValueCol >= 0
-        && state.pvValueCol < state.pvOrigColsList.Count) {
-            dec = state.pvOrigColsList[state.pvValueCol].decimals;
-        }
+        && state.pvValueCol < state.pvOrigColsList.Count) { dec = state.pvOrigColsList[state.pvValueCol].decimals; }
         // Sum/Max/Min 模式在生成列末尾有一列“Total”：读行总计。
-        if (state.pvRowTot.Count == nR && col == nC + 1) {
-            return DataTable.FormatReal(state.pvRowTot[row], dec);
-        }
-        if (col - 1 >= 0 && col - 1 < nC) {
-            return DataTable.FormatReal(state.pvCells[row * nC + (col - 1)], dec);
-        }
+        if (state.pvRowTot.Count == nR && col == nC + 1) { return DataTable.FormatReal(state.pvRowTot[row], dec); }
+        if (col - 1 >= 0 && col - 1 < nC) { return DataTable.FormatReal(state.pvCells[row * nC + (col - 1)], dec); }
         return "";
     }
 
@@ -58,9 +46,7 @@ public class PivotDataSource : DataSource {
         int nR = state.pvRowKeys.Count;
         int nC = state.pvColKeys.Count;
         if (row < 0 || row >= nR || col < 1) { return 0; }
-        if (state.pvRowTot.Count == nR && col == nC + 1) {
-            return (int)state.pvRowTot[row];
-        }
+        if (state.pvRowTot.Count == nR && col == nC + 1) { return (int)state.pvRowTot[row]; }
         if (col - 1 < nC) { return (int)state.pvCells[row * nC + (col - 1)]; }
         return 0;
     }
@@ -71,9 +57,7 @@ public class PivotDataSource : DataSource {
         int nR = state.pvRowKeys.Count;
         int nC = state.pvColKeys.Count;
         if (row < 0 || row >= nR || col < 1) { return 0.0; }
-        if (state.pvRowTot.Count == nR && col == nC + 1) {
-            return state.pvRowTot[row];
-        }
+        if (state.pvRowTot.Count == nR && col == nC + 1) { return state.pvRowTot[row]; }
         if (col - 1 < nC) { return state.pvCells[row * nC + (col - 1)]; }
         return 0.0;
     }
@@ -81,10 +65,7 @@ public class PivotDataSource : DataSource {
     public override bool Poll() {
         DataTableState state = this.st;
         if (state == null) { return false; }
-        if (this.inner != null && this.inner.Poll()) {
-            state.pvDirty = true;
-            return true;
-        }
+        if (this.inner != null && this.inner.Poll()) { state.pvDirty = true; return true; }
         return false;
     }
 }

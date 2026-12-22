@@ -40,9 +40,7 @@ public class BackgroundOrderPlan {
             work.aggMode.Add(st.aggMode[i]);
         }
         if (st.cfExtraRules != null && st.cfExtraRules.Count > 0) {
-            for (int ri = 0; ri < st.cfExtraRules.Count; ri++) {
-                work.cfExtraRules.Add(st.cfExtraRules[ri].Clone());
-            }
+            for (int ri = 0; ri < st.cfExtraRules.Count; ri++) { work.cfExtraRules.Add(st.cfExtraRules[ri].Clone()); }
         }
         GroupReportOptions report = st.groupReport;
         if (report != null) {
@@ -90,9 +88,7 @@ public class BackgroundOrderPlan {
         this.ready = true;
     }
 
-    public static void Suspend(DataTableState st, List<DataColumn> cols) {
-        BackgroundOrderPlan.Suspend(st, cols, false);
-    }
+    public static void Suspend(DataTableState st, List<DataColumn> cols) { BackgroundOrderPlan.Suspend(st, cols, false); }
 
     // 新任务只写 work。源和数据代次未变时保留完整的行序、分组投影、统计与小计，不复制行号。
     public static void Suspend(DataTableState st, List<DataColumn> cols, bool sameSnapshot) {
@@ -162,10 +158,7 @@ public class BackgroundOrderPlan {
         // 常见的无折叠视图可直接移交区间投影。显示选项或折叠状态按宿主的最新值处理。
         if (st.groupCols.Count > 0 && (st.collapsedKeys.Count > 0 || st.groupReport != null)) {
             DataTable.ProjectGroups(st, src);
-        } else {
-            st.dispFlat = w.dispFlat;
-            st.projection = w.projection;
-        }
+        } else { st.dispFlat = w.dispFlat; st.projection = w.projection; }
         st.scrollRow = Math.Max(0, Math.Min(st.scrollRow, DataTable.DispCount(st) - 1));
         st.ReconcileCursor(this.cursorSlot, false);
         st.computeRevision++; st.viewRevision++;

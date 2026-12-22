@@ -8,13 +8,9 @@ namespace Zan.Gui.DataTable;
 public class DataRow {
     public List<string> cells;
 
-    public DataRow() {
-        this.cells = new List<string>();
-    }
+    public DataRow() { this.cells = new List<string>(); }
 
-    public void Push(string v) {
-        cells.Add(v);
-    }
+    public void Push(string v) { cells.Add(v); }
 
     public string At(int i) {
         if (i < 0) { return ""; }
@@ -26,9 +22,7 @@ public class DataRow {
 
     public DataRow Copy() {
         DataRow result = new DataRow();
-        for (int i = 0; i < this.cells.Count; i = i + 1) {
-            result.Push(this.cells[i]);
-        }
+        for (int i = 0; i < this.cells.Count; i = i + 1) { result.Push(this.cells[i]); }
         return result;
     }
 

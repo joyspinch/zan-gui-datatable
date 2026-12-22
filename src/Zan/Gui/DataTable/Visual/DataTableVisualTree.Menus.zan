@@ -31,9 +31,7 @@ internal partial class DataTableVisualTree {
         if (host == null || host.FindApp() != app || st == null || inputColumns == null || inputSource == null) { return; }
         DataTableHostBase table = host as DataTableHostBase;
         if (table != null && !table.OwnsBinding(st, inputSource, inputColumns)) { return; }
-        if (this.NeedsPrepare(inputColumns, inputSource, st)) {
-            this.Prepare(app, inputColumns, inputSource, st); return;
-        }
+        if (this.NeedsPrepare(inputColumns, inputSource, st)) { this.Prepare(app, inputColumns, inputSource, st); return; }
         if (!this.Current(st) || columns == null || source == null || !DataTableVisualTree.IsEffectivelyVisible(host)) {
             st.tipOi = -1; st.hdrTipCol = -1; return;
         }

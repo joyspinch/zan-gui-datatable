@@ -99,15 +99,10 @@ public class DataTableHostBase : Control {
         base.CollectInputFocus(app, controls);
     }
 
-    public override Control FindInputFocus(App app) {
-        this.PrepareInputTree(app);
-        return base.FindInputFocus(app);
-    }
+    public override Control FindInputFocus(App app) { this.PrepareInputTree(app); return base.FindInputFocus(app); }
 
     public override void OnPaint(App app) {
-        if (this.visualTree != null) {
-            this.visualTree.Paint(app, this.HostColumns(), this.HostSource(), this.HostState());
-        }
+        if (this.visualTree != null) { this.visualTree.Paint(app, this.HostColumns(), this.HostSource(), this.HostState()); }
     }
 
     public DataTableState State() { return this.HostState(); }
@@ -240,9 +235,7 @@ public class DataTableHostBase : Control {
         DataTableState s = this.HostState();
         List<DataColumn> cols = this.HostColumns();
         DataSource src = this.HostSource();
-        if (s != null && cols != null && src != null) {
-            DataTable.OpenHeaderPanel(s, cols, src, col, tabKey);
-        }
+        if (s != null && cols != null && src != null) { DataTable.OpenHeaderPanel(s, cols, src, col, tabKey); }
     }
 
     public void CloseHeaderPanel() {
@@ -353,9 +346,7 @@ public class DataTableHostBase : Control {
     public void AutoMergeColumn(int colIndex) {
         DataTableState s = this.HostState();
         if (s == null) { return; }
-        if (s.spanProvider == null || !(s.spanProvider is AutoCellSpanModel)) {
-            s.spanProvider = new AutoCellSpanModel();
-        }
+        if (s.spanProvider == null || !(s.spanProvider is AutoCellSpanModel)) { s.spanProvider = new AutoCellSpanModel(); }
         AutoCellSpanModel autoModel = (AutoCellSpanModel)s.spanProvider;
         autoModel.AddColumn(colIndex);
     }
@@ -452,9 +443,7 @@ public class DataTableHostBase : Control {
         if (s != null) { DataTable.SetHighlightQuery(s, query); }
     }
 
-    public bool ExportToXlsx(string path, bool selectionOnly) {
-        return this.ExportToXlsx(this.App, path, selectionOnly);
-    }
+    public bool ExportToXlsx(string path, bool selectionOnly) { return this.ExportToXlsx(this.App, path, selectionOnly); }
 
     public bool ExportToXlsx(App app, string path, bool selectionOnly) {
         this.BeforePrepareVisualTree();
@@ -465,9 +454,7 @@ public class DataTableHostBase : Control {
         return DataTable.ExportToXlsxAsyncUi(this.ResolveApp(app), s, cols, src, path, selectionOnly);
     }
 
-    public bool ExportToCsv(string path, bool selectionOnly) {
-        return this.ExportToCsv(this.App, path, selectionOnly);
-    }
+    public bool ExportToCsv(string path, bool selectionOnly) { return this.ExportToCsv(this.App, path, selectionOnly); }
 
     public bool ExportToCsv(App app, string path, bool selectionOnly) {
         this.BeforePrepareVisualTree();

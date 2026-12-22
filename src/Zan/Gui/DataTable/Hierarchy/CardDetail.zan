@@ -15,15 +15,10 @@ public class CardDetail : DetailProvider {
     public int maxSlots;
 
     // 内部构造；使用 Of() 创建。
-    CardDetail() {
-        this.items = new List<CardDetailItem>();
-        this.maxSlots = 0;
-    }
+    CardDetail() { this.items = new List<CardDetailItem>(); this.maxSlots = 0; }
 
     // 创建空卡片，随后用 Add() 链式填充。
-    public static CardDetail Of() {
-        return new CardDetail();
-    }
+    public static CardDetail Of() { return new CardDetail(); }
 
     public List<CardDetailItem> Items {
         get { return this.items; }
@@ -35,10 +30,7 @@ public class CardDetail : DetailProvider {
     }
 
     // 装配一对标签/值。
-    public void Add(string label, string value) {
-        CardDetailItem it = new CardDetailItem(label, value);
-        this.items.Add(it);
-    }
+    public void Add(string label, string value) { CardDetailItem it = new CardDetailItem(label, value); this.items.Add(it); }
 
     // 详情带行槽数 = 键值对数，夹取到 [1, maxSlots]。
     override int Slots(DataSource src, int row) {

@@ -51,9 +51,7 @@ public partial class DataTable {
     public static bool RowHasMatch(List<DataColumn> cols, DataSource src, int row, string q) {
         for (int c = 0; c < cols.Count; c = c + 1) {
             if (!DataTable.FindableCol(cols[c])) { continue; }
-            if (DataTable.ContainsCI(DataTable.CellTextRouted(cols, src, row, c), q)) {
-                return true;
-            }
+            if (DataTable.ContainsCI(DataTable.CellTextRouted(cols, src, row, c), q)) { return true; }
         }
         return false;
     }
@@ -139,9 +137,7 @@ public partial class DataTable {
             int hv = vcols.IndexOf(st.hitCol);
             if (hv < 0) { hv = dir > 0 ? 0 : nv - 1; }
             start = st.hitOrder * nv + hv + dir;
-        } else {
-            start = dir > 0 ? 0 : total2 - 1;
-        }
+        } else { start = dir > 0 ? 0 : total2 - 1; }
         for (int k = 0; k < total2; k = k + 1) {
             int idx = ((start + dir * k) % total2 + total2) % total2;
             int slot = idx / nv;
@@ -153,9 +149,7 @@ public partial class DataTable {
             DataTable.ScrollSlotIntoView(st, slot, visRows);
             if (st.findIndex < 0) {
                 st.findIndex = dir > 0 ? 0 : st.findCount - 1;
-            } else {
-                st.findIndex = (st.findIndex + dir + st.findCount) % st.findCount;
-            }
+            } else { st.findIndex = (st.findIndex + dir + st.findCount) % st.findCount; }
             return;
         }
     }
@@ -168,9 +162,7 @@ public partial class DataTable {
         int barH = t.heightMedium; int barY = y + app.Scale(6);
         int boxW = app.Scale(200); int btnW = app.Scale(26); int countW = 0;
         string count = DataTable.FindCountText(st);
-        if (count.Length > 0) {
-            countW = Canvas.MeasureText(count, fs) + app.Scale(10);
-        }
+        if (count.Length > 0) { countW = Canvas.MeasureText(count, fs) + app.Scale(10); }
         int barW = app.Scale(28) + boxW + countW + btnW * 3 + app.Scale(12);
         int barX = x + viewW - barW - app.Scale(10);
         StyleBox panel = Style.Part(app, "datatable", "panel", "", "", "", Style.SNormal());

@@ -41,10 +41,7 @@ public class LocalFilterColumn {
         } else if (this.kind == 2) {
             this.aReal = DataTable.ParseReal(this.aText);
             this.bReal = DataTable.ParseReal(this.bText);
-        } else if (this.kind == 3) {
-            this.aBool = DataTable.ParseBool(this.aText);
-            this.bBool = DataTable.ParseBool(this.bText);
-        }
+        } else if (this.kind == 3) { this.aBool = DataTable.ParseBool(this.aText); this.bBool = DataTable.ParseBool(this.bText); }
         this.ints = new List<int>();
         this.reals = new List<double>();
         this.bools = new List<bool>();
@@ -113,9 +110,7 @@ public class LocalFilterColumn {
         if (this.mode == QueryFilterMode.GreaterOrEqual) { return cmp >= 0; }
         if (this.mode == QueryFilterMode.Less) { return cmp < 0; }
         if (this.mode == QueryFilterMode.LessOrEqual) { return cmp <= 0; }
-        if (this.mode == QueryFilterMode.Between) {
-            return cmp >= 0 && DataTable.CompareStr(value, this.bText) <= 0;
-        }
+        if (this.mode == QueryFilterMode.Between) { return cmp >= 0 && DataTable.CompareStr(value, this.bText) <= 0; }
         return true;
     }
 }

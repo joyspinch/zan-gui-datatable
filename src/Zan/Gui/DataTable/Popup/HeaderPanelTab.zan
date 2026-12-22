@@ -33,8 +33,5 @@ public class HeaderPanelTab {
         return this;
     }
 
-    public HeaderPanelTab HideFooter(bool hide) {
-        this.hideFooter = hide;
-        return this;
-    }
+    public HeaderPanelTab HideFooter(bool hide) { this.hideFooter = hide; return this; }
 }

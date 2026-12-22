@@ -8,10 +8,7 @@ public class QueryGroupClause {
     int kind;
 
     // 构造分组子句。
-    QueryGroupClause(int col, int valueKind) {
-        this.column = col;
-        this.kind = valueKind;
-    }
+    QueryGroupClause(int col, int valueKind) { this.column = col; this.kind = valueKind; }
 
     // schema 中的稳定列槽位。
     public int Column() { return this.column; }

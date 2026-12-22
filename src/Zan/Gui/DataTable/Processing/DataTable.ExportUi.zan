@@ -14,9 +14,7 @@ public partial class DataTable {
     }
     public static bool ExportToXlsxAsyncUi(App app, DataTableState st, List<DataColumn> cols,
                                     DataSource src, string path, bool selectionOnly) {
-        if (app == null) {
-            app = st != null && st.ownerControl != null ? st.ownerControl.ResolveApp(null) : App.FrameApp();
-        }
+        if (app == null) { app = st != null && st.ownerControl != null ? st.ownerControl.ResolveApp(null) : App.FrameApp(); }
         return DataTable.ExportAsyncUiImpl(app, st, cols, src, path, selectionOnly, 1);
     }
 
@@ -28,17 +26,13 @@ public partial class DataTable {
     }
     public static bool ExportToCsvAsyncUi(App app, DataTableState st, List<DataColumn> cols,
                                    DataSource src, string path, bool selectionOnly) {
-        if (app == null) {
-            app = st != null && st.ownerControl != null ? st.ownerControl.ResolveApp(null) : App.FrameApp();
-        }
+        if (app == null) { app = st != null && st.ownerControl != null ? st.ownerControl.ResolveApp(null) : App.FrameApp(); }
         return DataTable.ExportAsyncUiImpl(app, st, cols, src, path, selectionOnly, 2);
     }
 
     public static bool ExportAsyncUiImpl(App app, DataTableState st, List<DataColumn> cols,
                                   DataSource src, string path, bool selectionOnly, int kind) {
-        if (app == null) {
-            app = st != null && st.ownerControl != null ? st.ownerControl.ResolveApp(null) : App.FrameApp();
-        }
+        if (app == null) { app = st != null && st.ownerControl != null ? st.ownerControl.ResolveApp(null) : App.FrameApp(); }
         DataTableExportUi ui = new DataTableExportUi();
         ui.visible = true;
         ui.path = path;

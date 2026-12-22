@@ -25,10 +25,7 @@ public class DataSource {
     // 本地筛选后的源行号按原序传入。可选地一次完成分组列升序及组内多键稳定排序。
     // 不修改输入，返回 null 时沿用默认排序。单层分组可同时给出每组排他结束位置，其余情况传 null。
     public virtual List<int> OrderRows(List<int> order, List<DataColumn> columns, List<int> groups,
-                                     List<SortKey> keys, out List<int> ends) {
-        ends = null;
-        return null;
-    }
+                                     List<SortKey> keys, out List<int> ends) { ends = null; return null; }
 
     // 大表可仅保留 GroupRow.start/count，直接在排序结果上定位成员。
     public virtual bool UsesGroupRanges() { return false; }
@@ -54,31 +51,23 @@ public class DataSource {
     // 单元格的小数键，用于声明了 `decimals > 0` 的列。
     // 默认实现解析 CellText，现有数据源免费获得小数支持；
     // 当底层存储已持有 double 时重写它。
-    public virtual double CellReal(int row, int col) {
-        return DataTable.ParseReal(this.CellText(row, col));
-    }
+    public virtual double CellReal(int row, int col) { return DataTable.ParseReal(this.CellText(row, col)); }
 
     // 日期列单元格的天数键（自 1970-01-01 起的天数）。
     // 默认实现按列声明的字段顺序解析 CellText，
     // 现有数据源免费获得日期支持；
     // 当底层存储已持有天数或时间戳时重写它。`order` 是
     // 列的 `dateOrder`；空单元格返回 `DataTable.NoDate()`。
-    public virtual int CellDay(int row, int col, int order) {
-        return DataTable.ParseDate(this.CellText(row, col), order);
-    }
+    public virtual int CellDay(int row, int col, int order) { return DataTable.ParseDate(this.CellText(row, col), order); }
 
     // bool 列单元格的真值。默认实现解析 CellText，
     // 现有数据源免费获得复选框列；
     // 当底层存储已持有标志位时重写它。
-    public virtual bool CellBool(int row, int col) {
-        return DataTable.ParseBool(this.CellText(row, col));
-    }
+    public virtual bool CellBool(int row, int col) { return DataTable.ParseBool(this.CellText(row, col)); }
 
     // 稳定行键入口。旧数据源默认使用仅当前源实例
     // 有效的临时位置键；远程/领域源应重写为业务主键。
-    public virtual RowKey GetRowKey(int row) {
-        return RowKey.Legacy(row);
-    }
+    public virtual RowKey GetRowKey(int row) { return RowKey.Legacy(row); }
 
     // 仅当所有行始终使用 RowKey.Legacy(row) 时启用。安装键提供器后仍建立业务键索引。
     public virtual bool UsesPositionKeys() { return false; }
@@ -199,10 +188,7 @@ public class DataSource {
             DeltaOp op = batch.At(i);
             int at = this.ResolveDeltaRow(list, op.Key());
             if (op.Kind() == DeltaOp.Remove) {
-                if (at >= 0) {
-                    list.RemoveAt(at);
-                    result.removed = result.removed + 1;
-                }
+                if (at >= 0) { list.RemoveAt(at); result.removed = result.removed + 1; }
             } else if (op.Kind() == DeltaOp.Upsert) {
                 List<string> values = op.Cells();
                 if (at >= 0) {
@@ -233,9 +219,7 @@ public class DataSource {
                         int cc = (int)fld[k];
                         if (cc < 48 || cc > 57) { numeric = false; break; }
                     }
-                    if (numeric) {
-                        col = DataTable.ParseInt(fld);
-                    }
+                    if (numeric) { col = DataTable.ParseInt(fld); }
                 }
                 if (col < 0) { result.missing = result.missing + 1; continue; }
                 list[at].Set(col, op.Value());

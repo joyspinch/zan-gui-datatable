@@ -43,9 +43,7 @@ internal partial class DataTableFeaturePopup : Control {
 
     internal DataTableFeaturePopup() { this.InitControl("datatable-feature"); }
 
-    private bool Current() {
-        return state != null && state.featurePopup == this && context != null && context.Current();
-    }
+    private bool Current() { return state != null && state.featurePopup == this && context != null && context.Current(); }
 
     internal void Prepare(App app, DataTableInputContext snapshot, Control owner, int mode,
     int x, int y, int width, int height) {
@@ -108,10 +106,7 @@ internal partial class DataTableFeaturePopup : Control {
     private void ButtonAt(string key, string text, int action, int argument,
     int x, int y, int w, int h, bool active, string iconName = "") {
         DataTablePopupButton button = (DataTablePopupButton)Prior(key);
-        if (button == null) {
-            button = new DataTablePopupButton(this, action, argument);
-            button.AddClass("small");
-        }
+        if (button == null) { button = new DataTablePopupButton(this, action, argument); button.AddClass("small"); }
         button.Icon = iconName != null ? iconName : "";
         button.SetText(text);
         if (active) { button.AddClass("primary"); } else { button.RemoveClass("primary"); }
@@ -130,10 +125,7 @@ internal partial class DataTableFeaturePopup : Control {
     private void IconButtonAt(App app, string key, string iconName, int action, int argument,
     int x, int y, int w, int h, bool active) {
         DataTablePopupButton button = (DataTablePopupButton)Prior(key);
-        if (button == null) {
-            button = new DataTablePopupButton(this, action, argument);
-            button.AddClass("small");
-        }
+        if (button == null) { button = new DataTablePopupButton(this, action, argument); button.AddClass("small"); }
         string label = argument == 1 ? DataTable.T("Asc", "升序") : DataTable.T("Desc", "降序");
         button.SetText(w >= app.Scale(66) ? label : "");
         button.A11y("button", active ? DataTable.T("Clear sort", "取消排序") : label);
@@ -282,10 +274,7 @@ internal partial class DataTableFeaturePopup : Control {
         DataColumn col = context.columns[state.editCol];
         if (col.editorKind == 2) {
             Calendar calendar = (Calendar)Prior("calendar");
-            if (calendar == null) {
-                DataTablePopupCalendar created = new DataTablePopupCalendar(this);
-                calendar = created;
-            }
+            if (calendar == null) { DataTablePopupCalendar created = new DataTablePopupCalendar(this); calendar = created; }
             int day = DataTable.ParseDate(state.editBuf, col.dateOrder);
             if (day == DataTable.NoDate()) { day = DataTable.Today(); }
             // Keep keyboard navigation and the browsed month across layout passes.
@@ -299,14 +288,9 @@ internal partial class DataTableFeaturePopup : Control {
             rowValues = new List<string>();
             if (col.editorKind == 4) {
                 state.edPopItems = new List<int>();
-                for (int i = 0; i < col.choices.Count; i = i + 1) {
-                    state.edPopItems.Add(i);
-                    rowValues.Add(col.choices[i]);
-                }
+                for (int i = 0; i < col.choices.Count; i = i + 1) { state.edPopItems.Add(i); rowValues.Add(col.choices[i]); }
             } else {
-                for (int i = 0; i < state.edPopItems.Count; i = i + 1) {
-                    rowValues.Add(col.choices[state.edPopItems[i]]);
-                }
+                for (int i = 0; i < state.edPopItems.Count; i = i + 1) { rowValues.Add(col.choices[state.edPopItems[i]]); }
             }
             bool multi = col.editorKind == 4;
             bool canCreate = col.allowCreateChoice;
@@ -529,9 +513,7 @@ internal partial class DataTableFeaturePopup : Control {
                         DataColumn nextDc = proof.columns[cand];
                         if (!nextDc.numeric && (curMode == 1 || curMode == 2 || curMode == 5 || curMode == 6 || curMode == 15 || (curMode == 7 && !nextDc.isDate))) {
                             curMode = nextDc.isDate ? 14 : 9;
-                        } else if (!nextDc.isDate && curMode == 14) {
-                            curMode = nextDc.numeric ? 3 : 9;
-                        }
+                        } else if (!nextDc.isDate && curMode == 14) { curMode = nextDc.numeric ? 3 : 9; }
                         DataTable.SwitchCfDraftMode(st, proof.columns, proof.source, curMode);
                         break;
                     }
@@ -602,13 +584,8 @@ internal partial class DataTableFeaturePopup : Control {
             DataTable.DeleteCfManagedItem(st, proof.columns, argument);
         } else if (action == 83) {
             if (argument == 1) {
-                if (DataTable.CommitCfEditor(st, proof.columns)) {
-                    closeAfter = !st.cfManageOpen;
-                }
-            } else {
-                DataTable.CancelCfEditor(st, proof.columns);
-                closeAfter = !st.cfManageOpen;
-            }
+                if (DataTable.CommitCfEditor(st, proof.columns)) { closeAfter = !st.cfManageOpen; }
+            } else { DataTable.CancelCfEditor(st, proof.columns); closeAfter = !st.cfManageOpen; }
         } else if (action == 84) {
             int targetCol = st.cfDraftCol >= 0 && st.cfDraftCol < proof.columns.Count ? st.cfDraftCol : 0;
             for (int c = 0; c < proof.columns.Count; c = c + 1) {
@@ -808,10 +785,7 @@ internal partial class DataTableFeaturePopup : Control {
         else if (kind == 7) { state.cfEditOpen = false; state.cfCalOpen = false; state.cfDraftError = ""; }
         else if (kind == 8) { state.cfManageOpen = false; }
         App app = this.App;
-        if (app != null) {
-            app.overlayHost.Hide(this);
-            app.RequestRedraw();
-        }
+        if (app != null) { app.overlayHost.Hide(this); app.RequestRedraw(); }
         if (kind == 1 && state.featurePopup == this) { state.featurePopup = null; }
     }
 
@@ -844,9 +818,7 @@ internal partial class DataTableFeaturePopup : Control {
         else if (kind == 4) {
             state.edPopOpen = false;
             if (state.editing && context != null && state.editCol >= 0 && state.editCol < context.columns.Count
-            && context.columns[state.editCol].editorKind == 4) {
-                DataTable.CommitEdit(state, context.columns, context.source);
-            }
+            && context.columns[state.editCol].editorKind == 4) { DataTable.CommitEdit(state, context.columns, context.source); }
         }
         else if (kind == 5) { state.chartOpen = false; }
         else if (kind == 6 && state.exportUi != null && state.exportUi.finished) { state.exportUi.visible = false; }

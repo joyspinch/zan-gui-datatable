@@ -58,9 +58,7 @@ public class LocalDataSource : QueryDataSource {
         int width = this.DescribeSchema().Count;
         for (int i = 0; i < this.rows.Count; i = i + 1) {
             if ((i & 1023) == 0 && token != null && token.IsCancelled()) { return width; }
-            if (this.rows[i] != null && this.rows[i].Count() > width) {
-                width = this.rows[i].Count();
-            }
+            if (this.rows[i] != null && this.rows[i].Count() > width) { width = this.rows[i].Count(); }
         }
         return width;
     }
@@ -78,22 +76,15 @@ public class LocalDataSource : QueryDataSource {
     }
 
     // 安装行键提供者并 Refresh；null 恢复 legacy 位置键。
-    public void SetKeyProvider(RowKeyProvider provider) {
-        this.keyProvider = provider;
-        this.Refresh();
-    }
+    public void SetKeyProvider(RowKeyProvider provider) { this.keyProvider = provider; this.Refresh(); }
 
     // 安装列 Field 名查找（cell 增量按稳定名寻址）。
-    public void SetCellFieldLookup(CellFieldLookup lookup) {
-        this.cellFieldOf = lookup;
-    }
+    public void SetCellFieldLookup(CellFieldLookup lookup) { this.cellFieldOf = lookup; }
 
     // 全部内存行的深拷贝列表。
     public List<DataRow> Snapshot() {
         List<DataRow> result = new List<DataRow>();
-        for (int i = 0; i < this.rows.Count; i = i + 1) {
-            result.Add(this.rows[i].Copy());
-        }
+        for (int i = 0; i < this.rows.Count; i = i + 1) { result.Add(this.rows[i].Copy()); }
         return result;
     }
 
@@ -114,9 +105,7 @@ public class LocalDataSource : QueryDataSource {
     // 冷启动按位置直读。查询后仅允许按已加载的行键解析，避免把显示位置当成原始行号。
     public int SourceRowFor(int row) {
         QueryResult current = this.CurrentResult();
-        if (current == null || !current.Covers(row)) {
-            current = this.CachedRow(row);
-        }
+        if (current == null || !current.Covers(row)) { current = this.CachedRow(row); }
         if (current == null || !current.Covers(row)) { return this.CurrentResult() == null ? row : -1; }
         QueryRow queryRow = current.RowAt(row);
         if (queryRow == null || queryRow.Key() == null) { return -1; }
@@ -162,9 +151,7 @@ public class LocalDataSource : QueryDataSource {
     // 其余情况为空串。
     override string CellText(int row, int col) {
         QueryResult current = this.CurrentResult();
-        if (current != null && current.Covers(row)) {
-            return current.CellText(row, col);
-        }
+        if (current != null && current.Covers(row)) { return current.CellText(row, col); }
         QueryResult cached = this.CachedRow(row);
         if (cached != null) { return cached.CellText(row, col); }
         if (current != null || row < 0 || row >= this.rows.Count) { return ""; }
@@ -201,15 +188,11 @@ public class LocalDataSource : QueryDataSource {
     // cell 用稳定 Field 名寻址单列，未知 Field 计入 missing。
     // 应用完成即 Refresh——页缓存与查询 revision 一起失效，
     // 网格在下一帧 Poll 到并重算显示模型。
-    protected override int ResolveDeltaRow(List<DataRow> list, string canonical) {
-        return this.RowOfKey(canonical);
-    }
+    protected override int ResolveDeltaRow(List<DataRow> list, string canonical) { return this.RowOfKey(canonical); }
 
     override DeltaResult ApplyDeltas(DeltaBatch batch) {
         DeltaResult result = this.ApplyDeltasToRows(this.rows, batch, this.cellFieldOf, false);
-        if (result != null && result.inserted + result.updated + result.removed + result.cells > 0) {
-            this.Refresh();
-        }
+        if (result != null && result.inserted + result.updated + result.removed + result.cells > 0) { this.Refresh(); }
         return result;
     }
 
@@ -264,20 +247,13 @@ public class LocalDataSource : QueryDataSource {
             if (a.Length == 0) { return true; }
             return value.IndexOf(a, 0) >= 0;
         }
-        if (mode == QueryFilterMode.StartsWith) {
-            return value.StartsWith(a);
-        }
-        if (mode == QueryFilterMode.EndsWith) {
-            return value.EndsWith(a);
-        }
+        if (mode == QueryFilterMode.StartsWith) { return value.StartsWith(a); }
+        if (mode == QueryFilterMode.EndsWith) { return value.EndsWith(a); }
         if (mode == QueryFilterMode.Greater) { return cmp > 0; }
         if (mode == QueryFilterMode.GreaterOrEqual) { return cmp >= 0; }
         if (mode == QueryFilterMode.Less) { return cmp < 0; }
         if (mode == QueryFilterMode.LessOrEqual) { return cmp <= 0; }
-        if (mode == QueryFilterMode.Between) {
-            int hi = this.CompareValue(value, b, kind);
-            return cmp >= 0 && hi <= 0;
-        }
+        if (mode == QueryFilterMode.Between) { int hi = this.CompareValue(value, b, kind); return cmp >= 0 && hi <= 0; }
         if (mode == QueryFilterMode.Empty) { return value.Length == 0; }
         if (mode == QueryFilterMode.NotEmpty) { return value.Length > 0; }
         return true;
@@ -291,9 +267,7 @@ public class LocalDataSource : QueryDataSource {
     }
 
     // 为计划的每个过滤子句预解析全部内存行，构造查询内过滤缓存。
-    public List<LocalFilterColumn> BuildFilterColumns(QueryPlan plan) {
-        return this.BuildFilterColumnsCore(plan, null);
-    }
+    public List<LocalFilterColumn> BuildFilterColumns(QueryPlan plan) { return this.BuildFilterColumnsCore(plan, null); }
 
     private List<LocalFilterColumn> BuildFilterColumnsCore(QueryPlan plan, QueryRequestToken token) {
         List<LocalFilterColumn> columns = new List<LocalFilterColumn>();
@@ -313,17 +287,13 @@ public class LocalDataSource : QueryDataSource {
     // 第 row 行是否通过计划的全部过滤子句。
     public bool RowPasses(int row, QueryPlan plan, List<LocalFilterColumn> columns) {
         for (int i = 0; i < plan.FilterCount(); i = i + 1) {
-            if (!columns[i].Pass(this.QueryCell(row, plan.FilterColumnAt(i)), row)) {
-                return false;
-            }
+            if (!columns[i].Pass(this.QueryCell(row, plan.FilterColumnAt(i)), row)) { return false; }
         }
         return true;
     }
 
     // 为计划的每个排序键预解析全部内存行。
-    public List<LocalSortColumn> BuildSortColumns(QueryPlan plan) {
-        return this.BuildSortColumnsCore(plan, null);
-    }
+    public List<LocalSortColumn> BuildSortColumns(QueryPlan plan) { return this.BuildSortColumnsCore(plan, null); }
 
     private List<LocalSortColumn> BuildSortColumnsCore(QueryPlan plan, QueryRequestToken token) {
         List<LocalSortColumn> columns = new List<LocalSortColumn>();
@@ -399,9 +369,7 @@ public class LocalDataSource : QueryDataSource {
                     if ((outp & 1023) == 0 && token != null && token.IsCancelled()) { return; }
                     if (b >= right || (a < mid && this.CompareRows(input[a], input[b], plan, columns) <= 0)) {
                         work[outp] = input[a]; a = a + 1;
-                    } else {
-                        work[outp] = input[b]; b = b + 1;
-                    }
+                    } else { work[outp] = input[b]; b = b + 1; }
                     outp = outp + 1;
                 }
                 left = right;
@@ -460,9 +428,7 @@ public class LocalDataSource : QueryDataSource {
     }
 
     // 按给定行序构建分组桶（组合键 -> 行数）。
-    public List<QueryGroupBucket> BuildGroups(List<int> order, QueryPlan plan) {
-        return this.BuildGroupsCore(order, plan, null);
-    }
+    public List<QueryGroupBucket> BuildGroups(List<int> order, QueryPlan plan) { return this.BuildGroupsCore(order, plan, null); }
 
     private List<QueryGroupBucket> BuildGroupsCore(List<int> order, QueryPlan plan, QueryRequestToken token) {
         List<QueryGroupBucket> buckets = new List<QueryGroupBucket>();
@@ -557,9 +523,7 @@ public class LocalDataSource : QueryDataSource {
                     if ((ri & 1023) == 0 && token != null && token.IsCancelled()) { return null; }
                     string candidate = this.QueryCell(order[ri], col);
                     int cmp = DataTable.CompareStr(candidate, selected);
-                    if ((mode == 3 && cmp < 0) || (mode == 4 && cmp > 0)) {
-                        selected = candidate;
-                    }
+                    if ((mode == 3 && cmp < 0) || (mode == 4 && cmp > 0)) { selected = candidate; }
                 }
                 values.Add(new QueryAggregateValue(col, mode, kind, selected, 0.0));
             } else {
@@ -593,9 +557,7 @@ public class LocalDataSource : QueryDataSource {
     // 形状结果。token/viewport/query 任一为 null 返回 null。
     override QueryResult Execute(QueryDescriptor query,
                                   QueryViewport viewport,
-                                  QueryRequestToken token) {
-        return this.ExecutePage(query, viewport, token, null);
-    }
+                                  QueryRequestToken token) { return this.ExecutePage(query, viewport, token, null); }
 
     internal QueryResult ExecutePage(QueryDescriptor query, QueryViewport viewport,
                                      QueryRequestToken token, LocalQueryIndex index) {
@@ -648,9 +610,7 @@ public class LocalDataSource : QueryDataSource {
             token.QueryText(), token.QueryHash(), token.SchemaVersion(), token.ServerRevision(),
             start, requested, viewport.Cursor(), resultRows,
             total, true, more, "", "");
-        if (index.groups.Count > 0 || index.aggregates.Count > 0) {
-            return result.WithShape(index.groups, index.aggregates);
-        }
+        if (index.groups.Count > 0 || index.aggregates.Count > 0) { return result.WithShape(index.groups, index.aggregates); }
         return result;
     }
 }

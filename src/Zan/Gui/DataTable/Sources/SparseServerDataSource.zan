@@ -106,9 +106,7 @@ public class SparseServerDataSource : DataSource {
         int high = 0;
         for (int i = 0; i < this.pages.Count; i = i + 1) {
             SparseServerPage p = this.pages[i];
-            if (p.state == 2 && p.start + p.count > high) {
-                high = p.start + p.count;
-            }
+            if (p.state == 2 && p.start + p.count > high) { high = p.start + p.count; }
         }
         if (total < high) { total = high; }
         this.knownTotal = total;
@@ -207,9 +205,7 @@ public class SparseServerDataSource : DataSource {
         for (int page = 0; page < pageCount; page = page + 1) {
             int start = page * this.pageSize;
             SparseServerPage p = this.PageAt(start);
-            if (p == null || p.generation != this.generation || p.state != 2) {
-                return true;
-            }
+            if (p == null || p.generation != this.generation || p.state != 2) { return true; }
         }
         return false;
     }
@@ -252,10 +248,7 @@ public class SparseServerDataSource : DataSource {
             for (int page = 0; page < pageCount; page = page + 1) {
                 int candidate = page * this.pageSize;
                 SparseServerPage p = this.PageAt(candidate);
-                if (p == null || p.generation != this.generation || p.state == 0) {
-                    start = candidate;
-                    break;
-                }
+                if (p == null || p.generation != this.generation || p.state == 0) { start = candidate; break; }
                 start = this.knownTotal;
             }
             if (start >= this.knownTotal) { return; }
@@ -264,9 +257,7 @@ public class SparseServerDataSource : DataSource {
             start = 0;
             while (start < high) {
                 SparseServerPage p = this.PageAt(start);
-                if (p == null || p.generation != this.generation || p.state == 0) {
-                    break;
-                }
+                if (p == null || p.generation != this.generation || p.state == 0) { break; }
                 start = start + this.pageSize;
             }
         }
@@ -309,9 +300,7 @@ public class SparseServerDataSource : DataSource {
                     int total = p.total;
                     if (total < p.start + p.count) { total = p.start + p.count; }
                     this.SetKnownTotal(total);
-                } else if (this.knownTotal < 0 && p.count < this.pageSize) {
-                    this.SetKnownTotal(p.start + p.count);
-                }
+                } else if (this.knownTotal < 0 && p.count < this.pageSize) { this.SetKnownTotal(p.start + p.count); }
                 this.EvictExcessPages(p);
             }
         }
@@ -331,9 +320,7 @@ public class SparseServerDataSource : DataSource {
     }
 
     // 带 nonce 的重载；基类忽略 nonce 直接委托。
-    virtual void FetchPage(int start, int count, int gen, int pageId) {
-        this.FetchPage(start, count, gen);
-    }
+    virtual void FetchPage(int start, int count, int gen, int pageId) { this.FetchPage(start, count, gen); }
 
     // 异步完成页请求。pageId 与 generation 都必须匹配当前请求；
     // 旧的同 generation 回调也因此不能覆盖新页。
@@ -371,10 +358,7 @@ public class SparseServerDataSource : DataSource {
         if (row < 0 || this.pageSize <= 0) { return null; }
         int pageStart = (row / this.pageSize) * this.pageSize;
         SparseServerPage p = this.PageAt(pageStart);
-        if (p != null && p.Covers(row) && p.generation == this.generation) {
-            this.TouchPage(p);
-            return p;
-        }
+        if (p != null && p.Covers(row) && p.generation == this.generation) { this.TouchPage(p); return p; }
         return null;
     }
 
@@ -390,9 +374,7 @@ public class SparseServerDataSource : DataSource {
     // 就绪页单元格的实数解读（ParseReal）。
     override double CellReal(int row, int col) { return DataTable.ParseReal(this.CellText(row, col)); }
     // 就绪页单元格的日期解读（ParseDate，order 为列的日期字段顺序）。
-    override int CellDay(int row, int col, int order) {
-        return DataTable.ParseDate(this.CellText(row, col), order);
-    }
+    override int CellDay(int row, int col, int order) { return DataTable.ParseDate(this.CellText(row, col), order); }
     // 就绪页单元格的布尔解读（ParseBool）。
     override bool CellBool(int row, int col) { return DataTable.ParseBool(this.CellText(row, col)); }
 

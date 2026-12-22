@@ -102,9 +102,7 @@ public partial class DataTable {
         int titleRowH = st.TitleRowHeight > 0 ? app.Scale(st.TitleRowHeight) : t.heightMedium;
         int rowH = t.heightMedium;
         int fs = Style.FontFallback(app, "medium");
-        if (st.rowH > 0) {
-            rowH = app.Scale(st.rowH);
-        }
+        if (st.rowH > 0) { rowH = app.Scale(st.rowH); }
 
         // 先调用数据源再核对表头，使 RowCount 中的列修改在本帧生效。
         // -1 表示行号栏尚无可用行数。上一帧有采样时仍留到采样后核对表头。
@@ -128,10 +126,7 @@ public partial class DataTable {
         int numW = 0;
         if (st.showRowNum) {
             numW = app.Scale(46);
-            if (numberRows < 0) {
-                numberRows = src.RowCount();
-                checkedBands = null;
-            }
+            if (numberRows < 0) { numberRows = src.RowCount(); checkedBands = null; }
             int maxNumber = st.RowNumberCapacity > numberRows ? st.RowNumberCapacity : numberRows;
             int needW = Canvas.MeasureText(Convert.ToString(maxNumber), Style.FontFallback(app, "small"))
             + app.Scale(16);
@@ -155,9 +150,7 @@ public partial class DataTable {
         if (index == null) {
             index = new FrameColumnIndex(st, cols);
             st.dispW.Clear();
-            for (int i = 0; i < st.colWidths.Count; i++) {
-                st.dispW.Add(st.colHidden[i] ? 0 : st.colWidths[i]);
-            }
+            for (int i = 0; i < st.colWidths.Count; i++) { st.dispW.Add(st.colHidden[i] ? 0 : st.colWidths[i]); }
         }
         st.columnIndex = index;
         List<int> vorder = index.order;
@@ -261,9 +254,7 @@ public partial class DataTable {
         // 页脚和浮条共享同一统计结果，大选区按帧推进。
         SelectionStatistics selection = null;
         if ((DataTable.HasRange(st) || DataTable.HasMulti(st))
-        && (st.showStatusBar || st.showSelectionSummary)) {
-            selection = DataTable.FrameStatistics(app, st, cols, src);
-        }
+        && (st.showStatusBar || st.showSelectionSummary)) { selection = DataTable.FrameStatistics(app, st, cols, src); }
         // 4. 渲染管道阶段：固定底行、汇总行、分页器与滚动条
         DataTable.RenderFooter(app, x, y, viewW, viewH, f, lay, cols, src, st, selection);
         if (!DataTableVisualTree.IsCurrentRender(st)) { return; }

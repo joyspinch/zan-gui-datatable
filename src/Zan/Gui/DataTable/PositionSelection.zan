@@ -74,10 +74,7 @@ internal class PositionSelection {
         if (rows > this.size && this.count > 0) {
             next.count = this.count;
             next.first = this.first;
-            if (!this.baseline && this.exceptions == null) {
-                next.single = this.single;
-                return next;
-            }
+            if (!this.baseline && this.exceptions == null) { next.single = this.single; return next; }
             next.exceptions = new byte[((rows - 1) >> 3) + 1];
             int used = ((this.size - 1) >> 3) + 1;
             if (this.exceptions != null) { Array.Copy(this.exceptions, next.exceptions, used); }

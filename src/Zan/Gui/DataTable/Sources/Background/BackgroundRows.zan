@@ -92,9 +92,7 @@ internal class BackgroundRows : DataSource {
     // 调用者已核对整个批次，且没有查询或候选读取线程持有快照。
     internal void Write(int row, int col, string value) {
         if (this.orderedColumn == col) { this.orderedColumn = -1; }
-        if (this.searchColumn == col) {
-            this.searchColumn = -1; this.searchTerm = null; this.matches = null;
-        }
+        if (this.searchColumn == col) { this.searchColumn = -1; this.searchTerm = null; this.matches = null; }
         if (this.ragged != null) { this.ragged[row].Set(col, value); }
         else { this.cells[col * this.count + row] = value; }
     }

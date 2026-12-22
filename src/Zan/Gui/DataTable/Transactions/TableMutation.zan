@@ -25,9 +25,7 @@ public class TableMutation {
 
     // 构造一个单元格修改；revision 为提交时客户端已知的行 revision。
     public static TableMutation Cell(string id, RowKey key, int col,
-                              int revision, string nextValue) {
-        return new TableMutation(id, key, col, revision, nextValue);
-    }
+                              int revision, string nextValue) { return new TableMutation(id, key, col, revision, nextValue); }
 
     // 事务内唯一的 mutation 标识。
     string MutationId() { return this.mutationId; }
@@ -58,7 +56,5 @@ public class TableMutation {
     }
 
     // 序列化为传输 JSON 文本。
-    public string ToJson() {
-        return this.ToJsonValue().ToJson();
-    }
+    public string ToJson() { return this.ToJsonValue().ToJson(); }
 }

@@ -92,9 +92,7 @@ internal class FilterRange {
         string fixedText = upper ? draft.cmpA : draft.cmpB;
         string moved = this.At(position);
         // 两端落在同一档时精确贴合另一端，不因四舍五入意外反向。
-        if (this.Key(fixedText, out a) && this.Key(moved, out b) && (upper ? b < a : b > a)) {
-            moved = fixedText;
-        }
+        if (this.Key(fixedText, out a) && this.Key(moved, out b) && (upper ? b < a : b > a)) { moved = fixedText; }
         if (upper) { draft.cmpB = moved; }
         else { draft.cmpA = moved; }
     }

@@ -30,7 +30,5 @@ public class DetailProvider {
     // 若返回非 null，网格自动进行 MeasureTree + Arrange + RenderTree 并完整支持输入与事件；
     // 返回 null 时退回调用 Paint 进行 Canvas 享元绘制。
     virtual Control ProvideControl(App app, DataSource src, int row,
-                                   int x, int y, int w, int h) {
-        return null;
-    }
+                                   int x, int y, int w, int h) { return null; }
 }

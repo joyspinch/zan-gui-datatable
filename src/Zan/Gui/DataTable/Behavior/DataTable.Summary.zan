@@ -245,10 +245,7 @@ public partial class DataTable {
             int minI = DataTable.SummaryInt(mn);
             int maxI = DataTable.SummaryInt(mx);
             ColumnCfExtents ext = new ColumnCfExtents(minI, maxI, mn, mx, avg, anyVals);
-            if (samples != null && samples.Count > 0) {
-                DataTable.SortDoubleAsc(samples);
-                ext.PopulateQuantiles(samples);
-            }
+            if (samples != null && samples.Count > 0) { DataTable.SortDoubleAsc(samples); ext.PopulateQuantiles(samples); }
             st.cfExtents.Add(ext);
             st.cfMinR.Add(mn);
             st.cfMaxR.Add(mx);
@@ -267,9 +264,7 @@ public partial class DataTable {
                     else { freq[key] = 1; }
                 }
                 st.cfValueCounts.Add(freq);
-            } else {
-                st.cfValueCounts.Add(null);
-            }
+            } else { st.cfValueCounts.Add(null); }
         }
     }
 
@@ -338,10 +333,7 @@ public partial class DataTable {
     public static void FinalizeSummary(DataTableState st, List<DataColumn> cols,
                                 List<double> sumV, List<double> minV,
                                 List<double> maxV, int n, DataSource src, List<int> valid = null) {
-        if (st.pivotView) {
-            DataTable.PivotFinalizeSummary(st, cols);
-            return;
-        }
+        if (st.pivotView) { DataTable.PivotFinalizeSummary(st, cols); return; }
         int nc = cols.Count;
         st.aggValue.Clear();
         st.aggReal.Clear();
@@ -594,9 +586,7 @@ public partial class DataTable {
             if (st.cfOrderPos == null) { st.cfOrderPos = new Dict<int, int>(); }
             st.cfOrderPos.Clear();
             for (int op = 0; op < n; op = op + 1) { st.cfOrderPos[st.order[op]] = op; }
-        } else if (st.cfOrderPos != null) {
-            st.cfOrderPos.Clear();
-        }
+        } else if (st.cfOrderPos != null) { st.cfOrderPos.Clear(); }
         if (st.cfExtents == null) { st.cfExtents = new List<ColumnCfExtents>(); }
         st.cfExtents.Clear();
 
@@ -681,10 +671,7 @@ public partial class DataTable {
             int minI = DataTable.SummaryInt(mn);
             int maxI = DataTable.SummaryInt(mx);
             ColumnCfExtents ext = new ColumnCfExtents(minI, maxI, mn, mx, avg, validCnt > 0);
-            if (qSamples != null && qSamples.Count > 0) {
-                DataTable.SortDoubleAsc(qSamples);
-                ext.PopulateQuantiles(qSamples);
-            }
+            if (qSamples != null && qSamples.Count > 0) { DataTable.SortDoubleAsc(qSamples); ext.PopulateQuantiles(qSamples); }
             st.cfExtents.Add(ext);
             st.cfMinR.Add(mn);
             st.cfMaxR.Add(mx);
@@ -717,13 +704,9 @@ public partial class DataTable {
                 List<int> ranks = new List<int>(n);
                 if (n > 2048 && (maxTopK + maxBotK) > 0 && (maxTopK + maxBotK + 1) <= n / 4) {
                     DataTable.RankTopBottomFast(vals, maxTopK, maxBotK, ranks);
-                } else {
-                    DataTable.RankByValue(vals, ranks);
-                }
+                } else { DataTable.RankByValue(vals, ranks); }
                 for (int k = 0; k < n; k = k + 1) { st.cfRank.Add(ranks[k]); }
-            } else {
-                st.cfRankOffsets.Add(-1);
-            }
+            } else { st.cfRankOffsets.Add(-1); }
 
             if (needFreq) {
                 Dict<string, int> freq = new Dict<string, int>();
@@ -736,9 +719,7 @@ public partial class DataTable {
                     else { freq[key] = 1; }
                 }
                 st.cfValueCounts.Add(freq);
-            } else {
-                st.cfValueCounts.Add(null);
-            }
+            } else { st.cfValueCounts.Add(null); }
         }
     }
 
@@ -801,10 +782,7 @@ public partial class DataTable {
         int n = vals != null ? vals.Count : 0;
         ranks.Clear();
         if (n == 0) { return; }
-        if ((maxTopK + maxBotK) <= 0 || (maxTopK + maxBotK + 1) >= n) {
-            DataTable.RankByValue(vals, ranks);
-            return;
-        }
+        if ((maxTopK + maxBotK) <= 0 || (maxTopK + maxBotK + 1) >= n) { DataTable.RankByValue(vals, ranks); return; }
         int midRank = maxTopK;
         for (int i = 0; i < n; i = i + 1) { ranks.Add(midRank); }
 

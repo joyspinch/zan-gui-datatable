@@ -7,7 +7,6 @@ namespace Zan.Gui.DataTable;
 // DataTable 模块：单元格内编辑——开始/提交/取消、日历与
 // 选项选择器、布尔切换和数值步进。
 public partial class DataTable {
-
     // 在 (rowIdx, col) 打开行内编辑器：预填当前单元格文本并把
     // 光标置于末尾。下拉/日历编辑器（editorKind 1/2）立即展开
     // 弹层并定位高亮项；日期解析失败或为空时日历定位到当前月。
@@ -208,24 +207,17 @@ public partial class DataTable {
         if (!st.editing) { return; }
         int rr = st.editRow;
         int cc = st.editCol;
-        if (rr < 0 || rr >= src.RowCount() || cc < 0 || cc >= cols.Count) {
-            DataTable.CancelEdit(st);
-            return;
-        }
+        if (rr < 0 || rr >= src.RowCount() || cc < 0 || cc >= cols.Count) { DataTable.CancelEdit(st); return; }
         DataColumn c = cols[cc];
 
         CellEditor ed = c.editor;
         if (ed == null) { ed = st.cellEditor; }
-        if (ed != null && st.activeEditorWidget != null) {
-            st.editBuf = ed.GetValue(st.activeEditorWidget, c);
-        }
+        if (ed != null && st.activeEditorWidget != null) { st.editBuf = ed.GetValue(st.activeEditorWidget, c); }
 
         // 严格下拉框提交高亮项而非输入的
         // 前缀，因此从列表选"Ship"会存储"Shipping"。
         if (c.editorKind == 1 && st.edPopSel >= 0 && st.edPopSel < c.choices.Count
-        && DataTable.IndexOfChoice(c, st.editBuf) < 0) {
-            st.editBuf = c.choices[st.edPopSel];
-        }
+        && DataTable.IndexOfChoice(c, st.editBuf) < 0) { st.editBuf = c.choices[st.edPopSel]; }
 
         string current = src.CellEditText(rr, cc);
         if (current != st.editBuf && st.editOriginal != st.editBuf) {
@@ -240,15 +232,11 @@ public partial class DataTable {
             st.hitCol = cc;
             st.CellEdit.Raise(st.host);
         }
-        if (ed != null && st.activeEditorWidget != null) {
-            ed.EndEdit(st.activeEditorWidget);
-            st.activeEditorWidget = null;
-        }
+        if (ed != null && st.activeEditorWidget != null) { ed.EndEdit(st.activeEditorWidget); st.activeEditorWidget = null; }
         st.activeEditor = null;
         st.editing = false;
         st.editRow = -1;
         st.editCol = -1;
         st.edPopOpen = false;
     }
-
 }

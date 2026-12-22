@@ -98,9 +98,7 @@ public class BackgroundQuerySource : QueryDataSource {
         edit.atomic = true;
     }
 
-    public override bool TryApplyCells(List<RowEdit> edits) {
-        return this.ApplySnapshot(edits, false);
-    }
+    public override bool TryApplyCells(List<RowEdit> edits) { return this.ApplySnapshot(edits, false); }
 
     // 历史重放按快照行号寻址，即使排序、换页或过滤已改变显示位置。组内重复写入须前后衔接。
     internal bool ApplySnapshot(List<RowEdit> edits, bool replay) {
@@ -209,9 +207,7 @@ public class BackgroundQuerySource : QueryDataSource {
         return true;
     }
 
-    public bool SearchValues(DataTableState st, string text) {
-        return this.SearchValues(st, text, false);
-    }
+    public bool SearchValues(DataTableState st, string text) { return this.SearchValues(st, text, false); }
 
     internal bool SearchValues(DataTableState st, string text, bool delaySearch) {
         if (!this.automatic || st == null || this.owner != st || st.openMenu < 0) { return false; }
@@ -235,10 +231,7 @@ public class BackgroundQuerySource : QueryDataSource {
     // 菜单独立于页事务。切列只保留最后一列，完成时不使行键和选择失效。
     private void PollValues() {
         DataTableState st = this.owner;
-        if (st != null && st.openMenu < 0) {
-            this.pendingColumn = -1;
-            st.menuLoading = false; st.menuSearchDue = 0L;
-        }
+        if (st != null && st.openMenu < 0) { this.pendingColumn = -1; st.menuLoading = false; st.menuSearchDue = 0L; }
         if (this.values != null) {
             BackgroundValuesJob job = this.values;
             if (st == null || st.openMenu != job.column || st.searchText != job.search || this.sourceGeneration != this.generation

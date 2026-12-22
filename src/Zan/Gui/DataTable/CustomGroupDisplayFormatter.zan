@@ -8,14 +8,10 @@ namespace Zan.Gui.DataTable;
 public class CustomGroupDisplayFormatter : GroupDisplayFormatter {
     GroupDisplayFunc fn;
 
-    CustomGroupDisplayFormatter(GroupDisplayFunc f) {
-        this.fn = f;
-    }
+    CustomGroupDisplayFormatter(GroupDisplayFunc f) { this.fn = f; }
 
     override string Format(GroupRow grp, List<DataColumn> cols, DataSource src) {
-        if (this.fn != null) {
-            return this.fn(grp, cols, src);
-        }
+        if (this.fn != null) { return this.fn(grp, cols, src); }
         return "";
     }
 }

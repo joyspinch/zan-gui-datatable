@@ -6,7 +6,5 @@ namespace Zan.Gui.DataTable;
 // 默认实现使用兼容的临时位置键。
 public class RowKeyProvider {
     // 返回行 `row` 的业务键；默认实现给出临时 legacy 位置键。
-    virtual RowKey Key(DataSource src, int row) {
-        return RowKey.Legacy(row);
-    }
+    virtual RowKey Key(DataSource src, int row) { return RowKey.Legacy(row); }
 }

@@ -67,9 +67,7 @@ public partial class DataTable {
     public static int RulesTabHeight(App app, ColFilter f, DataColumn col) {
         if (col.isDate || col.numeric) { return app.Scale(col.isDate ? 178 : 142); }
         int h = DataTable.ComparisonHeight(app);
-        if (f.cmpMode != 0 && f.cmpMode != 9 && f.cmpMode != 10) {
-            h += app.Scale(26) + app.Scale(4);
-        }
+        if (f.cmpMode != 0 && f.cmpMode != 9 && f.cmpMode != 10) { h += app.Scale(26) + app.Scale(4); }
         return h + app.Scale(6) + DataTable.RankingHeight(app, f);
     }
 

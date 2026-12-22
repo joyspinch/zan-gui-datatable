@@ -113,9 +113,7 @@ public partial class DataTable {
             for (int i = 0; i < st.order.Count; i = i + 1) {
                 if ((i & 1023) == 0 && token != null && token.IsCancelled()) { return; }
                 int row = st.order[i];
-                if (DataTable.CfColumnMatchesRow(st, cols, src, row, c)) {
-                    cfKept.Add(row);
-                }
+                if (DataTable.CfColumnMatchesRow(st, cols, src, row, c)) { cfKept.Add(row); }
             }
             st.order = cfKept;
         }
@@ -174,9 +172,7 @@ public partial class DataTable {
             if (left >= rows.Count) { break; }
             int worst = left;
             int right = left + 1;
-            if (right < rows.Count && DataTable.HeapWorse(vals[right], vals[left], desc)) {
-                worst = right;
-            }
+            if (right < rows.Count && DataTable.HeapWorse(vals[right], vals[left], desc)) { worst = right; }
             if (!DataTable.HeapWorse(vals[worst], vals[i], desc)) { break; }
             DataTable.HeapSwap(rows, vals, i, worst);
             i = worst;
@@ -291,17 +287,13 @@ public partial class DataTable {
         if (hasTree) {
             List<int> treeKept = new List<int>();
             for (int trow = 0; trow < st.order.Count; trow = trow + 1) {
-                if (DataTable.RowPassesFilterTree(st, cols, src, st.order[trow], today)) {
-                    treeKept.Add(st.order[trow]);
-                }
+                if (DataTable.RowPassesFilterTree(st, cols, src, st.order[trow], today)) { treeKept.Add(st.order[trow]); }
             }
             st.order = treeKept;
         }
         // Top-N / 高于平均值阶段需要全部逐行筛选后的幸存集合，
         // 因此在逐列、筛选行、筛选树完成后运行一次。
-        for (int si = 0; si < sf.Count; si = si + 1) {
-            DataTable.ApplySetPass(st, cols, src, sf[si]);
-        }
+        for (int si = 0; si < sf.Count; si = si + 1) { DataTable.ApplySetPass(st, cols, src, sf[si]); }
         List<int> bucketEnds = null;
         List<int> ordered = null;
         if (!server && st.order.Count > 1 && (st.sortKeys.Count > 0 || st.groupCols.Count > 1)) {
@@ -316,9 +308,7 @@ public partial class DataTable {
         } else if (st.sortKeys.Count == 1 && !server) {
             // 快路径：对单个键做装饰排序（sortCol 镜像 sortKeys[0]）
             DataTable.SortOrder(st, cols, src);
-        } else if (st.sortKeys.Count > 1 && !server) {
-            DataTable.SortOrderMulti(st, cols, src);
-        }
+        } else if (st.sortKeys.Count > 1 && !server) { DataTable.SortOrderMulti(st, cols, src); }
         DataTable.FinishOrder(st, cols, src, bucketEnds, server, null);
         st.ReconcileCursor(-1, !server);
     }
@@ -339,9 +329,7 @@ public partial class DataTable {
         if (st.showSummary) {
             if (st.groupCols.Count > 0) {
                 DataTable.ComputeSummaryFromGroups(st, cols, src);
-            } else {
-                DataTable.ComputeSummaryCore(st, cols, src, token);
-            }
+            } else { DataTable.ComputeSummaryCore(st, cols, src, token); }
         }
         int maxScroll = DataTable.DispCount(st) - 1;
         if (st.scrollRow > maxScroll) { st.scrollRow = maxScroll; }
@@ -455,9 +443,7 @@ public partial class DataTable {
 
     // 分组列的嵌套深度（0 = 最外层）；列未分组时返回 -1。
     // 列未分组时返回 -1。
-    public static int GroupDepth(DataTableState st, int col) {
-        return st.groupCols.IndexOf(col);
-    }
+    public static int GroupDepth(DataTableState st, int col) { return st.groupCols.IndexOf(col); }
 
     // 把列插入分组中的指定深度，而非像 `GroupBy` 那样
     // 追加到最内层。供面板的按位置放置
@@ -474,9 +460,7 @@ public partial class DataTable {
     }
 
     // `key` 对应的分组当前是否折叠。
-    public static bool IsCollapsed(DataTableState st, string key) {
-        return st.collapsedKeys.IndexOf(key) >= 0;
-    }
+    public static bool IsCollapsed(DataTableState st, string key) { return st.collapsedKeys.IndexOf(key) >= 0; }
 
     // 切换 `key` 分组的折叠状态。
     public static void ToggleCollapse(DataTableState st, string key) {
@@ -493,10 +477,7 @@ public partial class DataTable {
     public static void FillGroupMembers(DataTableState st, GroupRow grp, int lo, int hi) {
         grp.members.Clear();
         int k = lo;
-        while (k < hi && k < st.order.Count) {
-            grp.members.Add(st.order[k]);
-            k = k + 1;
-        }
+        while (k < hi && k < st.order.Count) { grp.members.Add(st.order[k]); k = k + 1; }
     }
 
     // 每组按选择版本缓存，父组直接读取自己的连续区间，折叠不影响勾选。
@@ -531,19 +512,13 @@ public partial class DataTable {
             return;
         }
         if (grp.members.Count > 0) {
-            for (int i = 0; i < grp.members.Count; i = i + 1) {
-                DataTable.SetSelected(st, src, grp.members[i], val);
-            }
+            for (int i = 0; i < grp.members.Count; i = i + 1) { DataTable.SetSelected(st, src, grp.members[i], val); }
             return;
         }
         for (int g = 0; g < st.groups.Count; g = g + 1) {
             GroupRow leaf = st.groups[g];
-            if (leaf.members.Count == 0 || !leaf.key.StartsWith(grp.key)) {
-                continue;
-            }
-            for (int i = 0; i < leaf.members.Count; i = i + 1) {
-                DataTable.SetSelected(st, src, leaf.members[i], val);
-            }
+            if (leaf.members.Count == 0 || !leaf.key.StartsWith(grp.key)) { continue; }
+            for (int i = 0; i < leaf.members.Count; i = i + 1) { DataTable.SetSelected(st, src, leaf.members[i], val); }
         }
     }
 
@@ -615,12 +590,8 @@ public partial class DataTable {
                     if (!DataTable.FormulaTryReal(cols, src, ra, gc, out fa)) { fa = 0.0; }
                     if (!DataTable.FormulaTryReal(cols, src, rb, gc, out fb)) { fb = 0.0; }
                     cmp = fa < fb ? 0 - 1 : (fa > fb ? 1 : 0);
-                } else {
-                    cmp = DataTable.CompareCellCol(gcol, src.CellText(ra, gc), src.CellText(rb, gc));
-                }
-            } else {
-                cmp = DataTable.CompareStr(src.CellText(ra, gc), src.CellText(rb, gc));
-            }
+                } else { cmp = DataTable.CompareCellCol(gcol, src.CellText(ra, gc), src.CellText(rb, gc)); }
+            } else { cmp = DataTable.CompareStr(src.CellText(ra, gc), src.CellText(rb, gc)); }
             if (cmp != 0) { return cmp; }
         }
         return DataTable.CmpMultiKey(st, cols, src, ra, rb);
@@ -632,10 +603,7 @@ public partial class DataTable {
     public static int CmpDateGroup(DataColumn col, int da, int db) {
         int ka = da;
         int kb = db;
-        if (col.dateGroup == 4) {
-            ka = DataTable.WeekdayOf(da);
-            kb = DataTable.WeekdayOf(db);
-        }
+        if (col.dateGroup == 4) { ka = DataTable.WeekdayOf(da); kb = DataTable.WeekdayOf(db); }
         if (ka < kb) { return -1; }
         if (ka > kb) { return 1; }
         if (da < db) { return -1; }
@@ -658,9 +626,7 @@ public partial class DataTable {
         while (i < mid && j < hi) {
             if (DataTable.CmpGroupRow(st, cols, src, st.order[i], st.order[j]) <= 0) {
                 tmp[k] = st.order[i]; i = i + 1;
-            } else {
-                tmp[k] = st.order[j]; j = j + 1;
-            }
+            } else { tmp[k] = st.order[j]; j = j + 1; }
             k = k + 1;
         }
         while (i < mid) { tmp[k] = st.order[i]; i = i + 1; k = k + 1; }

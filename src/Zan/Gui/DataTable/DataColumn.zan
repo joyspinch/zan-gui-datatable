@@ -341,9 +341,7 @@ public class DataColumn {
         set { this.customSummary = value; }
     }
 
-    public string FieldName() {
-        return this.field;
-    }
+    public string FieldName() { return this.field; }
 
     public void Derive(int op, int a, int b) {
         this.summary = 6;
@@ -353,10 +351,7 @@ public class DataColumn {
     }
 
     // ---- 静态配置与工厂辅助方法 ----
-    public static DataColumn Renderer(DataColumn c, CellRenderer r) {
-        c.renderer = r;
-        return c;
-    }
+    public static DataColumn Renderer(DataColumn c, CellRenderer r) { c.renderer = r; return c; }
 
     public static DataColumn Editor(DataColumn c, CellEditor e) {
         c.editor = e;
@@ -376,25 +371,13 @@ public class DataColumn {
         return c;
     }
 
-    public static DataColumn Slot(DataColumn c, string slotName) {
-        c.slot = slotName;
-        return c;
-    }
+    public static DataColumn Slot(DataColumn c, string slotName) { c.slot = slotName; return c; }
 
-    public static DataColumn Field(DataColumn c, string name) {
-        c.field = name;
-        return c;
-    }
+    public static DataColumn Field(DataColumn c, string name) { c.field = name; return c; }
 
-    public static DataColumn Describe(DataColumn c, string text) {
-        c.description = text;
-        return c;
-    }
+    public static DataColumn Describe(DataColumn c, string text) { c.description = text; return c; }
 
-    public static DataColumn Editable(DataColumn c) {
-        c.editable = true;
-        return c;
-    }
+    public static DataColumn Editable(DataColumn c) { c.editable = true; return c; }
 
     public static DataColumn Dropdown(DataColumn c, List<string> items, bool strict) {
         c.editable = true;
@@ -418,10 +401,7 @@ public class DataColumn {
         return c;
     }
 
-    public static DataColumn AllowCreateChoice(DataColumn c, bool allow) {
-        c.allowCreateChoice = allow;
-        return c;
-    }
+    public static DataColumn AllowCreateChoice(DataColumn c, bool allow) { c.allowCreateChoice = allow; return c; }
 
     public static DataColumn DatePicker(DataColumn c) {
         c.editable = true;
@@ -440,10 +420,7 @@ public class DataColumn {
         return c;
     }
 
-    public static DataColumn Required(DataColumn c) {
-        c.required = true;
-        return c;
-    }
+    public static DataColumn Required(DataColumn c) { c.required = true; return c; }
 
     public static DataColumn MaxLength(DataColumn c, int n) {
         if (n < 0) { n = 0; }
@@ -460,20 +437,11 @@ public class DataColumn {
         return c;
     }
 
-    public static DataColumn Pin(DataColumn c) {
-        c.freeze = 1;
-        return c;
-    }
+    public static DataColumn Pin(DataColumn c) { c.freeze = 1; return c; }
 
-    public static DataColumn PinRight(DataColumn c) {
-        c.freeze = 2;
-        return c;
-    }
+    public static DataColumn PinRight(DataColumn c) { c.freeze = 2; return c; }
 
-    public static DataColumn Band(DataColumn c, string path) {
-        c.band = path;
-        return c;
-    }
+    public static DataColumn Band(DataColumn c, string path) { c.band = path; return c; }
 
     public static DataColumn Decimals(DataColumn c, int n) {
         if (n < 0) { n = 0; }
@@ -513,9 +481,7 @@ public class DataColumn {
         return c;
     }
 
-    public static DataColumn Date(string title, int width) {
-        return DataColumn.AsDate(new DataColumn(title, width), 0);
-    }
+    public static DataColumn Date(string title, int width) { return DataColumn.AsDate(new DataColumn(title, width), 0); }
 
     public static DataColumn DateFormat(DataColumn c, int fmt) {
         c.isDate = true;
@@ -537,9 +503,7 @@ public class DataColumn {
         return c;
     }
 
-    public static DataColumn Bool(string title, int width) {
-        return DataColumn.AsBool(new DataColumn(title, width), 0);
-    }
+    public static DataColumn Bool(string title, int width) { return DataColumn.AsBool(new DataColumn(title, width), 0); }
 
     public static DataColumn BoolText(DataColumn c, string yes, string no) {
         c.isBool = true;
@@ -783,30 +747,18 @@ public class DataColumn {
         return c;
     }
 
-    public static DataColumn CfEntireRow(DataColumn c, bool applyToRow = true) {
-        c.cfApplyRow = applyToRow;
-        return c;
-    }
+    public static DataColumn CfEntireRow(DataColumn c, bool applyToRow = true) { c.cfApplyRow = applyToRow; return c; }
 
-    public static DataColumn CfGroupSummary(DataColumn c, bool applyToGroup = true) {
-        c.cfApplyGroup = applyToGroup;
-        return c;
-    }
+    public static DataColumn CfGroupSummary(DataColumn c, bool applyToGroup = true) { c.cfApplyGroup = applyToGroup; return c; }
 
-    public static DataColumn CfStopIfTrue(DataColumn c, bool stop = true) {
-        c.cfStopIfTrue = stop;
-        return c;
-    }
+    public static DataColumn CfStopIfTrue(DataColumn c, bool stop = true) { c.cfStopIfTrue = stop; return c; }
 
     public static DataColumn CfPercentile(DataColumn c, bool usePercentile = true) {
         c.cfUsePercentile = usePercentile;
         return c;
     }
 
-    public static DataColumn CfHideText(DataColumn c, bool hideText = true) {
-        c.cfHideText = hideText;
-        return c;
-    }
+    public static DataColumn CfHideText(DataColumn c, bool hideText = true) { c.cfHideText = hideText; return c; }
 
     public static DataColumn CfFont(DataColumn c, bool bold, bool italic = false, bool strikeout = false) {
         c.cfBold = bold;
@@ -834,15 +786,9 @@ public class DataColumn {
         return c;
     }
 
-    public static DataColumn NotResizable(DataColumn c) {
-        c.resizable = false;
-        return c;
-    }
+    public static DataColumn NotResizable(DataColumn c) { c.resizable = false; return c; }
 
-    public static DataColumn Merge(DataColumn c) {
-        c.mergeSame = true;
-        return c;
-    }
+    public static DataColumn Merge(DataColumn c) { c.mergeSame = true; return c; }
 
     public static DataColumn Wrap(DataColumn c, int maxLines) {
         if (maxLines < 1) { maxLines = 2; }
@@ -851,9 +797,7 @@ public class DataColumn {
         return c;
     }
 
-    public static DataColumn Text(string title, int width) {
-        return new DataColumn(title, width);
-    }
+    public static DataColumn Text(string title, int width) { return new DataColumn(title, width); }
 
     public static DataColumn Numeric(string title, int width) {
         DataColumn c = new DataColumn(title, width);
@@ -965,22 +909,11 @@ public class DataColumn {
         return c;
     }
 
-    public static void Derive(DataColumn c, int op, int a, int b) {
-        c.Derive(op, a, b);
-    }
+    public static void Derive(DataColumn c, int op, int a, int b) { c.Derive(op, a, b); }
 
-    public static DataColumn Sum(DataColumn c) {
-        c.summary = 1;
-        return c;
-    }
+    public static DataColumn Sum(DataColumn c) { c.summary = 1; return c; }
 
-    public static DataColumn Avg(DataColumn c) {
-        c.summary = 2;
-        return c;
-    }
+    public static DataColumn Avg(DataColumn c) { c.summary = 2; return c; }
 
-    public static DataColumn SummaryFmt(DataColumn c, string fmt) {
-        c.summaryFmt = fmt;
-        return c;
-    }
+    public static DataColumn SummaryFmt(DataColumn c, string fmt) { c.summaryFmt = fmt; return c; }
 }

@@ -142,10 +142,7 @@ internal class FrameColumnIndex {
                     extra = delta;
                     first = start;
                     delta = width - this.widths[i];
-                } else {
-                    second = start;
-                    extra = width - this.widths[i];
-                }
+                } else { second = start; extra = width - this.widths[i]; }
             }
             if (st.dispW[i] != width) { st.dispW[i] = width; }
         }
@@ -163,9 +160,7 @@ internal class FrameColumnIndex {
         return next;
     }
 
-    internal int Position(int col) {
-        return col < 0 || col >= this.positions.Length ? -1 : this.positions[col] - 1;
-    }
+    internal int Position(int col) { return col < 0 || col >= this.positions.Length ? -1 : this.positions[col] - 1; }
 
     // 半开区间。右边缘恰好在裁剪起点的列不可见。
     internal int FirstIntersecting(int begin, int end, int edge) {

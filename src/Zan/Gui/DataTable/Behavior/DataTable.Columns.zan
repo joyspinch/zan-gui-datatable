@@ -26,9 +26,7 @@ public partial class DataTable {
     }
 
     // `field` 是 `cols` 中某列名称时返回 true。
-    public static bool HasCol(List<DataColumn> cols, string field) {
-        return DataTable.Col(cols, field) >= 0;
-    }
+    public static bool HasCol(List<DataColumn> cols, string field) { return DataTable.Col(cols, field) >= 0; }
 
     // 该列是否动作列：内联按钮（cellType 7，ButtonCol）。
     public static bool IsActionCol(List<DataColumn> cols, int col) {
@@ -151,9 +149,7 @@ public partial class DataTable {
     // （EnsureColumnSlots 只回写非零槽，与单列"清除规则"同语义）。
     public static void ResetColumns(DataTableState st, List<DataColumn> cols) {
         DataTable.ClearSort(st);
-        for (int i = 0; i < st.filters.Count; i = i + 1) {
-            st.filters[i] = new ColFilter();
-        }
+        for (int i = 0; i < st.filters.Count; i = i + 1) { st.filters[i] = new ColFilter(); }
         DataTable.Ungroup(st);
         for (int i = 0; i < st.colFreeze.Count; i = i + 1) { st.colFreeze[i] = 0; }
         DataTable.ShowAllColumns(st);
@@ -161,9 +157,7 @@ public partial class DataTable {
         st.showSummary = false;
         List<ColumnCfRule> rules = st.ExistingRules;
         if (rules != null) {
-            for (int i = 0; i < rules.Count; i = i + 1) {
-                rules[i].Reset();
-            }
+            for (int i = 0; i < rules.Count; i = i + 1) { rules[i].Reset(); }
         }
         if (st.cfExtraRules != null) { st.cfExtraRules.Clear(); }
         if (st.cfValueCounts != null) { st.cfValueCounts.Clear(); }
@@ -224,19 +218,13 @@ public partial class DataTable {
     }
 
     // 冻结列到左缘。
-    public static void PinColumn(DataTableState st, int col) {
-        DataTable.FreezeColumn(st, col, 1);
-    }
+    public static void PinColumn(DataTableState st, int col) { DataTable.FreezeColumn(st, col, 1); }
 
     // 冻结列到右缘。
-    public static void PinColumnRight(DataTableState st, int col) {
-        DataTable.FreezeColumn(st, col, 2);
-    }
+    public static void PinColumnRight(DataTableState st, int col) { DataTable.FreezeColumn(st, col, 2); }
 
     // 取消冻结（回到滚动 band）。
-    public static void UnpinColumn(DataTableState st, int col) {
-        DataTable.FreezeColumn(st, col, 0);
-    }
+    public static void UnpinColumn(DataTableState st, int col) { DataTable.FreezeColumn(st, col, 0); }
 
     // 让列在 无 → 左 → 右 → 无 之间循环，
     // 这正是单个菜单项或重复快捷键所需的行为。
@@ -252,14 +240,10 @@ public partial class DataTable {
     }
 
     // 列是否冻结在左缘。
-    public static bool IsPinned(DataTableState st, int col) {
-        return DataTable.FreezeOf(st, col) == 1;
-    }
+    public static bool IsPinned(DataTableState st, int col) { return DataTable.FreezeOf(st, col) == 1; }
 
     // 列是否冻结在右缘。
-    public static bool IsPinnedRight(DataTableState st, int col) {
-        return DataTable.FreezeOf(st, col) == 2;
-    }
+    public static bool IsPinnedRight(DataTableState st, int col) { return DataTable.FreezeOf(st, col) == 2; }
 
     // 把命名列冻结到一侧（0 无，1 左，2 右）。未知
     // 字段：空操作，与其他按字段寻址的操作一致。
@@ -337,9 +321,7 @@ public partial class DataTable {
             } else {
                 int j = i + 1;
                 while (j < vorder.Count
-                       && DataTable.BandPrefix(DataTable.BandOf(cols, vorder[j]), level + 1) == p) {
-                    j = j + 1;
-                }
+                       && DataTable.BandPrefix(DataTable.BandOf(cols, vorder[j]), level + 1) == p) { j = j + 1; }
                 spans.Add(new BandSpan(DataTable.BandCaption(p), p, level, i, j));
                 i = j;
             }
@@ -360,9 +342,7 @@ public partial class DataTable {
             } else {
                 int j = i + 1;
                 while (j < columns.Count
-                       && DataTable.BandPrefix(DataTable.BandOf(cols, columns[j].column), level + 1) == p) {
-                    j = j + 1;
-                }
+                       && DataTable.BandPrefix(DataTable.BandOf(cols, columns[j].column), level + 1) == p) { j = j + 1; }
                 spans.Add(new BandSpan(DataTable.BandCaption(p), p, level, i, j));
                 i = j;
             }
@@ -419,19 +399,13 @@ public partial class DataTable {
                     // band 的第一列保留为可见的"桩"。
                     int first = -1;
                     for (int k = 0; k < cols.Count && first < 0; k = k + 1) {
-                        if (DataTable.BandPrefix(cols[k].band, DataTable.BandDepth(keep)) == keep) {
-                            first = k;
-                        }
+                        if (DataTable.BandPrefix(cols[k].band, DataTable.BandDepth(keep)) == keep) { first = k; }
                     }
                     if (i != first) {
                         st.colHidden[i] = true;
                         nowHidden.Add(i);
-                    } else if (st.bandAutoHidden.IndexOf(i) >= 0) {
-                        st.colHidden[i] = false;
-                    }
-                } else if (st.bandAutoHidden.IndexOf(i) >= 0) {
-                    st.colHidden[i] = false;
-                }
+                    } else if (st.bandAutoHidden.IndexOf(i) >= 0) { st.colHidden[i] = false; }
+                } else if (st.bandAutoHidden.IndexOf(i) >= 0) { st.colHidden[i] = false; }
             }
         }
         st.bandAutoHidden = nowHidden;
@@ -462,18 +436,12 @@ public partial class DataTable {
         List<int> seq = new List<int>();
         for (int s = 0; s < st.colOrder.Count; s = s + 1) {
             int ci = st.colOrder[s];
-            if (ci >= 0 && ci < totalCols && !inSeq[ci]) {
-                inSeq[ci] = true;
-                seq.Add(ci);
-            }
+            if (ci >= 0 && ci < totalCols && !inSeq[ci]) { inSeq[ci] = true; seq.Add(ci); }
         }
         // 补齐之前记录原序列是否已经覆盖全部源列（含隐藏列）。
         complete = seq.Count == totalCols;
         for (int a = 0; !complete && a < totalCols; a = a + 1) {
-            if (!inSeq[a]) {
-                inSeq[a] = true;
-                seq.Add(a);
-            }
+            if (!inSeq[a]) { inSeq[a] = true; seq.Add(a); }
         }
 
         bool[] inOrd = new bool[totalCols];
@@ -481,10 +449,7 @@ public partial class DataTable {
         // 1) 左冻结列在前，按用户顺序。
         for (int p = 0; p < seq.Count; p = p + 1) {
             int pc = seq[p];
-            if (!st.colHidden[pc] && DataTable.IsPinned(st, pc) && !inOrd[pc]) {
-                inOrd[pc] = true;
-                ord.Add(pc);
-            }
+            if (!st.colHidden[pc] && DataTable.IsPinned(st, pc) && !inOrd[pc]) { inOrd[pc] = true; ord.Add(pc); }
         }
         // 2) 活动分组列随后提前——但绝不含右冻结列：
         // 按停在右缘的列分组会把它拖回
@@ -492,26 +457,17 @@ public partial class DataTable {
         for (int g = 0; g < st.groupCols.Count; g = g + 1) {
             int gc = st.groupCols[g];
             if (gc >= 0 && gc < totalCols && !st.colHidden[gc]
-                && !DataTable.IsPinnedRight(st, gc) && !inOrd[gc]) {
-                inOrd[gc] = true;
-                ord.Add(gc);
-            }
+                && !DataTable.IsPinnedRight(st, gc) && !inOrd[gc]) { inOrd[gc] = true; ord.Add(gc); }
         }
         // 3) 滚动列按用户顺序。
         for (int i = 0; i < seq.Count; i = i + 1) {
             int rc = seq[i];
-            if (!st.colHidden[rc] && !DataTable.IsPinnedRight(st, rc) && !inOrd[rc]) {
-                inOrd[rc] = true;
-                ord.Add(rc);
-            }
+            if (!st.colHidden[rc] && !DataTable.IsPinnedRight(st, rc) && !inOrd[rc]) { inOrd[rc] = true; ord.Add(rc); }
         }
         // 4) 右冻结列最后，保证整体仍从左到右。
         for (int q = 0; q < seq.Count; q = q + 1) {
             int qc = seq[q];
-            if (!st.colHidden[qc] && DataTable.IsPinnedRight(st, qc) && !inOrd[qc]) {
-                inOrd[qc] = true;
-                ord.Add(qc);
-            }
+            if (!st.colHidden[qc] && DataTable.IsPinnedRight(st, qc) && !inOrd[qc]) { inOrd[qc] = true; ord.Add(qc); }
         }
         return ord;
     }
@@ -621,9 +577,7 @@ public partial class DataTable {
         int maxHeadScan = totalRows < 200 ? totalRows : 200;
         for (int i = 0; i < maxHeadScan; i = i + 1) {
             string cell = src.CellText(st.order[i], col);
-            if (fcol) {
-                cell = DataTable.FormulaTextScratch(fExpr, cols[col], src, st.order[i], fStack);
-            }
+            if (fcol) { cell = DataTable.FormulaTextScratch(fExpr, cols[col], src, st.order[i], fStack); }
             int cw = Canvas.MeasureText(DataTable.FormatCell(cols[col], cell), fs);
             if (cw > w) { w = cw; }
         }
@@ -633,9 +587,7 @@ public partial class DataTable {
             if (vEnd > totalRows) { vEnd = totalRows; }
             for (int i = vStart; i < vEnd; i = i + 1) {
                 string cell = src.CellText(st.order[i], col);
-                if (fcol) {
-                    cell = DataTable.FormulaTextScratch(fExpr, cols[col], src, st.order[i], fStack);
-                }
+                if (fcol) { cell = DataTable.FormulaTextScratch(fExpr, cols[col], src, st.order[i], fStack); }
                 int cw = Canvas.MeasureText(DataTable.FormatCell(cols[col], cell), fs);
                 if (cw > w) { w = cw; }
             }
@@ -656,9 +608,7 @@ public partial class DataTable {
     public static void AutoFitColumn(App app, List<DataColumn> cols, DataSource src,
                               DataTableState st, int col) {
         if (col < 0 || col >= st.colWidths.Count) { return; }
-        if (app == null) {
-            app = st != null && st.ownerControl != null ? st.ownerControl.ResolveApp(null) : App.FrameApp();
-        }
+        if (app == null) { app = st != null && st.ownerControl != null ? st.ownerControl.ResolveApp(null) : App.FrameApp(); }
         st.colWidths[col] = DataTable.MeasureColWidth(app, cols, src, st, col);
         DataTable.InvalidateView(st);
     }
@@ -671,15 +621,10 @@ public partial class DataTable {
     }
     public static void AutoFitAll(App app, List<DataColumn> cols, DataSource src,
                            DataTableState st) {
-        if (app == null) {
-            app = st != null && st.ownerControl != null ? st.ownerControl.ResolveApp(null) : App.FrameApp();
-        }
+        if (app == null) { app = st != null && st.ownerControl != null ? st.ownerControl.ResolveApp(null) : App.FrameApp(); }
         bool changed = false;
         for (int i = 0; i < cols.Count && i < st.colWidths.Count; i = i + 1) {
-            if (!st.colHidden[i]) {
-                st.colWidths[i] = DataTable.MeasureColWidth(app, cols, src, st, i);
-                changed = true;
-            }
+            if (!st.colHidden[i]) { st.colWidths[i] = DataTable.MeasureColWidth(app, cols, src, st, i); changed = true; }
         }
         if (changed) { DataTable.InvalidateView(st); }
     }
@@ -776,14 +721,9 @@ public partial class DataTable {
         int newTotal = 0;
         int lastVis = -1;
         for (int i = 0; i < cols.Count && i < st.colWidths.Count; i = i + 1) {
-            if (i >= st.colHidden.Count || !st.colHidden[i]) {
-                newTotal = newTotal + st.colWidths[i];
-                lastVis = i;
-            }
+            if (i >= st.colHidden.Count || !st.colHidden[i]) { newTotal = newTotal + st.colWidths[i]; lastVis = i; }
         }
-        if (lastVis >= 0 && newTotal < availDataW) {
-            st.colWidths[lastVis] = st.colWidths[lastVis] + (availDataW - newTotal);
-        }
+        if (lastVis >= 0 && newTotal < availDataW) { st.colWidths[lastVis] = st.colWidths[lastVis] + (availDataW - newTotal); }
         DataTable.InvalidateView(st);
     }
 }

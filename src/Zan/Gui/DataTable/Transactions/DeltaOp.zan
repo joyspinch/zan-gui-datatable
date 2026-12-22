@@ -39,18 +39,13 @@ public class DeltaOp {
     public static DeltaOp UpsertRow(string rowKey, List<string> values, int rev) {
         DeltaOp op = new DeltaOp(DeltaOp.Upsert, rowKey, rev);
         if (values != null) {
-            for (int i = 0; i < values.Count; i = i + 1) {
-                string v = values[i];
-                op.cells.Add(v == null ? "" : v);
-            }
+            for (int i = 0; i < values.Count; i = i + 1) { string v = values[i]; op.cells.Add(v == null ? "" : v); }
         }
         return op;
     }
 
     // 构造按键移除。键不存在时为幂等空操作。
-    public static DeltaOp RemoveRow(string rowKey, int rev) {
-        return new DeltaOp(DeltaOp.Remove, rowKey, rev);
-    }
+    public static DeltaOp RemoveRow(string rowKey, int rev) { return new DeltaOp(DeltaOp.Remove, rowKey, rev); }
 
     // 构造按键修订单列。列用稳定 Field 名寻址，
     // 与列的重排/插入无关。
@@ -80,9 +75,7 @@ public class DeltaOp {
     // 后续修改不会影响批内已保存的值。
     public DeltaOp Copy() {
         DeltaOp op = new DeltaOp(this.kind, this.key, this.revision);
-        for (int i = 0; i < this.cells.Count; i = i + 1) {
-            op.cells.Add(this.cells[i]);
-        }
+        for (int i = 0; i < this.cells.Count; i = i + 1) { op.cells.Add(this.cells[i]); }
         op.field = this.field;
         op.value = this.value;
         return op;
@@ -97,9 +90,7 @@ public class DeltaOp {
         root.Put("rev", JsonValue.NewNum(Convert.ToString(this.revision)));
         if (this.kind == DeltaOp.Upsert) {
             JsonValue arr = JsonValue.NewArray();
-            for (int i = 0; i < this.cells.Count; i = i + 1) {
-                arr.Append(JsonValue.NewStr(this.cells[i]));
-            }
+            for (int i = 0; i < this.cells.Count; i = i + 1) { arr.Append(JsonValue.NewStr(this.cells[i])); }
             root.Put("cells", arr);
         } else if (this.kind == DeltaOp.Cell) {
             root.Put("field", JsonValue.NewStr(this.field));
@@ -127,10 +118,7 @@ public class DeltaOp {
             if (cellsSlot >= 0 && doc.KindAt(cellsSlot) == 4) {
                 int cCount = doc.Count(cellsSlot);
                 int cSlot = doc.FirstChild(cellsSlot);
-                for (int i = 0; i < cCount; i = i + 1) {
-                    op.cells.Add(doc.StrAt(cSlot, ""));
-                    cSlot = doc.NextSibling(cSlot);
-                }
+                for (int i = 0; i < cCount; i = i + 1) { op.cells.Add(doc.StrAt(cSlot, "")); cSlot = doc.NextSibling(cSlot); }
             }
         } else if (kind == DeltaOp.Cell) {
             int fieldSlot = doc.Get(slot, "field");
@@ -155,14 +143,9 @@ public class DeltaOp {
         if (kind == DeltaOp.Upsert) {
             JsonValue arr = node.Get("cells");
             if (arr != null && arr.IsArray()) {
-                for (int i = 0; i < arr.Count(); i = i + 1) {
-                    op.cells.Add(arr.At(i).AsString(""));
-                }
+                for (int i = 0; i < arr.Count(); i = i + 1) { op.cells.Add(arr.At(i).AsString("")); }
             }
-        } else if (kind == DeltaOp.Cell) {
-            op.field = node.Str("field", "");
-            op.value = node.Str("value", "");
-        }
+        } else if (kind == DeltaOp.Cell) { op.field = node.Str("field", ""); op.value = node.Str("value", ""); }
         return op;
     }
 }

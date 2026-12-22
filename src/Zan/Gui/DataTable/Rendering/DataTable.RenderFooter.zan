@@ -23,9 +23,7 @@ public partial class DataTable {
     public static void RenderFooter(App app, int x, int y, int viewW, int viewH,
     DataTableFrame f, DataTableBodyLayout lay,
     List<DataColumn> cols, DataSource src,
-    DataTableState st) {
-        DataTable.RenderFooter(app, x, y, viewW, viewH, f, lay, cols, src, st, null);
-    }
+    DataTableState st) { DataTable.RenderFooter(app, x, y, viewW, viewH, f, lay, cols, src, st, null); }
 
     internal static void RenderFooter(App app, int x, int y, int viewW, int viewH,
     DataTableFrame f, DataTableBodyLayout lay,
@@ -198,7 +196,6 @@ public partial class DataTable {
             int thumbColor = sSbar.BgOr(0);
             if (sbHover || st.dragVbar) { thumbColor = sSbarHover.BgOr(0); }
             c.FillRoundRect(sbX, thumbY, sbW, thumbH, sbW / 2, thumbColor);
-
         }
 
         // 水平滚动条
@@ -217,8 +214,6 @@ public partial class DataTable {
             int hbColor = sSbar.BgOr(0);
             if (hbHover || st.dragHbar) { hbColor = sSbarHover.BgOr(0); }
             c.FillRoundRect(thumbX, hbY, thumbW, hbH, hbH / 2, hbColor);
-
         }
-
     }
 }

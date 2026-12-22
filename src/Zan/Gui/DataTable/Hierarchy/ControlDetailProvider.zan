@@ -9,14 +9,9 @@ public class ControlDetailProvider : DetailProvider {
     DetailControlFactory factory;
     int slotCount;
 
-    ControlDetailProvider(DetailControlFactory f, int slots) {
-        this.factory = f;
-        this.slotCount = slots > 0 ? slots : 4;
-    }
+    ControlDetailProvider(DetailControlFactory f, int slots) { this.factory = f; this.slotCount = slots > 0 ? slots : 4; }
 
-    override int Slots(DataSource src, int row) {
-        return this.slotCount;
-    }
+    override int Slots(DataSource src, int row) { return this.slotCount; }
 
     override Control ProvideControl(App app, DataSource src, int row,
                                    int x, int y, int w, int h) {

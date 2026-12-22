@@ -32,9 +32,7 @@ internal class ExportJob {
                 Func<bool> core = DataTable.sXlsxCore;
                 if (core != null) { core(); }
                 else if (j.progress != null) { j.progress.OnDone(false, "no xlsx writer"); }
-            } else {
-                DataTable.ExportCsvSnapshot(j.snap, j.cols, j.src, j.path, j.progress);
-            }
+            } else { DataTable.ExportCsvSnapshot(j.snap, j.cols, j.src, j.path, j.progress); }
         } catch (Exception ex) {
             if (j.progress != null) { j.progress.OnDone(false, ex.Message); }
         }

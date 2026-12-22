@@ -28,9 +28,7 @@ public partial class DataTable {
         int ic = DataTable.Col(cols, idField);
         int pc = DataTable.Col(cols, parentField);
         int dc = DataTable.Col(cols, displayField);
-        if (ic >= 0 && pc >= 0 && dc >= 0) {
-            DataTable.SetTreeHierarchy(st, ic, pc, dc);
-        }
+        if (ic >= 0 && pc >= 0 && dc >= 0) { DataTable.SetTreeHierarchy(st, ic, pc, dc); }
     }
 
     // 树模式是否启用。
@@ -44,9 +42,7 @@ public partial class DataTable {
 
     // `row`（源索引）是否展开。折叠/叶子/越界均为 false。
     public static bool IsTreeExpanded(DataTableState st, DataSource src, int row) {
-        if (st.treeAdapter == null || row < 0 || row >= st.expandedTree.Count) {
-            return false;
-        }
+        if (st.treeAdapter == null || row < 0 || row >= st.expandedTree.Count) { return false; }
         return st.expandedTree[row];
     }
 
@@ -78,9 +74,7 @@ public partial class DataTable {
             st.treeAdapter.LoadChildren(src, row);
             // 同步完成的适配器（LoadChildren 返回即已就绪）就地
             // 清标志；异步适配器取回后调用 TreeLoaded 清。
-            if (st.treeAdapter.ChildrenLoaded(src, row)) {
-                st.treeLoading[row] = false;
-            }
+            if (st.treeAdapter.ChildrenLoaded(src, row)) { st.treeLoading[row] = false; }
         }
         st.expandedTree[row] = true;
         DataTable.InvalidateDisplay(st);
@@ -131,9 +125,7 @@ public partial class DataTable {
 
     // 折叠 `row`。未展开的行保持不变。
     public static void TreeCollapse(DataTableState st, DataSource src, int row) {
-        if (st.treeAdapter == null || row < 0 || row >= st.expandedTree.Count) {
-            return;
-        }
+        if (st.treeAdapter == null || row < 0 || row >= st.expandedTree.Count) { return; }
         if (!st.expandedTree[row]) { return; }
         st.expandedTree[row] = false;
         DataTable.InvalidateDisplay(st);
@@ -143,9 +135,7 @@ public partial class DataTable {
     public static void TreeToggle(DataTableState st, DataSource src, int row) {
         if (DataTable.IsTreeExpanded(st, src, row)) {
             DataTable.TreeCollapse(st, src, row);
-        } else {
-            DataTable.TreeExpand(st, src, row);
-        }
+        } else { DataTable.TreeExpand(st, src, row); }
     }
 
     // 展开全部含子行的行。远程/懒加载源上慎用：
@@ -155,10 +145,7 @@ public partial class DataTable {
         DataTable.TreeReserve(st, src);
         bool changed = false;
         for (int row = 0; row < src.RowCount(); row = row + 1) {
-            if (!st.expandedTree[row] && st.treeAdapter.ChildCount(src, row) > 0) {
-                st.expandedTree[row] = true;
-                changed = true;
-            }
+            if (!st.expandedTree[row] && st.treeAdapter.ChildCount(src, row) > 0) { st.expandedTree[row] = true; changed = true; }
         }
         if (changed) { DataTable.InvalidateDisplay(st); }
     }
@@ -206,10 +193,7 @@ public partial class DataTable {
             st.expandedTree[row] = true;
             for (int k = n - 1; k >= 0; k = k - 1) {
                 int child = st.treeAdapter.ChildOf(src, row, k);
-                if (child >= 0 && child < src.RowCount()) {
-                    stRow.Add(child);
-                    stDepth.Add(depth + 1);
-                }
+                if (child >= 0 && child < src.RowCount()) { stRow.Add(child); stDepth.Add(depth + 1); }
             }
         }
         DataTable.InvalidateDisplay(st);
@@ -251,9 +235,7 @@ public partial class DataTable {
 
     // `row`（源索引）当前是否已展开。旧重载保留给
     // 只持有源索引的兼容调用；内部渲染优先使用 key 重载。
-    public static bool IsExpanded(DataTableState st, int row) {
-        return st.expandedRows.IndexOf(row) >= 0;
-    }
+    public static bool IsExpanded(DataTableState st, int row) { return st.expandedRows.IndexOf(row) >= 0; }
 
     // `row` 是否展开（key 模式按业务键匹配，否则按源行索引）。
     public static bool IsExpanded(DataTableState st, DataSource src, int row) {
@@ -284,9 +266,7 @@ public partial class DataTable {
         if (st.expandedByKey) {
             RowKey key = DataTable.RowKeyAt(st, src, row);
             if (key != null) { st.expandedKeys.Add(key); }
-        } else {
-            st.expandedRows.Add(row);
-        }
+        } else { st.expandedRows.Add(row); }
         DataTable.InvalidateDisplay(st);
     }
 

@@ -28,18 +28,13 @@ public partial class DataTable {
             if (st.virtualRows) { st.virtualPrimary = val && st.virtualCount > 0 ? 0 : -1; }
             bool stable = st.virtualRows;
             for (int k = 0; k < st.order.Count; k = k + 1) {
-                if (DataTable.HasStableKey(st, src, st.order[k])) {
-                    stable = true;
-                    k = st.order.Count;
-                }
+                if (DataTable.HasStableKey(st, src, st.order[k])) { stable = true; k = st.order.Count; }
             }
             if (stable) {
                 if (val) {
                     st.selectionModel.Clear();
                     st.selectionModel.SelectAll();
-                } else {
-                    st.selectionModel.Clear();
-                }
+                } else { st.selectionModel.Clear(); }
                 st.selectionModelAuthoritative = true;
                 st.selectionSyncRevision = -1;
                 DataTable.SyncSelectionModel(st, src);
@@ -137,9 +132,7 @@ public partial class DataTable {
         }
         if (src != null) {
             DataTable.SelectAllRows(st, src, false);
-            if (row >= 0 && row < src.RowCount()) {
-                DataTable.SetSelected(st, src, row, true);
-            }
+            if (row >= 0 && row < src.RowCount()) { DataTable.SetSelected(st, src, row, true); }
             return;
         }
         for (int i = 0; i < st.selected.Count; i = i + 1) { st.selected[i] = false; st.selectedRev = st.selectedRev + 1; }
@@ -228,9 +221,7 @@ public partial class DataTable {
                 double fv;
                 if (DataTable.FormulaTryReal(cols, src, ri, valCol, out fv)) {
                     v = (int)(fv + (fv >= 0.0 ? 0.5 : -0.5));
-                } else {
-                    v = DataTable.ParseIntLoose(src.CellText(ri, valCol));
-                }
+                } else { v = DataTable.ParseIntLoose(src.CellText(ri, valCol)); }
                 string lab = Convert.ToString(n + 1);
                 if (labCol >= 0) { lab = DataTable.CellTextRouted(cols, src, ri, labCol); }
                 st.chartBars.Add(new ChartBar(lab, v));
@@ -255,9 +246,7 @@ public partial class DataTable {
     // ---------- 多区域选区（Excel 式 Ctrl 追加） ----------
 
     // 归档的多区域数（不含当前 range）。
-    public static int MultiCount(DataTableState st) {
-        return st.cellRanges != null ? st.cellRanges.Count : 0;
-    }
+    public static int MultiCount(DataTableState st) { return st.cellRanges != null ? st.cellRanges.Count : 0; }
 
     // 当前是否处于多区域选区（有归档区域，或 Ctrl 追加已发生）。
     public static bool HasMulti(DataTableState st) {
@@ -313,9 +302,7 @@ public partial class DataTable {
     public static bool RangeAt(DataTableState st, int i, out int r0, out int c0,
                         out int r1, out int c1) {
         int mc = st.cellRanges != null ? st.cellRanges.Count : 0;
-        if (i < mc) {
-            return DataTable.MultiAt(st, i, out r0, out c0, out r1, out c1);
-        }
+        if (i < mc) { return DataTable.MultiAt(st, i, out r0, out c0, out r1, out c1); }
         r0 = -1; c0 = -1; r1 = -1; c1 = -1;
         if (!DataTable.HasRange(st)) { return false; }
         r0 = DataTable.MinI(st.rangeR0, st.rangeR1);
@@ -352,10 +339,7 @@ public partial class DataTable {
                           && DataTable.DispKind(st, slot) == 0;
             if (!inside) {
                 int ri = DataTable.DispRowOf(st, slot);
-                if (DataTable.IsSelected(st, src, ri)) {
-                    DataTable.SetSelected(st, src, ri, false);
-                    changed = true;
-                }
+                if (DataTable.IsSelected(st, src, ri)) { DataTable.SetSelected(st, src, ri, false); changed = true; }
                 st.rangeSelTouched.RemoveAt(ti);
             } else { ti = ti + 1; }
         }
@@ -410,21 +394,15 @@ public partial class DataTable {
     }
 
     // 第一个承载数据行的显示槽位；没有数据行时为 -1。
-    public static int FirstDataSlot(DataTableState st) {
-        return DataTable.NextDataSlot(st, 0, 1);
-    }
+    public static int FirstDataSlot(DataTableState st) { return DataTable.NextDataSlot(st, 0, 1); }
 
     // 最后一个承载数据行的显示槽位；没有数据行时为 -1。
-    public static int LastDataSlot(DataTableState st) {
-        return DataTable.NextDataSlot(st, DataTable.DispCount(st) - 1, -1);
-    }
+    public static int LastDataSlot(DataTableState st) { return DataTable.NextDataSlot(st, DataTable.DispCount(st) - 1, -1); }
 
     // 可见列 `col` 在 `vorder` 中的位置；列被
     // 隐藏时为 -1。导航按可见顺序移动，隐藏或
     // 重排的列不会困住光标。
-    public static int VisPos(List<int> vorder, int col) {
-        return vorder.IndexOf(col);
-    }
+    public static int VisPos(List<int> vorder, int col) { return vorder.IndexOf(col); }
 
     // 可见列 `col` 在帧列列表中的位置；列不存在时为 -1。
     public static int VisPos(List<FrameColumn> columns, int col) {
@@ -556,10 +534,7 @@ public partial class DataTable {
         if (extend) {
             // 锚点是范围起始处；只有远端的
             // 角跟随光标移动。
-            if (st.rangeR0 < 0 || st.rangeC0 < 0) {
-                st.rangeR0 = oi;
-                st.rangeC0 = col;
-            }
+            if (st.rangeR0 < 0 || st.rangeC0 < 0) { st.rangeR0 = oi; st.rangeC0 = col; }
             st.rangeR1 = oi;
             st.rangeC1 = col;
             // 键盘 Shift 扩展与鼠标区域拖选同一语义：
@@ -589,10 +564,7 @@ public partial class DataTable {
         if (oi < st.scrollRow) {
             st.scrollRow = oi;
             st.ScrollChanged.Raise(st.host);
-        } else if (oi >= st.scrollRow + visRows) {
-            st.scrollRow = oi - visRows + 1;
-            st.ScrollChanged.Raise(st.host);
-        }
+        } else if (oi >= st.scrollRow + visRows) { st.scrollRow = oi - visRows + 1; st.ScrollChanged.Raise(st.host); }
     }
 
     // 水平平移使列 `col` 完全可见。
@@ -643,9 +615,7 @@ public partial class DataTable {
 
         if (off < st.scrollX) {
             st.scrollX = off;
-        } else if (off + w > st.scrollX + bandW) {
-            st.scrollX = off + w - bandW;
-        }
+        } else if (off + w > st.scrollX + bandW) { st.scrollX = off + w - bandW; }
         if (st.scrollX < 0) { st.scrollX = 0; }
     }
 }

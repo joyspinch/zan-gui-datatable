@@ -39,9 +39,7 @@ internal partial class DataTableFeaturePopup {
         customControls.Clear();
     }
 
-    internal void CloseFromCustom() {
-        Close();
-    }
+    internal void CloseFromCustom() { Close(); }
 
     private Control GetOrBuildCustomHeaderPanel(App app, HeaderPanelTab tab) {
         if (tab == null || tab.build == null) { return null; }
@@ -154,10 +152,7 @@ internal partial class DataTableFeaturePopup {
                 else if (targetKey == "rules") { state.filterTab = 3; }
             }
             for (int i = 0; i < customTabs.Count; i = i + 1) {
-                if (customTabs[i].key == targetKey) {
-                    state.filterTab = builtInCount + i;
-                    break;
-                }
+                if (customTabs[i].key == targetKey) { state.filterTab = builtInCount + i; break; }
             }
         }
         if (state.filterTab < 0) { state.filterTab = 0; }
@@ -191,9 +186,7 @@ internal partial class DataTableFeaturePopup {
         int cwH = app.canvas != null ? (app.canvas.Height() - app.ContentTop()) : 0;
         int maxW = cwW > app.Scale(80) ? cwW : viewW;
         int maxH = cwH > app.Scale(80) ? cwH : viewH;
-        if (maxW > app.Scale(80) && prefW > maxW - app.Scale(16)) {
-            prefW = maxW - app.Scale(16);
-        }
+        if (maxW > app.Scale(80) && prefW > maxW - app.Scale(16)) { prefW = maxW - app.Scale(16); }
 
         int bodyTop = p + rh + app.Scale(8) + tabStripH;
         int footer = app.Scale(44);
@@ -217,12 +210,8 @@ internal partial class DataTableFeaturePopup {
         } else if (activeCustom != null && activeCustom.prefHeight > 0) {
             prefH = app.Scale(activeCustom.prefHeight);
             if (tabRows > 1) { prefH = prefH + (tabRows - 1) * (rh + gap); }
-        } else if (tabRows > 1) {
-            prefH = prefH + (tabRows - 1) * (rh + gap);
-        }
-        if (maxH > app.Scale(80) && prefH > maxH - app.Scale(16)) {
-            prefH = maxH - app.Scale(16);
-        }
+        } else if (tabRows > 1) { prefH = prefH + (tabRows - 1) * (rh + gap); }
+        if (maxH > app.Scale(80) && prefH > maxH - app.Scale(16)) { prefH = maxH - app.Scale(16); }
 
         int footerTop = prefH - footer;
         bool overflow = !isCustom && footerTop < bodyTop + minBody;
@@ -234,10 +223,7 @@ internal partial class DataTableFeaturePopup {
             viewport = Prior("filter-scroll") as FilterPopupScroll;
             if (viewport == null) { viewport = new FilterPopupScroll(); }
             viewport.Begin(state.filterTab * 10 + (state.filterTab == 3 ? rulePage : 0), scrollTop, bottom - scrollTop);
-            if (scrollTop == 0) {
-                Place("filter-scroll", viewport, 0, 0, prefW, Math.Max(0, footerTop));
-                scrolling = viewport;
-            }
+            if (scrollTop == 0) { Place("filter-scroll", viewport, 0, 0, prefW, Math.Max(0, footerTop)); scrolling = viewport; }
         }
         int inner = prefW - p * 2;
         int sortBtnW = inner >= app.Scale(280) ? app.Scale(72) : app.Scale(28);
@@ -268,9 +254,7 @@ internal partial class DataTableFeaturePopup {
         }
         bool hideFooter = activeCustom != null && activeCustom.hideFooter;
         if (hideFooter) { bottom = prefH - p; }
-        if (viewport != null && scrollTop > 0) {
-            Place("filter-scroll", viewport, 0, scrollTop, prefW, footerTop - scrollTop);
-        }
+        if (viewport != null && scrollTop > 0) { Place("filter-scroll", viewport, 0, scrollTop, prefW, footerTop - scrollTop); }
         scrolling = viewport;
         if (isCustom && activeCustom != null) {
             Control customCtrl = GetOrBuildCustomHeaderPanel(app, activeCustom);
@@ -331,9 +315,7 @@ internal partial class DataTableFeaturePopup {
                 ButtonAt("clear", DataTable.T("Clear Filter", "清除筛选"), 14, 0, p, by, bw, app.Scale(28), false);
                 string done = draftDirty || ruleDraft == filter ? DataTable.T("Apply", "应用") : DataTable.T("Done", "完成");
                 ButtonAt("close", done, 1, 0, p + bw + gap, by, inner - bw - gap, app.Scale(28), true);
-            } else {
-                ButtonAt("close", DataTable.T("Close", "关闭"), 1, 0, p, by, inner, app.Scale(28), false);
-            }
+            } else { ButtonAt("close", DataTable.T("Close", "关闭"), 1, 0, p, by, inner, app.Scale(28), false); }
         }
     }
 
@@ -566,5 +548,4 @@ internal partial class DataTableFeaturePopup {
             ButtonAt("plus", "+", 8, 1, p + app.Scale(116), cy, app.Scale(24), box, false);
         }
     }
-
 }

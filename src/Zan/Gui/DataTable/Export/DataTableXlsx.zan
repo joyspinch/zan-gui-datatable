@@ -11,14 +11,11 @@ namespace Zan.Gui.DataTable;
 // xlsx 写盘核心与带弹层的导出入口（原 DataTable partial 的
 // XLSX 支路，见文件头）。
 public class DataTableXlsx {
-
     // 装配 xlsx 弹层导出口（把本类的 ExportToXlsxAsyncUi 挂进
     // DataTable.sXlsxExportUi 槽）。需要 Excel 导出的宿主（或测试）
     // 调一次本方法——按需拉取按名计数，这一拼就把本文件连同
     // XlsxBook/Zip/Deflate 写盘家族拉进图；不调用的程序整支裁掉。
-    public static void InstallExportUi() {
-        DataTable.InstallXlsxExportUi(DataTableXlsx.ExportToXlsxAsyncUi);
-    }
+    public static void InstallExportUi() { DataTable.InstallXlsxExportUi(DataTableXlsx.ExportToXlsxAsyncUi); }
 
     // 异步导出 .xlsx 并显示居中进度弹层（含取消/关闭）。行选择
     // 与快照语义与 <see cref="DataTable.ExportToCsvAsync"/> 完全
@@ -110,15 +107,10 @@ public class DataTableXlsx {
                 int pos = 0;
                 while (pos < ecols.Count) {
                     string p = DataTable.BandPrefix(cols[ecols[pos]].band, blv + 1);
-                    if (p == "" || DataTable.BandDepth(p) <= blv) {
-                        pos = pos + 1;
-                        continue;
-                    }
+                    if (p == "" || DataTable.BandDepth(p) <= blv) { pos = pos + 1; continue; }
                     int posNext = pos + 1;
                     while (posNext < ecols.Count
-                           && DataTable.BandPrefix(cols[ecols[posNext]].band, blv + 1) == p) {
-                        posNext = posNext + 1;
-                    }
+                           && DataTable.BandPrefix(cols[ecols[posNext]].band, blv + 1) == p) { posNext = posNext + 1; }
                     if (posNext - 1 > pos) {
                         int cStart0 = pos;
                         int cEnd0 = posNext - 1;
@@ -186,9 +178,7 @@ public class DataTableXlsx {
                 progress.OnDone(true, "");
             } else if (progress.Cancelled()) {
                 progress.OnDone(false, DataTable.T("Cancelled", "已取消"));
-            } else {
-                progress.OnDone(false, DataTable.T("Write failed", "写入失败"));
-            }
+            } else { progress.OnDone(false, DataTable.T("Write failed", "写入失败")); }
         }
         return ok;
     }
@@ -260,10 +250,7 @@ public class DataTableXlsx {
         return "5Quarters";
     }
 
-    private static string ExcelStrLit(string s) {
-        string t = s != null ? s : "";
-        return "\"" + t.Replace("\"", "\"\"") + "\"";
-    }
+    private static string ExcelStrLit(string s) { string t = s != null ? s : ""; return "\"" + t.Replace("\"", "\"\"") + "\""; }
 
     private static void EmitExprRule(XlsxSheet sheet, string sqref, int dxfId, int prio, bool stop, string formula) {
         if (formula == null || formula.Length == 0) { return; }
@@ -422,9 +409,7 @@ public class DataTableXlsx {
                 } else {
                     if (r.usePercentile) {
                         sb.Append("<cfvo type=\"percentile\" val=\"10\"/><cfvo type=\"percentile\" val=\"90\"");
-                    } else {
-                        sb.Append("<cfvo type=\"min\"/><cfvo type=\"max\"");
-                    }
+                    } else { sb.Append("<cfvo type=\"min\"/><cfvo type=\"max\""); }
                     sb.Append("/><color rgb=\"");
                     sb.Append(lowHex);
                     sb.Append("\"/><color rgb=\"");
@@ -483,10 +468,7 @@ public class DataTableXlsx {
             if (r.mode == 10) {
                 FormulaExpr expr = new FormulaExpr(r.text, cols);
                 string excelF = expr.ToExcelFormula(colToPos, firstRow1);
-                if (excelF.Length > 0) {
-                    DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop, excelF);
-                    prio = prio + 1;
-                }
+                if (excelF.Length > 0) { DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop, excelF); prio = prio + 1; }
                 continue;
             }
 
@@ -633,9 +615,7 @@ public class DataTableXlsx {
                     if (isRow) {
                         DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop,
                             "AND(" + absTopLeft + ">=" + sLo + "," + absTopLeft + "<=" + sHi + ")");
-                    } else {
-                        DataTableXlsx.EmitCellIsRule(sheet, sqref, dxfId, prio, stop, "between", sLo, sHi);
-                    }
+                    } else { DataTableXlsx.EmitCellIsRule(sheet, sqref, dxfId, prio, stop, "between", sLo, sHi); }
                 } else if (hasLo) {
                     if (isRow) { DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop, absTopLeft + ">=" + sLo); }
                     else { DataTableXlsx.EmitCellIsRule(sheet, sqref, dxfId, prio, stop, "greaterThanOrEqual", sLo, ""); }
@@ -730,9 +710,7 @@ public class DataTableXlsx {
         if (x14Entries.Count > 0) {
             StringBuilder esb = new StringBuilder();
             esb.Append("<ext uri=\"{78C0D931-6437-407d-A8EE-F0AAD7539E65}\" xmlns:x14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\"><x14:conditionalFormattings>");
-            for (int xi = 0; xi < x14Entries.Count; xi = xi + 1) {
-                esb.Append(x14Entries[xi]);
-            }
+            for (int xi = 0; xi < x14Entries.Count; xi = xi + 1) { esb.Append(x14Entries[xi]); }
             esb.Append("</x14:conditionalFormattings></ext>");
             sheet.AddExtXml(esb.ToString());
         }

@@ -52,9 +52,7 @@ public class QueryResult {
         this.total = totalCount;
         this.totalKnown = known;
         if (this.totalKnown && this.total < 0) { this.totalKnown = false; }
-        if (this.totalKnown && this.total < this.start + this.rows.Count) {
-            this.total = this.start + this.rows.Count;
-        }
+        if (this.totalKnown && this.total < this.start + this.rows.Count) { this.total = this.start + this.rows.Count; }
         this.hasMore = more;
         this.continuation = nextCursor;
         if (this.continuation == null) { this.continuation = ""; }
@@ -63,9 +61,7 @@ public class QueryResult {
         this.valid = true;
         for (int i = 0; i < this.rows.Count; i = i + 1) {
             if (this.rows[i] == null || this.rows[i].Key() == null
-                || this.rows[i].Revision() < 0) {
-                this.valid = false;
-            }
+                || this.rows[i].Revision() < 0) { this.valid = false; }
         }
         if (this.rows.Count > this.requestedCount && this.error.Length == 0) {
             this.error = "query result row count exceeds viewport";
@@ -165,9 +161,7 @@ public class QueryResult {
     }
 
     // 本页是否覆盖显示行索引 row。
-    public bool Covers(int row) {
-        return row >= this.start && row < this.start + this.rows.Count;
-    }
+    public bool Covers(int row) { return row >= this.start && row < this.start + this.rows.Count; }
 
     // 结果的 start/count/cursor 与视口完全一致；viewport 为 null 返回 false。
     public bool MatchesViewport(QueryViewport viewport) {
@@ -204,16 +198,12 @@ public class QueryResult {
     // 缓存页不属于某一次请求；命中后只替换传输身份和视口元数据，
     // 行快照本身保持共享，从而让 Poll() 按新 token 完成生命周期校验。
     public QueryResult Rebind(QueryRequestToken token, QueryViewport viewport) {
-        if (token == null || viewport == null || !this.MatchesViewport(viewport)) {
-            return null;
-        }
+        if (token == null || viewport == null || !this.MatchesViewport(viewport)) { return null; }
         QueryResult result = new QueryResult(token.RequestId(), token.Generation(),
             token.QueryText(), token.QueryHash(), token.SchemaVersion(), token.ServerRevision(),
             viewport.Start(), viewport.Count(), viewport.Cursor(), this.rows,
             this.total, this.totalKnown, this.hasMore, this.continuation, this.error);
-        for (int i = 0; i < this.groups.Count; i = i + 1) {
-            result.groups.Add(this.groups[i].Copy());
-        }
+        for (int i = 0; i < this.groups.Count; i = i + 1) { result.groups.Add(this.groups[i].Copy()); }
         for (int i = 0; i < this.aggregates.Count; i = i + 1) {
             QueryAggregateValue a = this.aggregates[i];
             result.aggregates.Add(new QueryAggregateValue(a.Column(), a.Mode(),

@@ -18,18 +18,14 @@ public class TableTransaction {
         this.mode = transactionMode;
         if (this.transactionId == null) { this.transactionId = ""; }
         if (this.mode != TransactionMode.AllOrNothing
-            && this.mode != TransactionMode.BestEffort) {
-            this.mode = TransactionMode.AllOrNothing;
-        }
+            && this.mode != TransactionMode.BestEffort) { this.mode = TransactionMode.AllOrNothing; }
         this.state = TransactionState.Draft;
         this.mutations = new List<TableMutation>();
         this.error = "";
     }
 
     // 创建 Draft 事务。
-    public static TableTransaction Create(string id, int transactionMode) {
-        return new TableTransaction(id, transactionMode);
-    }
+    public static TableTransaction Create(string id, int transactionMode) { return new TableTransaction(id, transactionMode); }
 
     // 事务标识。
     string TransactionId() { return this.transactionId; }
@@ -53,9 +49,7 @@ public class TableTransaction {
             TableMutation mutation = this.mutations[i];
             if (mutation == null || !mutation.IsValid()) { return false; }
             for (int j = 0; j < i; j = j + 1) {
-                if (this.mutations[j].MutationId() == mutation.MutationId()) {
-                    return false;
-                }
+                if (this.mutations[j].MutationId() == mutation.MutationId()) { return false; }
             }
         }
         return true;
@@ -91,9 +85,7 @@ public class TableTransaction {
 
     // 进入校验阶段：要求处于 Draft 且至少有一个 mutation；成功后状态为 Validating。
     public bool BeginValidation() {
-        if (this.state != TransactionState.Draft || this.mutations.Count == 0) {
-            return false;
-        }
+        if (this.state != TransactionState.Draft || this.mutations.Count == 0) { return false; }
         this.state = TransactionState.Validating;
         return true;
     }
@@ -156,15 +148,11 @@ public class TableTransaction {
         root.Put("state", JsonValue.NewNum(Convert.ToString(this.state)));
         root.Put("error", JsonValue.NewStr(this.error));
         JsonValue values = JsonValue.NewArray();
-        for (int i = 0; i < this.mutations.Count; i = i + 1) {
-            values.Append(this.mutations[i].ToJsonValue());
-        }
+        for (int i = 0; i < this.mutations.Count; i = i + 1) { values.Append(this.mutations[i].ToJsonValue()); }
         root.Put("mutations", values);
         return root;
     }
 
     // 序列化为传输 JSON 文本。
-    public string ToJson() {
-        return this.ToJsonValue().ToJson();
-    }
+    public string ToJson() { return this.ToJsonValue().ToJson(); }
 }

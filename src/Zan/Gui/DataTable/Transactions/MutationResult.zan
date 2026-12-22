@@ -86,7 +86,5 @@ public class MutationResult {
     }
 
     // 单个结果的传输 JSON（id/status/canonical/server/revision/message）。
-    public string ToJson() {
-        return this.ToJsonValue().ToJson();
-    }
+    public string ToJson() { return this.ToJsonValue().ToJson(); }
 }

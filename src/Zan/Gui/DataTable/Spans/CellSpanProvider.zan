@@ -11,7 +11,5 @@ public class CellSpanProvider {
     // - 主格：返回 CellSpan.Make(rSpan, cSpan)（rSpan 或 cSpan > 1）
     // - 从属被覆盖格：返回 CellSpan.Covered()
     // - 无合并独立格：返回 CellSpan.None()
-    virtual CellSpan GetSpan(DataSource src, int row, int col) {
-        return CellSpan.None();
-    }
+    virtual CellSpan GetSpan(DataSource src, int row, int col) { return CellSpan.None(); }
 }

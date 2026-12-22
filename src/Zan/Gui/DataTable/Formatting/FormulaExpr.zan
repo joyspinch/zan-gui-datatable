@@ -71,9 +71,7 @@ public class FormulaExpr {
         this.cols = cols;
         this.SkipWs();
         if (this.pos < this.src.Length && (int)this.src[this.pos] == 61) {
-            if (this.pos + 1 >= this.src.Length || (int)this.src[this.pos + 1] != 61) {
-                this.pos = this.pos + 1;
-            }
+            if (this.pos + 1 >= this.src.Length || (int)this.src[this.pos + 1] != 61) { this.pos = this.pos + 1; }
         }
         this.ParseExpr();
         if (this.err) { return; }
@@ -91,9 +89,7 @@ public class FormulaExpr {
     }
 
     // 顶层表达式入口：逻辑或 -> 逻辑与 -> 比较 -> 加减 -> 乘除 -> 一元 -> 原子。
-    public void ParseExpr() {
-        this.ParseOr();
-    }
+    public void ParseExpr() { this.ParseOr(); }
 
     public void ParseOr() {
         this.ParseAnd();
@@ -213,9 +209,7 @@ public class FormulaExpr {
             if (this.cols[k].title == ident) { return k; }
         }
         for (int k = 0; k < this.cols.Count; k = k + 1) {
-            if (DataTable.EqCI(this.cols[k].field, ident) || DataTable.EqCI(this.cols[k].title, ident)) {
-                return k;
-            }
+            if (DataTable.EqCI(this.cols[k].field, ident) || DataTable.EqCI(this.cols[k].title, ident)) { return k; }
         }
         return -1;
     }
@@ -235,10 +229,7 @@ public class FormulaExpr {
             this.depth = this.depth - 1;
             if (this.err) { return; }
             this.SkipWs();
-            if (this.pos < this.src.Length && (int)this.src[this.pos] == 41) {
-                this.pos = this.pos + 1;
-                return;
-            }
+            if (this.pos < this.src.Length && (int)this.src[this.pos] == 41) { this.pos = this.pos + 1; return; }
             this.Fail();
             return;
         }
@@ -279,9 +270,7 @@ public class FormulaExpr {
         if (c == 91) {
             this.pos = this.pos + 1;
             int start = this.pos;
-            while (this.pos < this.src.Length && (int)this.src[this.pos] != 93) {
-                this.pos = this.pos + 1;
-            }
+            while (this.pos < this.src.Length && (int)this.src[this.pos] != 93) { this.pos = this.pos + 1; }
             if (this.pos >= this.src.Length) { this.Fail(); return; }
             string bracketIdent = DataTable.TrimSpace(this.src.Substring(start, this.pos - start));
             this.pos = this.pos + 1;
@@ -289,9 +278,7 @@ public class FormulaExpr {
             if (bci < 0) { this.Fail(); return; }
             this.Emit(1);
             this.colIdx[this.colIdx.Count - 1] = bci;
-            if (this.cols != null && bci < this.cols.Count && !this.cols[bci].numeric) {
-                this.hasText = true;
-            }
+            if (this.cols != null && bci < this.cols.Count && !this.cols[bci].numeric) { this.hasText = true; }
             return;
         }
         // 数字字面量
@@ -369,45 +356,58 @@ public class FormulaExpr {
             if (ci < 0) { this.Fail(); return; }
             this.Emit(1);
             this.colIdx[this.colIdx.Count - 1] = ci;
-            if (this.cols != null && ci < this.cols.Count && !this.cols[ci].numeric) {
-                this.hasText = true;
-            }
+            if (this.cols != null && ci < this.cols.Count && !this.cols[ci].numeric) { this.hasText = true; }
             return;
         }
         this.Fail();
     }
 
-    // 函数的逆波兰约定：先依次求值全部实参，然后函数 token
-    // 弹出 argc 个操作数。
+    // 表驱动函数元数据：op | (minArgs << 8) | (maxArgs << 12) | (isText << 20)；maxArgs=0xF 表示不设上限。
+    private static Dictionary<string, int> funcSpecMap;
+    private static readonly string[] ExcelMathFns = new string[] {
+        "MIN", "MAX", "ABS", "ROUND", "INT", "ROUNDUP", "SQRT"
+    };
+    private static readonly string[] ExcelCmpOps = new string[] {
+        "=", "<>", "<", "<=", ">", ">="
+    };
+    private static readonly string[] ExcelArithOps = new string[] {
+        "+", "-", "*", "/"
+    };
+    private static readonly string[] ExcelTextUnaryFns = new string[] {
+        "", "LEN", "LOWER", "UPPER"
+    };
+
+    private static Dictionary<string, int> EnsureFuncSpecs() {
+        if (FormulaExpr.funcSpecMap != null) { return FormulaExpr.funcSpecMap; }
+        Dictionary<string, int> m = new Dictionary<string, int>(20);
+        m["min"]        = 7  | (1 << 8) | (15 << 12);
+        m["max"]        = 8  | (1 << 8) | (15 << 12);
+        m["abs"]        = 9  | (1 << 8) | (1 << 12);
+        m["round"]      = 10 | (1 << 8) | (2 << 12);
+        m["floor"]      = 11 | (1 << 8) | (1 << 12);
+        m["ceil"]       = 12 | (1 << 8) | (1 << 12);
+        m["sqrt"]       = 13 | (1 << 8) | (1 << 12);
+        m["if"]         = 23 | (3 << 8) | (3 << 12);
+        m["contains"]   = 25 | (2 << 8) | (2 << 12) | (1 << 20);
+        m["startswith"] = 26 | (2 << 8) | (2 << 12) | (1 << 20);
+        m["endswith"]   = 27 | (2 << 8) | (2 << 12) | (1 << 20);
+        m["isempty"]    = 28 | (1 << 8) | (1 << 12) | (1 << 20);
+        m["isblank"]    = 28 | (1 << 8) | (1 << 12) | (1 << 20);
+        m["len"]        = 29 | (1 << 8) | (1 << 12) | (1 << 20);
+        m["lower"]      = 30 | (1 << 8) | (1 << 12) | (1 << 20);
+        m["upper"]      = 31 | (1 << 8) | (1 << 12) | (1 << 20);
+        FormulaExpr.funcSpecMap = m;
+        return m;
+    }
+
     public void PushFunc(string fn, int count) {
-        int op = 0;
-        if (fn == "min") { op = 7; }
-        else if (fn == "max") { op = 8; }
-        else if (fn == "abs") { op = 9; }
-        else if (fn == "round") { op = 10; }
-        else if (fn == "floor") { op = 11; }
-        else if (fn == "ceil") { op = 12; }
-        else if (fn == "sqrt") { op = 13; }
-        else if (fn == "if") { op = 23; }
-        else if (fn == "contains") { op = 25; this.hasText = true; }
-        else if (fn == "startswith") { op = 26; this.hasText = true; }
-        else if (fn == "endswith") { op = 27; this.hasText = true; }
-        else if (fn == "isempty" || fn == "isblank") { op = 28; this.hasText = true; }
-        else if (fn == "len") { op = 29; this.hasText = true; }
-        else if (fn == "lower") { op = 30; this.hasText = true; }
-        else if (fn == "upper") { op = 31; this.hasText = true; }
-        else { this.Fail(); return; }
-        if (op == 7 || op == 8) {
-            if (count < 1) { this.Fail(); return; }
-        } else if (op == 10) {
-            if (count < 1 || count > 2) { this.Fail(); return; }
-        } else if (op == 23) {
-            if (count != 3) { this.Fail(); return; }
-        } else if (op >= 25 && op <= 27) {
-            if (count != 2) { this.Fail(); return; }
-        } else {
-            if (count != 1) { this.Fail(); return; }
-        }
+        int spec = 0;
+        if (fn == null || !FormulaExpr.EnsureFuncSpecs().TryGetValue(fn, out spec)) { this.Fail(); return; }
+        int op = spec & 255;
+        int minA = (spec >> 8) & 15;
+        int maxA = (spec >> 12) & 15;
+        if (count < minA || (maxA < 15 && count > maxA)) { this.Fail(); return; }
+        if ((spec & (1 << 20)) != 0) { this.hasText = true; }
         this.Emit(op);
         this.argc[this.argc.Count - 1] = count;
     }
@@ -427,9 +427,7 @@ public class FormulaExpr {
     internal static string RealText(double v) {
         if (v != v) { return "0"; }
         long whole = (long)v;
-        if ((double)whole == v && v >= -9007199254740991.0 && v <= 9007199254740991.0) {
-            return Convert.ToString(whole);
-        }
+        if ((double)whole == v && v >= -9007199254740991.0 && v <= 9007199254740991.0) { return Convert.ToString(whole); }
         return Convert.ToString(v);
     }
 
@@ -477,16 +475,7 @@ public class FormulaExpr {
                 } else if (op == 21) {
                     stack[stack.Count - 1] = "AND(" + lhs + "," + rhs + ")";
                 } else {
-                    string sym = "+";
-                    if (op == 3) { sym = "-"; }
-                    else if (op == 4) { sym = "*"; }
-                    else if (op == 5) { sym = "/"; }
-                    else if (op == 14) { sym = "="; }
-                    else if (op == 15) { sym = "<>"; }
-                    else if (op == 16) { sym = "<"; }
-                    else if (op == 17) { sym = "<="; }
-                    else if (op == 18) { sym = ">"; }
-                    else if (op == 19) { sym = ">="; }
+                    string sym = (op >= 2 && op <= 5) ? FormulaExpr.ExcelArithOps[op - 2] : FormulaExpr.ExcelCmpOps[op - 14];
                     stack[stack.Count - 1] = "(" + lhs + sym + rhs + ")";
                 }
             } else if (op == 6) {
@@ -514,10 +503,9 @@ public class FormulaExpr {
             } else if (op >= 28 && op <= 31) {
                 if (stack.Count < 1) { return ""; }
                 string arg = stack[stack.Count - 1];
-                if (op == 28) { stack[stack.Count - 1] = "(TRIM(" + arg + ")=\"\")"; }
-                else if (op == 29) { stack[stack.Count - 1] = "LEN(" + arg + ")"; }
-                else if (op == 30) { stack[stack.Count - 1] = "LOWER(" + arg + ")"; }
-                else { stack[stack.Count - 1] = "UPPER(" + arg + ")"; }
+                stack[stack.Count - 1] = op == 28
+                    ? ("(TRIM(" + arg + ")=\"\")")
+                    : (FormulaExpr.ExcelTextUnaryFns[op - 28] + "(" + arg + ")");
             } else if (op >= 7 && op <= 13) {
                 int k = this.argc[i];
                 if (k < 1 || stack.Count < k) { return ""; }
@@ -528,17 +516,10 @@ public class FormulaExpr {
                     joined = joined + stack[baseIdx + a];
                 }
                 for (int a = 1; a < k; a = a + 1) { stack.RemoveAt(stack.Count - 1); }
-                if (op == 7) { stack[stack.Count - 1] = "MIN(" + joined + ")"; }
-                else if (op == 8) { stack[stack.Count - 1] = "MAX(" + joined + ")"; }
-                else if (op == 9) { stack[stack.Count - 1] = "ABS(" + joined + ")"; }
-                else if (op == 10) {
-                    stack[stack.Count - 1] = k == 1 ? ("ROUND(" + joined + ",0)") : ("ROUND(" + joined + ")");
-                } else if (op == 11) { stack[stack.Count - 1] = "INT(" + joined + ")"; }
-                else if (op == 12) { stack[stack.Count - 1] = "ROUNDUP(" + joined + ",0)"; }
-                else { stack[stack.Count - 1] = "SQRT(" + joined + ")"; }
-            } else {
-                return "";
-            }
+                string fnName = FormulaExpr.ExcelMathFns[op - 7];
+                string suffix = ((op == 10 && k == 1) || op == 12) ? ",0)" : ")";
+                stack[stack.Count - 1] = fnName + "(" + joined + suffix;
+            } else { return ""; }
         }
         return stack.Count == 1 ? stack[0] : "";
     }

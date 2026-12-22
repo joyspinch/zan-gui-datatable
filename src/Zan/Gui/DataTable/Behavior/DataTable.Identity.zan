@@ -5,9 +5,7 @@ namespace Zan.Gui.DataTable;
 public partial class DataTable {
     // 手动刷新数据源。刷新会使派生顺序、筛选、汇总和键索引失效；
     // 行本身的业务身份由 KeyProvider 决定。
-    public static void Refresh(DataTableState st) {
-        DataTable.InvalidateData(st);
-    }
+    public static void Refresh(DataTableState st) { DataTable.InvalidateData(st); }
 
     // 当前数据源的键快照发生变化时，重新建立查询/选择相关索引。
     public static void Refresh(DataTableState st, DataSource src) {
@@ -24,9 +22,7 @@ public partial class DataTable {
         while (i < st.expandedKeys.Count) {
             if (DataTable.RowIndexOfKey(st, src, st.expandedKeys[i]) < 0) {
                 st.expandedKeys.RemoveAt(i);
-            } else {
-                i = i + 1;
-            }
+            } else { i = i + 1; }
         }
     }
 
@@ -69,9 +65,7 @@ public partial class DataTable {
             string canonical = key.Canonical();
             if (st.rowKeyIndex.ContainsKey(canonical)) {
                 st.diagnostics.Add(DataTable.DuplicateKeyDiagnostic(canonical, row));
-            } else {
-                st.rowKeyIndex[canonical] = row;
-            }
+            } else { st.rowKeyIndex[canonical] = row; }
             if (!anyStable && !key.IsTemporary() && canonical.Length > 0) { anyStable = true; }
             st.rowKeys.Add(key);
         }
@@ -85,9 +79,7 @@ public partial class DataTable {
         if (row < 0 || row >= src.RowCount()) { return null; }
         if (st.virtualRows || DataTable.PositionKeys(st, src)) { return DataTable.CurrentRowKey(st, src, row); }
         if (st.rowKeysRevision != st.dataRevision
-            || st.rowKeys.Count != src.RowCount()) {
-            DataTable.RebuildRowKeys(st, src);
-        }
+            || st.rowKeys.Count != src.RowCount()) { DataTable.RebuildRowKeys(st, src); }
         return st.rowKeys[row];
     }
 
@@ -104,18 +96,14 @@ public partial class DataTable {
         }
         if (st.rowKeysRevision != st.dataRevision
             || st.rowKeys.Count != src.RowCount()
-            || st.rowKeyIndex == null) {
-            DataTable.RebuildRowKeys(st, src);
-        }
+            || st.rowKeyIndex == null) { DataTable.RebuildRowKeys(st, src); }
         int found = -1;
         if (st.rowKeyIndex.TryGetValue(key.Canonical(), out found)) { return found; }
         return -1;
     }
 
     // 清除并返回当前结构诊断；调用方可在每次绑定或刷新后读取。
-    public static List<TableDiagnostic> Diagnostics(DataTableState st) {
-        return st.diagnostics;
-    }
+    public static List<TableDiagnostic> Diagnostics(DataTableState st) { return st.diagnostics; }
 
     // 数据内容/行集/schema 的版本号；InvalidateData 递增，
     // 键快照以它与 rowKeysRevision 的差判断是否需要重建。
@@ -198,18 +186,14 @@ public partial class DataTable {
             for (int row = 0; row < src.RowCount(); row = row + 1) {
                 RowKey key = DataTable.CurrentRowKey(st, src, row);
                 if (st.selected[row] && key != null && !key.IsTemporary()
-                    && key.Canonical().Length > 0) {
-                    st.selectionModel.SelectKey(key.Canonical());
-                }
+                    && key.Canonical().Length > 0) { st.selectionModel.SelectKey(key.Canonical()); }
             }
             st.selectionModelAuthoritative = true;
         }
         for (int row = 0; row < src.RowCount(); row = row + 1) {
             RowKey key = DataTable.CurrentRowKey(st, src, row);
             bool selected = false;
-            if (key != null && !key.IsTemporary()) {
-                selected = st.selectionModel.ContainsKey(key.Canonical());
-            }
+            if (key != null && !key.IsTemporary()) { selected = st.selectionModel.ContainsKey(key.Canonical()); }
             st.selected[row] = selected; st.selectedRev = st.selectedRev + 1;
         }
     }
@@ -221,9 +205,7 @@ public partial class DataTable {
         if (st.positions != null) { return st.positions.Has(row); }
         RowKey key = DataTable.CurrentRowKey(st, src, row);
         if (key != null && (st.virtualRows || !key.IsTemporary()) && key.Canonical().Length > 0
-            && st.selectionModel != null) {
-            return st.selectionModel.ContainsKey(key.Canonical());
-        }
+            && st.selectionModel != null) { return st.selectionModel.ContainsKey(key.Canonical()); }
         return row < st.selected.Count && st.selected[row];
     }
 
@@ -287,9 +269,7 @@ public partial class DataTable {
             return;
         }
         if (positions == null && st.selectionModelAuthoritative && st.selectionModel != null) {
-            if (!st.selectionModel.AllSelected() && st.selectionModel.ExplicitCount() == 0) {
-                return;
-            }
+            if (!st.selectionModel.AllSelected() && st.selectionModel.ExplicitCount() == 0) { return; }
             if (st.selectionModel.AllSelected() && st.selectionModel.ExcludedCount() == 0) {
                 allChecked = true;
                 anyChecked = true;

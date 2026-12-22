@@ -11,9 +11,7 @@ internal partial class DataTableVisualTree {
         if (app.TouchDevice() || st.editing || st.ctxOpen || st.hdrCtxOpen || st.chartOpen
         || st.colChooserOpen || st.CfDialogOpen() || st.ExportUiOpen() || st.openMenu >= 0
         || st.rangeDrag || st.rowSelDrag || st.dragRow >= 0 || st.dragCol >= 0
-        || app.PointerCaptured() || app.HasOverlays()) {
-            st.tipOi = -1; st.hdrTipCol = -1; return;
-        }
+        || app.PointerCaptured() || app.HasOverlays()) { st.tipOi = -1; st.hdrTipCol = -1; return; }
         Control host = this.owner;
         if (host == null || !DataTableVisualTree.IsEffectivelyVisible(host) || !app.IsPointerEligible(host)) {
             st.tipOi = -1; st.hdrTipCol = -1; return;
@@ -35,9 +33,7 @@ internal partial class DataTableVisualTree {
             return;
         }
         st.hdrTipCol = -1;
-        if (hit != host || app.mouseY < body.bodyTop || app.mouseY >= body.bodyTop + body.bodyH) {
-            st.tipOi = -1; return;
-        }
+        if (hit != host || app.mouseY < body.bodyTop || app.mouseY >= body.bodyTop + body.bodyH) { st.tipOi = -1; return; }
         int row = (app.mouseY - body.bodyTop) / frame.rowH;
         int order = body.start + row;
         int cell = this.MenuColumn(app.mouseX);
@@ -53,9 +49,7 @@ internal partial class DataTableVisualTree {
         int width = st.dispW[cell];
         if (Canvas.MeasureText(text, frame.fs) <= width - app.theme.paddingMedium * 2) { st.tipOi = -1; return; }
         int now = BackendWindow.GetTickMs();
-        if (st.tipOi != order || st.tipCol != cell) {
-            st.tipOi = order; st.tipCol = cell; st.tipSinceMs = now;
-        }
+        if (st.tipOi != order || st.tipCol != cell) { st.tipOi = order; st.tipCol = cell; st.tipSinceMs = now; }
         int index = DataTable.VisPos(frame.viewportColumns, cell);
         if (index < 0) { return; }
         int wait = Tooltip.DefaultDelayMs() - (now - st.tipSinceMs);

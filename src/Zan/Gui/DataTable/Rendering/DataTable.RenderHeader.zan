@@ -102,22 +102,17 @@ public partial class DataTable {
             Canvas.CenterTextY(chipY, chipH, fs), lbl, lc, fs);
 
             c.DrawGlyphIn("close", rx, ry, rsz, rsz, app.Scale(10), lc);
-
         }
 
         if (st.dragChip >= 0 || (headerDrag && over)) {
             int slot = DataTable.GroupDropSlot(app, chips);
             int lineX = x + app.Scale(6);
-            if (slot > 0) {
-                GroupChipGeometry previous = chips[slot - 1];
-                lineX = previous.x + previous.width + app.Scale(2);
-            }
+            if (slot > 0) { GroupChipGeometry previous = chips[slot - 1]; lineX = previous.x + previous.width + app.Scale(2); }
             c.FillRect(lineX, chipY, app.Scale(2), chipH, sAccent.BgOr(0));
         }
         c.PopClip();
 
         // 松开时完成芯片拖放
-
     }
 
     // 渲染表头整块（包括全选框/行号头、多级Band行、列标题、排序箭头、筛选图标、调整大小和列拖动重排）
@@ -273,7 +268,6 @@ public partial class DataTable {
                     int gCol = sIcon.FgOr(0);
                     if (gripHot || st.dragCol == i) { gCol = sIconSel.FgOr(0); }
                     DataTable.DrawGrip(app, hx, effTitleTop, gripW, effTitleH, gCol);
-
                 }
 
                 if (sortW > 0) {
@@ -292,9 +286,7 @@ public partial class DataTable {
                     c.DrawGlyphIn(hdrIcon, mIx, effTitleTop, menuIconW, effTitleH, app.Scale(12), mColor);
                 }
 
-                if (colDragging && st.dragCol == i) {
-                    c.FillRect(visX, effTitleTop, visW, effTitleH, sHeaderHover.BgOr(0));
-                }
+                if (colDragging && st.dragCol == i) { c.FillRect(visX, effTitleTop, visW, effTitleH, sHeaderHover.BgOr(0)); }
 
                 c.FillRect(hx + cw, effTitleTop, 1, effTitleH, gridColor);
                 hoi = hoi + 1;
@@ -358,6 +350,5 @@ public partial class DataTable {
             c.DrawText(chX + app.Scale(9),
             Canvas.CenterTextY(chY, chH, fs), dl, sAccent.FgOr(0), fs);
         }
-
     }
 }

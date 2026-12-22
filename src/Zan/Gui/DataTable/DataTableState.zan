@@ -34,9 +34,7 @@ public class DataTableState {
     List<int> colWidths;
     public bool ScaleDefaultWidths;  // 列定义使用逻辑像素，已调整的列宽仍按实际像素保存。
     internal int defaultWidthDpi = 100;
-    internal int DefaultColumnWidth(int width) {
-        return defaultWidthDpi == 100 ? width : width * defaultWidthDpi / 100;
-    }
+    internal int DefaultColumnWidth(int width) { return defaultWidthDpi == 100 ? width : width * defaultWidthDpi / 100; }
     List<int> dispW;
     internal FrameColumnIndex columnIndex;
     // 仅用于选择在哪一轮检查表头，不缓存换行列或行高。
@@ -192,10 +190,7 @@ public class DataTableState {
     }
 
     internal List<ColumnCfRule> EnsureRuleSlots(int count) {
-        if (this.columnRules == null) {
-            this.pendingRuleCount = Math.Max(this.pendingRuleCount, count);
-            return null;
-        }
+        if (this.columnRules == null) { this.pendingRuleCount = Math.Max(this.pendingRuleCount, count); return null; }
         while (this.columnRules.Count < count) { this.columnRules.Add(ColumnCfRule.Create()); }
         return this.columnRules;
     }
@@ -223,9 +218,7 @@ public class DataTableState {
     internal bool cfCalOpen;  // 规则编辑器内嵌日历子页开关
     internal int cfCalTarget; // 0 写回 cfDraftTextA，1 写回 cfDraftTextB
 
-    public bool CfDialogOpen() {
-        return this.cfClearOpen || this.cfEditOpen || this.cfManageOpen;
-    }
+    public bool CfDialogOpen() { return this.cfClearOpen || this.cfEditOpen || this.cfManageOpen; }
 
     // ---- 分页 ----
     bool paged;
@@ -993,9 +986,7 @@ public class DataTableState {
     // 导出进度弹层是否显示中（模态：表体按下/滚轮/按键等
     // 事件路径据此抑制，弹层由 RenderExportUi 最后绘制并
     // 独占处理自己的按钮）。
-    public bool ExportUiOpen() {
-        return this.exportUi != null && this.exportUi.visible;
-    }
+    public bool ExportUiOpen() { return this.exportUi != null && this.exportUi.visible; }
 
     public int HitOrderIndex() { return hitOrder; }
     public int CtxRow() { return ctxRow; }
@@ -1027,10 +1018,7 @@ public class DataTableState {
     // 拒绝正在校验的值。在 `CellValidating` 处理器中调用：
     // 编辑器保持打开并在下方显示 `msg`，不会有写入
     // 到达数据源。
-    public void Reject(string msg) {
-        editRejected = true;
-        editError = msg;
-    }
+    public void Reject(string msg) { editRejected = true; editError = msg; }
 
     // 当前的拒绝信息（上次提交被接受时为“”）。
     public string EditError() { return editError; }

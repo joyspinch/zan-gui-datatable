@@ -69,9 +69,7 @@ internal class PolledGroups {
             GroupRow group = st.groups[this.old];
             this.old++;
             if (siblings != null) { siblings.Add(group); }
-            while (this.nextChange < this.removed.Count && this.removed[this.nextChange] < group.start) {
-                this.nextChange++;
-            }
+            while (this.nextChange < this.removed.Count && this.removed[this.nextChange] < group.start) { this.nextChange++; }
             int end = group.start + group.count;
             if (this.nextChange < this.removed.Count && this.removed[this.nextChange] < end) {
                 if (level + 1 < st.groupCols.Count) {
@@ -148,10 +146,7 @@ internal class PolledGroups {
                 while (this.old < st.groups.Count && st.groups[this.old].level > level) {
                     GroupRow child = st.groups[this.old];
                     this.old++;
-                    if (!changed) {
-                        child.start += shift;
-                        this.groups.Add(child);
-                    }
+                    if (!changed) { child.start += shift; this.groups.Add(child); }
                 }
             }
             start += group.count;

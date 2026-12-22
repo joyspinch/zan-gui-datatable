@@ -8,7 +8,6 @@ namespace Zan.Gui.DataTable;
 // DataTable 条件格式引擎：规则求值（比较/区间/均值/排名/文本/公式/唯一重复/空值/日期/数据条/双三色阶/3-5档图标集）、
 // 抗极值分位数、语义配色预设、整行与分组小计染色、单列多规则叠加、命中即停，以及清除/编辑/管理弹窗编排。
 public partial class DataTable {
-
     // 感知亮度（0..255，按 Rec.601 权重），用于深色主题识别与色阶文字对比度自适应。
     public static int ColorLuminance(int color) {
         int r = (color >> 16) & 255;
@@ -52,9 +51,7 @@ public partial class DataTable {
         "星级评分", "四态告警灯", "五格信号条", "五象限圆饼"
     };
 
-    static int Rgb24(int hex24) {
-        return DataTable.Rgb((hex24 >> 16) & 255, (hex24 >> 8) & 255, hex24 & 255);
-    }
+    static int Rgb24(int hex24) { return DataTable.Rgb((hex24 >> 16) & 255, (hex24 >> 8) & 255, hex24 & 255); }
 
     public static void CfResolveStyle(int stylePreset, int customColor, int customBg,
     out int fgColor, out int bgColor) {
@@ -123,17 +120,13 @@ public partial class DataTable {
                 tier = v < t1 ? 0 : (v < t2 ? 1 : 2);
             } else if (tiers == 4) {
                 tier = v < t1 ? 0 : (v < t2 ? 1 : (v < t3 ? 2 : 3));
-            } else {
-                tier = v < t1 ? 0 : (v < t2 ? 1 : (v < t3 ? 2 : (v < t4 ? 3 : 4)));
-            }
+            } else { tier = v < t1 ? 0 : (v < t2 ? 1 : (v < t3 ? 2 : (v < t4 ? 3 : 4))); }
         } else if (usePercentile && ext != null && ext.hasQuantiles) {
             if (tiers == 3) {
                 tier = v < ext.p33Real ? 0 : (v < ext.p67Real ? 1 : 2);
             } else if (tiers == 4) {
                 tier = v < ext.p25Real ? 0 : (v < ext.p50Real ? 1 : (v < ext.p75Real ? 2 : 3));
-            } else {
-                tier = v < ext.p20Real ? 0 : (v < ext.p40Real ? 1 : (v < ext.p60Real ? 2 : (v < ext.p80Real ? 3 : 4)));
-            }
+            } else { tier = v < ext.p20Real ? 0 : (v < ext.p40Real ? 1 : (v < ext.p60Real ? 2 : (v < ext.p80Real ? 3 : 4))); }
         } else {
             double span = hi - lo;
             if (span > 1.0e-12) {
@@ -262,9 +255,7 @@ public partial class DataTable {
         if (st != null && st.cfExtraRules != null) {
             for (int i = 0; i < st.cfExtraRules.Count; i = i + 1) {
                 ColumnCfRule er = st.cfExtraRules[i];
-                if (er != null && !er.off && !er.paused && er.column == col && er.mode >= 3 && er.mode <= 14) {
-                    return true;
-                }
+                if (er != null && !er.off && !er.paused && er.column == col && er.mode >= 3 && er.mode <= 14) { return true; }
             }
         }
         return false;
@@ -297,16 +288,11 @@ public partial class DataTable {
         string val = rawVal != null ? rawVal : "";
 
         // 13: 为空 / 非空
-        if (mode == 13) {
-            bool blank = TableValue.Blank(val);
-            return rankPct ? !blank : blank;
-        }
+        if (mode == 13) { bool blank = TableValue.Blank(val); return rankPct ? !blank : blank; }
 
         // 11 / 12: 重复值 / 唯一值（读 ComputeColStats 预建的 O(1) 频次表）
         if (mode == 11 || mode == 12) {
-            if (st == null || st.cfValueCounts == null || colIdx < 0 || colIdx >= st.cfValueCounts.Count) {
-                return false;
-            }
+            if (st == null || st.cfValueCounts == null || colIdx < 0 || colIdx >= st.cfValueCounts.Count) { return false; }
             Dict<string, int> freq = st.cfValueCounts[colIdx];
             if (freq == null) { return false; }
             string trimmed = DataTable.TrimSpace(val);
@@ -387,9 +373,7 @@ public partial class DataTable {
         // 5 / 6: 前 / 后 N 项或 N%
         if (mode == 5 || mode == 6) {
             if (st == null || rowIdx < 0 || colIdx < 0 || st.cfRankOffsets == null
-                || colIdx >= st.cfRankOffsets.Count || st.cfRankOffsets[colIdx] < 0) {
-                return false;
-            }
+                || colIdx >= st.cfRankOffsets.Count || st.cfRankOffsets[colIdx] < 0) { return false; }
             double dummy = 0.0;
             if (!TableValue.TryNumber(val, out dummy)) { return false; }
             int opos = DataTable.CfOrderPos(st, rowIdx);
@@ -414,9 +398,7 @@ public partial class DataTable {
             int dA = 0;
             if (ruleText != null && ruleText.Length > 0) {
                 dA = r != null ? r.GetParsedDateTargetCached(ruleText, col.dateOrder) : DataTable.ParseDate(ruleText, col.dateOrder);
-            } else {
-                dA = (int)(hasReal ? valA : (double)threshold);
-            }
+            } else { dA = (int)(hasReal ? valA : (double)threshold); }
             if (dA == DataTable.NoDate()) { return false; }
             if (mode == 3) { return dCell > dA; }
             if (mode == 4) { return dCell < dA; }
@@ -434,9 +416,7 @@ public partial class DataTable {
             && col.formula.Length == 0 && !TableValue.Mixed(col, src)) {
             if (TableValue.Blank(val)) { return false; }
             num = col.decimals > 0 ? src.CellReal(rowIdx, colIdx) : (double)src.CellNum(rowIdx, colIdx);
-        } else if (!TableValue.TryNumber(val, out num)) {
-            return false;
-        }
+        } else if (!TableValue.TryNumber(val, out num)) { return false; }
         if (mode == 7) {
             double a = hasReal ? valA : (double)threshold;
             double b = valB;
@@ -518,25 +498,19 @@ public partial class DataTable {
             if (!pr.off && !pr.paused && pr.mode >= 3 && pr.mode <= 14) {
                 if (DataTable.CfRuleMatchesFast(st, cols, src, dc, colIdx, rowIdx, raw, pr,
                     pr.mode, pr.threshold, pr.valA, pr.valB, pr.hasReal,
-                    pr.text, pr.textOp, pr.rankPct, pr.dynamicAvg)) {
-                    return 0;
-                }
+                    pr.text, pr.textOp, pr.rankPct, pr.dynamicAvg)) { return 0; }
             }
         } else if (!dc.cfPaused && dc.cfMode >= 3 && dc.cfMode <= 14) {
             if (DataTable.CfRuleMatchesFast(st, cols, src, dc, colIdx, rowIdx, raw, null,
                 dc.cfMode, dc.cfThreshold, dc.cfValA, dc.cfValB, dc.cfHasReal,
-                dc.cfText, dc.cfTextOp, dc.cfRankPct, dc.cfDynamicAvg)) {
-                return 0;
-            }
+                dc.cfText, dc.cfTextOp, dc.cfRankPct, dc.cfDynamicAvg)) { return 0; }
         }
         if (st != null && st.cfExtraRules != null) {
             for (int i = 0; i < st.cfExtraRules.Count; i = i + 1) {
                 ColumnCfRule er = st.cfExtraRules[i];
                 if (er == null || er.off || er.paused || er.column != colIdx || er.mode < 3 || er.mode > 14) { continue; }
                 int fg = 0; int bg = 0;
-                if (DataTable.CfEvaluateRuleContext(st, cols, src, dc, colIdx, rowIdx, raw, er, out fg, out bg)) {
-                    return 1 + i;
-                }
+                if (DataTable.CfEvaluateRuleContext(st, cols, src, dc, colIdx, rowIdx, raw, er, out fg, out bg)) { return 1 + i; }
             }
         }
         return 999999;
@@ -653,9 +627,7 @@ public partial class DataTable {
                 numVal = col.decimals > 0 ? src.CellReal(rowIdx, colIdx) : (double)src.CellNum(rowIdx, colIdx);
                 isNum = true;
             }
-        } else {
-            isNum = TableValue.TryNumber(val, out numVal);
-        }
+        } else { isNum = TableValue.TryNumber(val, out numVal); }
         ColumnCfExtents ext = (st != null && st.cfExtents != null && colIdx < st.cfExtents.Count)
             ? st.cfExtents[colIdx] : null;
         double cfLo = ext != null ? ext.minReal : 0.0;
@@ -752,9 +724,7 @@ public partial class DataTable {
             realVal = group.aggregates[colIdx].realValue;
             hasNum = group.aggregates[colIdx].text != null && group.aggregates[colIdx].text.Length > 0;
         }
-        if (!hasNum && displayText != null && displayText.Length > 0) {
-            hasNum = TableValue.TryNumber(displayText, out realVal);
-        }
+        if (!hasNum && displayText != null && displayText.Length > 0) { hasNum = TableValue.TryNumber(displayText, out realVal); }
         if (!hasNum && (displayText == null || displayText.Length == 0)) { return false; }
 
         ColumnCfExtents ext = (st != null && st.cfExtents != null && colIdx < st.cfExtents.Count)
@@ -873,15 +843,9 @@ public partial class DataTable {
             int preset = r.threshold >= 1 && r.threshold <= 11 ? r.threshold : 1;
             desc = DataTable.T("Date: ", "日期: ") + DataTable.DatePresetText(preset);
         }
-        if (r.applyToRow && desc.Length > 0) {
-            desc = desc + " · " + DataTable.T("Row", "整行");
-        }
-        if (r.applyToGroup && desc.Length > 0) {
-            desc = desc + " · Σ";
-        }
-        if (r.stopIfTrue && desc.Length > 0) {
-            desc = desc + " · " + DataTable.T("Stop", "即停");
-        }
+        if (r.applyToRow && desc.Length > 0) { desc = desc + " · " + DataTable.T("Row", "整行"); }
+        if (r.applyToGroup && desc.Length > 0) { desc = desc + " · Σ"; }
+        if (r.stopIfTrue && desc.Length > 0) { desc = desc + " · " + DataTable.T("Stop", "即停"); }
         return desc;
     }
 
@@ -907,9 +871,7 @@ public partial class DataTable {
                 entry.primary.Add(rules[c].Clone());
             } else if (cols != null && c < cols.Count) {
                 entry.primary.Add(ColumnCfRule.FromColumn(cols[c], c));
-            } else {
-                entry.primary.Add(ColumnCfRule.Create());
-            }
+            } else { entry.primary.Add(ColumnCfRule.Create()); }
         }
         if (st.cfExtraRules != null) {
             for (int i = 0; i < st.cfExtraRules.Count; i = i + 1) {
@@ -929,21 +891,15 @@ public partial class DataTable {
             for (int c = 0; c < entry.primary.Count; c = c + 1) {
                 ColumnCfRule cloned = entry.primary[c].Clone();
                 st.cfRules.Add(cloned);
-                if (effCols != null && c < effCols.Count) {
-                    cloned.ApplyToColumn(effCols[c]);
-                }
+                if (effCols != null && c < effCols.Count) { cloned.ApplyToColumn(effCols[c]); }
             }
             if (st.cfExtraRules == null) { st.cfExtraRules = new List<ColumnCfRule>(); }
             st.cfExtraRules.Clear();
-            for (int i = 0; i < entry.extra.Count; i = i + 1) {
-                st.cfExtraRules.Add(entry.extra[i].Clone());
-            }
+            for (int i = 0; i < entry.extra.Count; i = i + 1) { st.cfExtraRules.Add(entry.extra[i].Clone()); }
             st.dirty = true;
             DataTable.InvalidateView(st);
             if (effCols != null) { DataTable.RebuildCfRuleItems(st, effCols, st.cfManageOpen ? st.cfManageFilterCol : -1); }
-        } finally {
-            st.cfUndoRestoring = false;
-        }
+        } finally { st.cfUndoRestoring = false; }
         DataTable.NotifyCfChanged(st);
     }
 
@@ -954,23 +910,15 @@ public partial class DataTable {
         List<DataColumn> effCols = cols != null ? cols : st.activeColumns;
         CfHistoryEntry snap = DataTable.CaptureCfSnapshot(st, effCols);
         if (st.cfUndoStack.Count >= 32) {
-            for (int ui = 1; ui < st.cfUndoStack.Count; ui = ui + 1) {
-                st.cfUndoStack[ui - 1] = st.cfUndoStack[ui];
-            }
+            for (int ui = 1; ui < st.cfUndoStack.Count; ui = ui + 1) { st.cfUndoStack[ui - 1] = st.cfUndoStack[ui]; }
             st.cfUndoStack[st.cfUndoStack.Count - 1] = snap;
-        } else {
-            st.cfUndoStack.Add(snap);
-        }
+        } else { st.cfUndoStack.Add(snap); }
         st.cfRedoStack.Clear();
     }
 
-    public static bool CanUndoCf(DataTableState st) {
-        return st != null && st.cfUndoStack != null && st.cfUndoStack.Count > 0;
-    }
+    public static bool CanUndoCf(DataTableState st) { return st != null && st.cfUndoStack != null && st.cfUndoStack.Count > 0; }
 
-    public static bool CanRedoCf(DataTableState st) {
-        return st != null && st.cfRedoStack != null && st.cfRedoStack.Count > 0;
-    }
+    public static bool CanRedoCf(DataTableState st) { return st != null && st.cfRedoStack != null && st.cfRedoStack.Count > 0; }
 
     public static bool UndoCf(DataTableState st, List<DataColumn> cols = null) {
         if (!DataTable.CanUndoCf(st)) { return false; }
@@ -1064,9 +1012,7 @@ public partial class DataTable {
         if (cols == null) { return; }
         for (int c = 0; c < cols.Count; c = c + 1) {
             if (filterCol >= 0 && c != filterCol) { continue; }
-            if (DataTable.CfConfiguredPrimaryMode(st, cols[c], c) != 0) {
-                st.cfClearItems.Add(new CfClearItem(c, true, -1));
-            }
+            if (DataTable.CfConfiguredPrimaryMode(st, cols[c], c) != 0) { st.cfClearItems.Add(new CfClearItem(c, true, -1)); }
             if (st.cfExtraRules != null) {
                 for (int i = 0; i < st.cfExtraRules.Count; i = i + 1) {
                     ColumnCfRule er = st.cfExtraRules[i];
@@ -1092,9 +1038,7 @@ public partial class DataTable {
         ColumnCfRule r = DataTable.CfItemRule(st, cols, item);
         if (r == null) { return ""; }
         string label = dc.title + " — " + DataTable.CfDescribeRule(r, dc);
-        if (r.paused) {
-            label = label + " [" + DataTable.T("Paused", "已暂停") + "]";
-        }
+        if (r.paused) { label = label + " [" + DataTable.T("Paused", "已暂停") + "]"; }
         return label;
     }
 
@@ -1105,10 +1049,7 @@ public partial class DataTable {
         if (r.mode == 1) { c = r.color != 0 ? r.color : DataTable.Rgb(46, 106, 219); }
         else if (r.mode == 2) { c = r.color2 != 0 ? r.color2 : r.color; }
         else if (r.mode == 15) { c = DataTable.Rgb(42, 164, 102); }
-        else {
-            int bg = 0;
-            r.ResolveStyleCached(out c, out bg);
-        }
+        else { int bg = 0; r.ResolveStyleCached(out c, out bg); }
         return r.paused ? DataTable.ColorAlpha(c, 96) : c;
     }
 
@@ -1142,10 +1083,7 @@ public partial class DataTable {
             CfClearItem it = st.cfClearItems[i];
             if (!all && !it.selected) { continue; }
             if (it.extraIndex >= 0) {
-                if (dropExtra != null && it.extraIndex < dropExtra.Count) {
-                    dropExtra[it.extraIndex] = true;
-                    n = n + 1;
-                }
+                if (dropExtra != null && it.extraIndex < dropExtra.Count) { dropExtra[it.extraIndex] = true; n = n + 1; }
             } else {
                 int col = it.column;
                 while (st.cfRules.Count <= col) { st.cfRules.Add(ColumnCfRule.Create()); }
@@ -1157,10 +1095,7 @@ public partial class DataTable {
         if (dropExtra != null && st.cfExtraRules != null) {
             int w = 0;
             for (int r = 0; r < st.cfExtraRules.Count; r = r + 1) {
-                if (!dropExtra[r]) {
-                    st.cfExtraRules[w] = st.cfExtraRules[r];
-                    w = w + 1;
-                }
+                if (!dropExtra[r]) { st.cfExtraRules[w] = st.cfExtraRules[r]; w = w + 1; }
             }
             while (st.cfExtraRules.Count > w) { st.cfExtraRules.RemoveAt(st.cfExtraRules.Count - 1); }
         }
@@ -1190,9 +1125,7 @@ public partial class DataTable {
             string raw = r.mode == 10 ? "" : DataTable.CellTextRouted(cols, src, rowIdx, col);
             if (DataTable.CfRuleMatchesFast(st, cols, src, dc, col, rowIdx, raw, r,
                 r.mode, r.threshold, r.valA, r.valB, r.hasReal,
-                r.text, r.textOp, r.rankPct, r.dynamicAvg)) {
-                hits = hits + 1;
-            }
+                r.text, r.textOp, r.rankPct, r.dynamicAvg)) { hits = hits + 1; }
         }
         return hits;
     }
@@ -1294,9 +1227,7 @@ public partial class DataTable {
             DataTable.SetCfRuleCore(st, col, extra, false, false);
             st.cfExtraRules[exIdx].CopyFrom(primary);
             st.cfExtraRules[exIdx].column = col;
-        } else {
-            return false;
-        }
+        } else { return false; }
         DataTable.RebuildCfRuleItems(st, cols, st.cfManageOpen ? st.cfManageFilterCol : -1);
         st.dirty = true;
         DataTable.InvalidateView(st);
@@ -1348,18 +1279,11 @@ public partial class DataTable {
         } else if (r.mode == 3 || r.mode == 4 || r.mode == 7 || r.mode == 8) {
             if (dc != null && dc.isDate && r.text.Length > 0) {
                 st.cfDraftTextA = r.text;
-            } else {
-                st.cfDraftTextA = DataTable.CfFormatBound(dc, r.valA, r.hasReal, r.threshold);
-            }
+            } else { st.cfDraftTextA = DataTable.CfFormatBound(dc, r.valA, r.hasReal, r.threshold); }
             if (dc != null && dc.isDate && r.mode == 7 && r.valB > 0.0) {
                 st.cfDraftTextB = DataTable.FormatDate((int)r.valB, 0);
-            } else {
-                st.cfDraftTextB = DataTable.CfFormatBound(dc, r.valB, true, (int)r.valB);
-            }
-        } else {
-            st.cfDraftTextA = "";
-            st.cfDraftTextB = "";
-        }
+            } else { st.cfDraftTextB = DataTable.CfFormatBound(dc, r.valB, true, (int)r.valB); }
+        } else { st.cfDraftTextA = ""; st.cfDraftTextB = ""; }
     }
 
     public static void OpenCfEditor(DataTableState st, List<DataColumn> cols, DataSource src,
@@ -1374,9 +1298,7 @@ public partial class DataTable {
         ColumnCfRule draft = null;
         if (extraIdx >= 0 && st.cfExtraRules != null && extraIdx < st.cfExtraRules.Count) {
             draft = st.cfExtraRules[extraIdx].Clone();
-        } else if (extraIdx == -1 && initialMode == 0) {
-            draft = DataTable.CfEffectiveRule(st, dc, col);
-        }
+        } else if (extraIdx == -1 && initialMode == 0) { draft = DataTable.CfEffectiveRule(st, dc, col); }
         if (draft == null || draft.mode == 0 || (initialMode != 0 && extraIdx < 0)) {
             draft = ColumnCfRule.Create();
             draft.column = col;
@@ -1445,9 +1367,7 @@ public partial class DataTable {
         st.cfCalOpen = false;
         int col = st.cfDraftCol;
         DataColumn dc = (cols != null && col >= 0 && col < cols.Count) ? cols[col] : null;
-        if (r.stylePreset == 0 && newMode >= 3 && newMode <= 14) {
-            r.stylePreset = newMode == 12 ? 3 : 1;
-        }
+        if (r.stylePreset == 0 && newMode >= 3 && newMode <= 14) { r.stylePreset = newMode == 12 ? 3 : 1; }
         if (newMode == 3 || newMode == 4 || newMode == 7) {
             double lo = 0.0; double hi = 0.0;
             double mean = DataTable.ColumnMeanOrZero(st, cols, src, col, out lo, out hi);
@@ -1461,9 +1381,7 @@ public partial class DataTable {
                 r.valA = newMode == 7 ? lo : mean;
                 r.valB = hi;
                 r.hasReal = true;
-            } else if (newMode == 7 && r.valB < r.valA) {
-                r.valB = hi >= r.valA ? hi : r.valA;
-            }
+            } else if (newMode == 7 && r.valB < r.valA) { r.valB = hi >= r.valA ? hi : r.valA; }
         } else if (newMode == 10) {
             if (r.text.Length == 0 || (cols != null && new FormulaExpr(r.text, cols).err)) {
                 double lo = 0.0; double hi = 0.0;
@@ -1482,9 +1400,7 @@ public partial class DataTable {
             int c0 = 0; int cm = 0; int c1 = 0;
             DataTable.CfThreeColorPreset(1, out c0, out cm, out c1);
             r.color = c0; r.color3 = cm; r.color2 = c1;
-        } else if (newMode == 15 && r.hasCustomThresholds) {
-            DataTable.InitDefaultCustomIconThresholds(st, cols, src, col, r);
-        }
+        } else if (newMode == 15 && r.hasCustomThresholds) { DataTable.InitDefaultCustomIconThresholds(st, cols, src, col, r); }
         DataTable.SyncDraftInputsFromRule(st, cols);
     }
 
@@ -1564,10 +1480,7 @@ public partial class DataTable {
             }
         } else if (m == 8) {
             string t = DataTable.TrimSpace(st.cfDraftTextA);
-            if (t.Length == 0) {
-                st.cfDraftError = DataTable.T("Enter a target value", "请输入匹配值");
-                return false;
-            }
+            if (t.Length == 0) { st.cfDraftError = DataTable.T("Enter a target value", "请输入匹配值"); return false; }
             if (dc.isDate && DataTable.ParseDate(t, dc.dateOrder) == DataTable.NoDate()) {
                 st.cfDraftError = DataTable.T("Enter a valid date (YYYY-MM-DD)", "请输入有效日期 (YYYY-MM-DD)");
                 return false;
@@ -1610,10 +1523,7 @@ public partial class DataTable {
                 && TableValue.TryNumber(DataTable.TrimSpace(st.cfDraftTextB), out t2);
             if (ok && tiers >= 4) { ok = TableValue.TryNumber(DataTable.TrimSpace(st.cfDraftTextC), out t3); }
             if (ok && tiers >= 5) { ok = TableValue.TryNumber(DataTable.TrimSpace(st.cfDraftTextD), out t4); }
-            if (!ok) {
-                st.cfDraftError = DataTable.T("Enter valid numeric thresholds", "请输入有效的自定义分档数值阈值");
-                return false;
-            }
+            if (!ok) { st.cfDraftError = DataTable.T("Enter valid numeric thresholds", "请输入有效的自定义分档数值阈值"); return false; }
             r.valA = t1;
             r.valB = t2 >= t1 ? t2 : t1;
             r.valC = tiers >= 4 ? (t3 >= r.valB ? t3 : r.valB) : r.valB;
@@ -1629,21 +1539,14 @@ public partial class DataTable {
         } else if (st.cfDraftExtraIdx == -2) {
             if (DataTable.CfConfiguredPrimaryMode(st, dc, col) == 0) {
                 DataTable.SetCfRule(st, col, r);
-            } else {
-                DataTable.AddCfExtraRule(st, col, r);
-            }
-        } else {
-            DataTable.SetCfRule(st, col, r);
-        }
+            } else { DataTable.AddCfExtraRule(st, col, r); }
+        } else { DataTable.SetCfRule(st, col, r); }
 
         st.dirty = true;
         DataTable.InvalidateView(st);
         st.cfEditOpen = false;
         st.cfCalOpen = false;
-        if (st.cfEditFromManager) {
-            DataTable.RebuildCfRuleItems(st, cols, st.cfManageFilterCol);
-            st.cfManageOpen = true;
-        }
+        if (st.cfEditFromManager) { DataTable.RebuildCfRuleItems(st, cols, st.cfManageFilterCol); st.cfManageOpen = true; }
         return true;
     }
 
@@ -1652,10 +1555,7 @@ public partial class DataTable {
         st.cfEditOpen = false;
         st.cfCalOpen = false;
         st.cfDraftError = "";
-        if (st.cfEditFromManager) {
-            DataTable.RebuildCfRuleItems(st, cols, st.cfManageFilterCol);
-            st.cfManageOpen = true;
-        }
+        if (st.cfEditFromManager) { DataTable.RebuildCfRuleItems(st, cols, st.cfManageFilterCol); st.cfManageOpen = true; }
     }
 
     public static void OpenCfManager(DataTableState st, List<DataColumn> cols, int defaultCol = 0) {
@@ -1676,9 +1576,7 @@ public partial class DataTable {
         DataTable.PushCfUndo(st, cols);
         CfClearItem it = st.cfClearItems[itemIdx];
         if (it.extraIndex >= 0) {
-            if (st.cfExtraRules != null && it.extraIndex < st.cfExtraRules.Count) {
-                st.cfExtraRules.RemoveAt(it.extraIndex);
-            }
+            if (st.cfExtraRules != null && it.extraIndex < st.cfExtraRules.Count) { st.cfExtraRules.RemoveAt(it.extraIndex); }
         } else {
             if (st.cfRules == null) { st.cfRules = new List<ColumnCfRule>(); }
             while (st.cfRules.Count <= it.column) { st.cfRules.Add(ColumnCfRule.Create()); }
@@ -1695,8 +1593,5 @@ public partial class DataTable {
 internal class CfHistoryEntry {
     public List<ColumnCfRule> primary;
     public List<ColumnCfRule> extra;
-    public CfHistoryEntry() {
-        this.primary = new List<ColumnCfRule>();
-        this.extra = new List<ColumnCfRule>();
-    }
+    public CfHistoryEntry() { this.primary = new List<ColumnCfRule>(); this.extra = new List<ColumnCfRule>(); }
 }

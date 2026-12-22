@@ -33,9 +33,7 @@ public class QueryPlanContract {
                 new QueryPlanIssue(QueryPlan.InvalidQuery,
                     "query plan is unavailable", -1, -1));
         }
-        if (!full.IsValid()) {
-            return new QueryPlanContract(null, null, 0, 0, full.Issue());
-        }
+        if (!full.IsValid()) { return new QueryPlanContract(null, null, 0, 0, full.Issue()); }
         List<QueryFilterClause> pushedFilters = new List<QueryFilterClause>();
         List<QueryFilterClause> residualFilters = new List<QueryFilterClause>();
         List<QuerySortClause> pushedSorts = new List<QuerySortClause>();
@@ -51,26 +49,20 @@ public class QueryPlanContract {
             QueryFilterClause clause = full.FilterAt(i);
             if ((supportedMask & QueryCapabilities.Filter) != 0) {
                 pushedFilters.Add(clause);
-            } else {
-                residualFilters.Add(clause);
-            }
+            } else { residualFilters.Add(clause); }
         }
         for (int i = 0; i < full.SortCount(); i = i + 1) {
             QuerySortClause clause = full.SortAt(i);
             if ((supportedMask & QueryCapabilities.Sort) != 0) {
                 pushedSorts.Add(clause);
-            } else {
-                residualSorts.Add(clause);
-            }
+            } else { residualSorts.Add(clause); }
         }
         for (int i = 0; i < full.GroupCount(); i = i + 1) {
             QueryGroupClause clause = new QueryGroupClause(full.GroupColumnAt(i),
                 full.GroupKindAt(i));
             if ((supportedMask & QueryCapabilities.Group) != 0) {
                 pushedGroups.Add(clause);
-            } else {
-                residualGroups.Add(clause);
-            }
+            } else { residualGroups.Add(clause); }
         }
         for (int i = 0; i < full.AggregateCount(); i = i + 1) {
             QueryAggregateClause clause = new QueryAggregateClause(
@@ -78,24 +70,16 @@ public class QueryPlanContract {
                 full.AggregateKindAt(i));
             if ((supportedMask & QueryCapabilities.Aggregate) != 0) {
                 pushedAggregates.Add(clause);
-            } else {
-                residualAggregates.Add(clause);
-            }
+            } else { residualAggregates.Add(clause); }
         }
         if (pushedFilters.Count > 0) { pushedMask = pushedMask + QueryCapabilities.Filter; }
         if (pushedSorts.Count > 0) { pushedMask = pushedMask + QueryCapabilities.Sort; }
         if (pushedGroups.Count > 0) { pushedMask = pushedMask + QueryCapabilities.Group; }
-        if (pushedAggregates.Count > 0) {
-            pushedMask = pushedMask + QueryCapabilities.Aggregate;
-        }
-        if (residualFilters.Count > 0) {
-            residualMask = residualMask + QueryCapabilities.Filter;
-        }
+        if (pushedAggregates.Count > 0) { pushedMask = pushedMask + QueryCapabilities.Aggregate; }
+        if (residualFilters.Count > 0) { residualMask = residualMask + QueryCapabilities.Filter; }
         if (residualSorts.Count > 0) { residualMask = residualMask + QueryCapabilities.Sort; }
         if (residualGroups.Count > 0) { residualMask = residualMask + QueryCapabilities.Group; }
-        if (residualAggregates.Count > 0) {
-            residualMask = residualMask + QueryCapabilities.Aggregate;
-        }
+        if (residualAggregates.Count > 0) { residualMask = residualMask + QueryCapabilities.Aggregate; }
         QueryPlan pushedPlan = QueryPlan.Subset(full, supportedMask,
             pushedFilters, pushedSorts, pushedGroups, pushedAggregates);
         QueryPlan residualPlan = QueryPlan.Subset(full, 0,
@@ -170,7 +154,5 @@ public class QueryPlanContract {
     }
 
     // 远端传输包的 canonical JSON。
-    public string ToJson() {
-        return this.ToJsonValue().ToJson();
-    }
+    public string ToJson() { return this.ToJsonValue().ToJson(); }
 }

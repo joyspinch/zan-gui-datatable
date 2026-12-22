@@ -19,9 +19,7 @@ public partial class DataTable {
         string cur = Lang.Code();
         if (cur != null && cur.Length >= 2) {
             string p2 = cur.Substring(0, 2);
-            if (p2 == "en" || p2 == "EN" || p2 == "En") {
-                return Lang.Tr(key, key);
-            }
+            if (p2 == "en" || p2 == "EN" || p2 == "En") { return Lang.Tr(key, key); }
         }
         return Lang.Tr(key, dflt);
     }
@@ -37,9 +35,7 @@ public partial class DataTable {
     // 跟随操作系统界面语言（zh* 默认中文，en* 自动英文）。
     public static string UseSystemLanguage() {
         string loc = Lang.DetectSystemLocale();
-        if (loc != null && loc != "") {
-            Lang.Set(loc);
-        }
+        if (loc != null && loc != "") { Lang.Set(loc); }
         return Lang.Code();
     }
 

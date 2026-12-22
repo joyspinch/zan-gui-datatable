@@ -81,10 +81,7 @@ public class DataPageCache {
         int stamp = 2147483647;
         for (int i = 0; i < this.entries.Count; i = i + 1) {
             DataPageCacheEntry e = this.entries[i];
-            if (i != excluded && !e.Pinned() && e.LastUse() < stamp) {
-                found = i;
-                stamp = e.LastUse();
-            }
+            if (i != excluded && !e.Pinned() && e.LastUse() < stamp) { found = i; stamp = e.LastUse(); }
         }
         return found;
     }
@@ -93,9 +90,7 @@ public class DataPageCache {
     public int EvictableBytesExcept(int excluded) {
         int total = 0;
         for (int i = 0; i < this.entries.Count; i = i + 1) {
-            if (i != excluded && !this.entries[i].Pinned()) {
-                total = total + this.entries[i].Bytes();
-            }
+            if (i != excluded && !this.entries[i].Pinned()) { total = total + this.entries[i].Bytes(); }
         }
         return total;
     }
@@ -108,10 +103,7 @@ public class DataPageCache {
         int old = this.Find(key);
         int oldBytes = 0;
         bool preservePinned = false;
-        if (old >= 0) {
-            oldBytes = this.entries[old].Bytes();
-            preservePinned = this.entries[old].Pinned();
-        }
+        if (old >= 0) { oldBytes = this.entries[old].Bytes(); preservePinned = this.entries[old].Pinned(); }
         if (this.bytes < oldBytes) { return false; }
         if (byteSize > 2147483647 - (this.bytes - oldBytes)) { return false; }
         int projected = this.bytes - oldBytes + byteSize;
@@ -127,10 +119,7 @@ public class DataPageCache {
             this.entries.RemoveAt(victim);
             if (old > victim) { old = old - 1; }
         }
-        if (old >= 0) {
-            this.bytes = this.bytes - this.entries[old].Bytes();
-            this.entries.RemoveAt(old);
-        }
+        if (old >= 0) { this.bytes = this.bytes - this.entries[old].Bytes(); this.entries.RemoveAt(old); }
         this.clock = this.clock + 1;
         DataPageCacheEntry replacement =
             new DataPageCacheEntry(key, result, byteSize, this.clock);
@@ -141,8 +130,5 @@ public class DataPageCache {
     }
 
     // 清空缓存并归零字节数。
-    public void Clear() {
-        this.entries.Clear();
-        this.bytes = 0;
-    }
+    public void Clear() { this.entries.Clear(); this.bytes = 0; }
 }

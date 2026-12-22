@@ -8,9 +8,7 @@ public partial class DataTable {
     // ---------- 透视视图（表格整体切换为交叉表） ----------
 
     // 表格当前是否处于透视视图。
-    public static bool IsPivotView(DataTableState st) {
-        return st.pivotView;
-    }
+    public static bool IsPivotView(DataTableState st) { return st.pivotView; }
 
     // 把整个表格切换为透视投影：行维度 `rowCol`、列维度
     // `colDim`（-1 = 无第二维度，退化为按行维度的单值汇总列）、
@@ -69,10 +67,7 @@ public partial class DataTable {
     public static void SetPivotAgg(DataTableState st, List<DataColumn> cols, DataSource src, int agg) {
         if (agg < 0 || agg > 4) { agg = 0; }
         st.pivotAgg = agg;
-        if (st.pivotView) {
-            st.pvDirty = true;
-            DataTable.PivotEnsure(st, cols, src);
-        }
+        if (st.pivotView) { st.pvDirty = true; DataTable.PivotEnsure(st, cols, src); }
         DataTable.InvalidateQuery(st);
     }
 
@@ -158,9 +153,7 @@ public partial class DataTable {
         string rk = "";
         if (r >= 0 && r < st.pvRowKeys.Count) { rk = st.pvRowKeys[r]; }
         string ck = "";
-        if (st.pvColDim >= 0 && c >= 1 && c - 1 < st.pvColKeys.Count) {
-            ck = st.pvColKeys[c - 1];
-        }
+        if (st.pvColDim >= 0 && c >= 1 && c - 1 < st.pvColKeys.Count) { ck = st.pvColKeys[c - 1]; }
         if (rk.Length == 0) { return; }
         DataTable.ExitPivot(st);
         DataTable.DrillPin(st, st.pvRowCol, rk);
@@ -234,9 +227,7 @@ public partial class DataTable {
                 for (int fc = 0; fc < cn; fc = fc + 1) {
                     ColFilter flt = of[fc];
                     if (flt.Active() && !DataTable.CellPassesCol(flt, cols[fc],
-                    DataTable.CellTextRouted(cols, src, i, fc), today)) {
-                        pass = false;
-                    }
+                    DataTable.CellTextRouted(cols, src, i, fc), today)) { pass = false; }
                 }
                 if (pass && quick != null) { pass = DataTable.MatchesQuickFilters(quick, ofr, cols, src, i); }
                 if (pass && st.filterTree != null && DataTable.HasFilterTree(st)) {
@@ -283,9 +274,7 @@ public partial class DataTable {
             }
             double fv;
             if (!DataTable.FormulaTryReal(cols, src, row, valCol, out fv)) {
-                if (!TableValue.TryNumber(src.CellText(row, valCol), out fv) && st.pivotAgg != 2) {
-                    ri++; continue;
-                }
+                if (!TableValue.TryNumber(src.CellText(row, valCol), out fv) && st.pivotAgg != 2) { ri++; continue; }
             }
             raw.Add((double)gi);
             raw.Add((double)gj);
@@ -300,10 +289,7 @@ public partial class DataTable {
         List<double> mx = new List<double>();
         List<double> mn = new List<double>();
         int z = 0;
-        while (z < nc2) {
-            sum.Add(0.0); cnt.Add(0); mx.Add(0.0); mn.Add(0.0);
-            z = z + 1;
-        }
+        while (z < nc2) { sum.Add(0.0); cnt.Add(0); mx.Add(0.0); mn.Add(0.0); z = z + 1; }
         while (t + 2 < raw.Count) {
             int gi2 = (int)raw[t];
             int gj2 = (int)raw[t + 1];
@@ -433,9 +419,7 @@ public partial class DataTable {
     }
 
     // 视图列描述（进入视图后由渲染管线作为 cols 使用）。
-    public static List<DataColumn> PivotViewCols(DataTableState st) {
-        return st.pvViewCols;
-    }
+    public static List<DataColumn> PivotViewCols(DataTableState st) { return st.pvViewCols; }
 
     // 渲染管线使用的数据源：包装后的交叉表。
     public static DataSource PivotViewSource(DataTableState st, DataSource src) {

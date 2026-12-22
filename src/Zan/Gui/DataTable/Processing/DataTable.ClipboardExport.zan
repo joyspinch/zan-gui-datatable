@@ -16,9 +16,7 @@ public partial class DataTable {
     public static int MaxI(int a, int b) { if (a > b) { return a; } return b; }
 
     // 当前存在单元格范围选择时为 true。
-    public static bool HasRange(DataTableState st) {
-        return st.rangeR0 >= 0 && st.rangeC0 >= 0;
-    }
+    public static bool HasRange(DataTableState st) { return st.rangeR0 >= 0 && st.rangeC0 >= 0; }
 
     // 当前已有任意选中行（勾选框或范围选中）时为 true。
     public static bool HasSelection(DataTableState st) {
@@ -33,9 +31,7 @@ public partial class DataTable {
     }
 
     // 转义单个 CSV 字段（含逗号、引号或换行时加引号，内嵌引号翻倍）。
-    public static string CsvField(string v) {
-        return DataTableTextMatcher.CsvField(v);
-    }
+    public static string CsvField(string v) { return DataTableTextMatcher.CsvField(v); }
 
     // 计算剪贴板/导出应遍历的列顺序：
     // 优先沿用 VisibleOrder（遵循用户拖拽后的视觉列序并自动跳过隐藏列）；

@@ -9,9 +9,7 @@ namespace Zan.Gui.DataTable;
 public class RowListSource : DataSource {
     public List<DataRow> rows;
 
-    public RowListSource(List<DataRow> rows) {
-        this.rows = rows;
-    }
+    public RowListSource(List<DataRow> rows) { this.rows = rows; }
 
     public override int RowCount() { return this.rows.Count; }
     public override string CellText(int row, int col) { return this.rows[row].At(col); }

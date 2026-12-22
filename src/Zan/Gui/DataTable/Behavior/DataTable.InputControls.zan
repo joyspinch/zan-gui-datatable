@@ -17,10 +17,7 @@ public partial class DataTable {
         checkCursor = idx + 1;
         if (idx < controls.checkPool.Count) {
             checkbox = controls.checkPool[idx];
-        } else {
-            checkbox = new DataTableCheck();
-            controls.checkPool.Add(checkbox);
-        }
+        } else { checkbox = new DataTableCheck(); controls.checkPool.Add(checkbox); }
         if (checkbox.IsChecked() != value) { checkbox.SetChecked(value); }
         if (checkbox.Indeterminate == null || checkbox.Indeterminate.Get() != mixed) { checkbox.Indeterminate = mixed; }
         DataTableVisualTree.LayoutControl(app, st, checkbox, 5, x, y, x, y, size, size);
@@ -123,9 +120,7 @@ public partial class DataTable {
         int order = -1;
         for (int r = 0; r < lay.visRows && lay.start + r < lay.total; r = r + 1) {
             int slot = lay.start + r;
-            if (DataTable.DispKind(st, slot) == 0 && DataTable.DispRowOf(st, slot) == st.editRow) {
-                order = slot; break;
-            }
+            if (DataTable.DispKind(st, slot) == 0 && DataTable.DispRowOf(st, slot) == st.editRow) { order = slot; break; }
         }
         if (order < 0) { return null; }
         FrameColumn column = f.ColumnFor(st.editCol);
@@ -140,10 +135,7 @@ public partial class DataTable {
         int col = DataTable.MaxI(st.rangeC0, st.rangeC1);
         if (row < lay.start || row >= lay.start + lay.visRows || row >= lay.total) { return; }
         FrameColumn column = f.ColumnFor(col);
-        if (column != null) {
-            st.fillHX = column.x + st.dispW[col];
-            st.fillHY = lay.bodyTop + (row - lay.start + 1) * f.rowH;
-        }
+        if (column != null) { st.fillHX = column.x + st.dispW[col]; st.fillHY = lay.bodyTop + (row - lay.start + 1) * f.rowH; }
     }
 }
 
@@ -152,7 +144,5 @@ internal class DataTableCheck : Checkbox {
     // 按父类种类上报：序列化与自动化以 "Checkbox" 识别本控件。
     public override string Kind() { return "Checkbox"; }
     public override int InputFocusCapabilities() { return 0; }
-    protected override Control HitTestCore(int x, int y, int pointerType, List<Control> excludedSubtrees) {
-        return null;
-    }
+    protected override Control HitTestCore(int x, int y, int pointerType, List<Control> excludedSubtrees) { return null; }
 }

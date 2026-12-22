@@ -36,18 +36,14 @@ public class DataTableRowSource : XlsxRowSource {
             if (d == 0) {
                 if (index == 0) {
                     row.Add(XlsxCell.Str(col.title));
-                } else {
-                    row.Add(XlsxCell.Str(""));
-                }
+                } else { row.Add(XlsxCell.Str("")); }
             } else {
                 if (index < d) {
                     string pCur = DataTable.BandPrefix(path, index + 1);
                     bool isSecondary = false;
                     if (pos > 0) {
                         string pPrev = DataTable.BandPrefix(this.cols[ecols[pos - 1]].band, index + 1);
-                        if (pCur == pPrev && pCur != "") {
-                            isSecondary = true;
-                        }
+                        if (pCur == pPrev && pCur != "") { isSecondary = true; }
                     }
                     if (isSecondary) {
                         row.Add(XlsxCell.Str(""));
@@ -58,9 +54,7 @@ public class DataTableRowSource : XlsxRowSource {
                     }
                 } else if (index == d) {
                     row.Add(XlsxCell.Str(col.title));
-                } else {
-                    row.Add(XlsxCell.Str(""));
-                }
+                } else { row.Add(XlsxCell.Str("")); }
             }
         }
     }
@@ -68,10 +62,7 @@ public class DataTableRowSource : XlsxRowSource {
     // index < headerRows 写表头，其余按快照行序逐格写出数据行。
     override bool FillRow(int index, List<XlsxCell> row) {
         int hRows = this.GetHeaderRows();
-        if (index < hRows) {
-            this.FillHeaderRow(index, row);
-            return true;
-        }
+        if (index < hRows) { this.FillHeaderRow(index, row); return true; }
         int ri = this.snap.rows[index - hRows];
         if (this.exportColumns == null) { this.exportColumns = DataTable.ExportCols(this.snap, this.cols); }
         List<int> ecols = this.exportColumns;

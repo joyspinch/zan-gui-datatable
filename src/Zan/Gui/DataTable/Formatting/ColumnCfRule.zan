@@ -78,10 +78,7 @@ public class ColumnCfRule {
     internal int cachedFormulaColCount;
     internal FormulaExpr cachedFormulaExpr;
 
-    public ColumnCfRule() {
-        this.column = -1;
-        this.Reset();
-    }
+    public ColumnCfRule() { this.column = -1; this.Reset(); }
 
     public void InvalidateHotCache() {
         this.cachedStylePreset = -999;
@@ -180,9 +177,7 @@ public class ColumnCfRule {
         return copy;
     }
 
-    public double EffectiveValA() {
-        return this.hasReal ? this.valA : (double)this.threshold;
-    }
+    public double EffectiveValA() { return this.hasReal ? this.valA : (double)this.threshold; }
 
     internal void ResolveStyleCached(out int fg, out int bg) {
         if (this.cachedStylePreset == this.stylePreset
@@ -234,9 +229,7 @@ public class ColumnCfRule {
         if (this.cachedFormulaExpr != null
             && this.cachedFormulaSrc == exprSrc
             && this.cachedFormulaCols == cols
-            && this.cachedFormulaColCount == cnt) {
-            return this.cachedFormulaExpr;
-        }
+            && this.cachedFormulaColCount == cnt) { return this.cachedFormulaExpr; }
         FormulaExpr compiled = new FormulaExpr(exprSrc, cols);
         this.cachedFormulaSrc = exprSrc;
         this.cachedFormulaCols = cols;
@@ -315,7 +308,5 @@ public class ColumnCfRule {
         return r;
     }
 
-    public static ColumnCfRule Create() {
-        return new ColumnCfRule();
-    }
+    public static ColumnCfRule Create() { return new ColumnCfRule(); }
 }

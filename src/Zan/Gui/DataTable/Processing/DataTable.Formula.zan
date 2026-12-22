@@ -138,9 +138,7 @@ public partial class DataTable {
                     double cond = st[base2];
                     bool tc = cond < -1.0e-12 || cond > 1.0e-12;
                     v = tc ? st[base2 + 1] : st[base2 + 2];
-                } else {
-                    return false;
-                }
+                } else { return false; }
                 st[base2] = v;
                 sp = base2 + 1;
             }
@@ -363,9 +361,7 @@ public partial class DataTable {
                         }
                         v = g;
                     }
-                } else {
-                    return false;
-                }
+                } else { return false; }
                 numSt[base2] = v; strSt[base2] = ""; kindSt[base2] = 0; hasNumSt[base2] = true;
                 sp = base2 + 1;
             }
@@ -442,9 +438,7 @@ public partial class DataTable {
     static List<FormulaCacheEntry> sFormulaCacheList;
 
     private static void EnsureFormulaLock() {
-        if (DataTable.sFormulaLock == 0) {
-            DataTable.sFormulaLock = Mutex.Create();
-        }
+        if (DataTable.sFormulaLock == 0) { DataTable.sFormulaLock = Mutex.Create(); }
     }
 
     public static FormulaExpr FormulaExprOf(List<DataColumn> cols, int col) {
@@ -453,9 +447,7 @@ public partial class DataTable {
         if (formula.Length == 0) { return null; }
         DataTable.EnsureFormulaLock();
         Mutex.Lock(DataTable.sFormulaLock);
-        if (DataTable.sFormulaCacheList == null) {
-            DataTable.sFormulaCacheList = new List<FormulaCacheEntry>();
-        }
+        if (DataTable.sFormulaCacheList == null) { DataTable.sFormulaCacheList = new List<FormulaCacheEntry>(); }
         FormulaCacheEntry entry = null;
         for (int ci = 0; ci < DataTable.sFormulaCacheList.Count; ci++) {
             FormulaCacheEntry existing = DataTable.sFormulaCacheList[ci];
@@ -474,9 +466,7 @@ public partial class DataTable {
                     DataTable.sFormulaCacheList[si - 1] = DataTable.sFormulaCacheList[si];
                 }
                 DataTable.sFormulaCacheList[DataTable.sFormulaCacheList.Count - 1] = entry;
-            } else {
-                DataTable.sFormulaCacheList.Add(entry);
-            }
+            } else { DataTable.sFormulaCacheList.Add(entry); }
         }
         FormulaExpr hit = entry.exprs[col];
         Mutex.Unlock(DataTable.sFormulaLock);
@@ -494,10 +484,7 @@ public partial class DataTable {
         Mutex.Lock(DataTable.sFormulaLock);
         if (DataTable.sFormulaCacheList != null) {
             for (int i = 0; i < DataTable.sFormulaCacheList.Count; i++) {
-                if (DataTable.sFormulaCacheList[i].cols == cols) {
-                    DataTable.sFormulaCacheList.RemoveAt(i);
-                    break;
-                }
+                if (DataTable.sFormulaCacheList[i].cols == cols) { DataTable.sFormulaCacheList.RemoveAt(i); break; }
             }
         }
         Mutex.Unlock(DataTable.sFormulaLock);
@@ -506,9 +493,7 @@ public partial class DataTable {
     public static void InvalidateFormulaCache() {
         DataTable.EnsureFormulaLock();
         Mutex.Lock(DataTable.sFormulaLock);
-        if (DataTable.sFormulaCacheList != null) {
-            DataTable.sFormulaCacheList.Clear();
-        }
+        if (DataTable.sFormulaCacheList != null) { DataTable.sFormulaCacheList.Clear(); }
         Mutex.Unlock(DataTable.sFormulaLock);
     }
 }

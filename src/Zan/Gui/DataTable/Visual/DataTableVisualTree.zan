@@ -34,10 +34,7 @@ internal partial class DataTableVisualTree {
     weak DataSource inputSource;
     int columnCount;
 
-    internal void InputChanged() {
-        this.inputChanged = true;
-        this.navigationFocusSequence = -1;
-    }
+    internal void InputChanged() { this.inputChanged = true; this.navigationFocusSequence = -1; }
 
     // 路由在按键分派结束时会多次定位焦点。仅在同一事件内复用宿主焦点，
     // 保留 inputChanged，让下一次真实输入、命中测试或布局正常刷新。
@@ -119,9 +116,7 @@ internal partial class DataTableVisualTree {
         return true;
     }
 
-    internal bool ContainsPrepared(DataTableState st, Control child) {
-        return this.Current(st) && this.visible.Contains(child);
-    }
+    internal bool ContainsPrepared(DataTableState st, Control child) { return this.Current(st) && this.visible.Contains(child); }
 
     internal void Prepare(App app, List<DataColumn> cols, DataSource src, DataTableState st) {
         Control host = this.owner;
@@ -137,19 +132,14 @@ internal partial class DataTableVisualTree {
             nextVisible.Clear();
             this.visible = nextVisible;
             this.slots.Clear();
-        } else {
-            this.visible = new List<Control>();
-            this.slots = new List<DataTableVisualSlot>();
-        }
+        } else { this.visible = new List<Control>(); this.slots = new List<DataTableVisualSlot>(); }
         this.cellRows = null;
         if (this.hitClips == null) { this.hitClips = new Dictionary<Control, Rect>(); }
         else { this.hitClips.Clear(); }
         if (this.clip == null || this.clipShared) {
             this.clip = new Rect(host.bx, host.by, host.bw, host.bh);
             this.clipShared = false;
-        } else {
-            this.clip.Set(host.bx, host.by, host.bw, host.bh);
-        }
+        } else { this.clip.Set(host.bx, host.by, host.bw, host.bh); }
         DataTableVisualTree previousTree = st != null ? st.visualTree : null;
         List<Control> previousDetails = st != null ? st.activeDetails : null;
         Control previousOwner = st != null ? st.ownerControl : null;
@@ -195,14 +185,9 @@ internal partial class DataTableVisualTree {
                     this.PrepareRegions(app, st, cols, src, this.frame, this.body);
                     if (this.generation != current) { return; }
                     this.PrepareTextFields(app, st, cols, src, this.frame, this.body);
-                } finally {
-                    this.EndRegionsFrame(st);
-                }
+                } finally { this.EndRegionsFrame(st); }
                 if (this.generation != current) { return; }
-            } else {
-                this.frame = null;
-                this.body = null;
-            }
+            } else { this.frame = null; this.body = null; }
             if (!this.Reconcile(current)) { return; }
             this.columns = cols;
             this.source = src;
@@ -227,9 +212,7 @@ internal partial class DataTableVisualTree {
                 } else { st.activeDetails = this.visible; }
             }
         }
-        if (!previousPreparing && this.generation == current && this.Current(st)) {
-            this.PrepareInputMenus(app);
-        }
+        if (!previousPreparing && this.generation == current && this.Current(st)) { this.PrepareInputMenus(app); }
     }
 
     internal void Paint(App app, List<DataColumn> cols, DataSource src, DataTableState st) {
@@ -283,10 +266,7 @@ internal partial class DataTableVisualTree {
         for (int i = 0; complete && i < desired.Count; i++) {
             if (desired[i].parent != host) { complete = false; }
         }
-        if (complete) {
-            host.ReorderChildren(desired);
-            return this.generation == current;
-        }
+        if (complete) { host.ReorderChildren(desired); return this.generation == current; }
         for (int i = 0; i < desired.Count; i = i + 1) {
             Control child = desired[i];
             if (child.parent == host && host.IndexOf(child) != i) { host.MoveChild(child, i); }
@@ -365,10 +345,7 @@ internal partial class DataTableVisualTree {
         int ay = y;
         int ah = h;
         if (kind == 0 && child.prefH > 0 && child.prefH < h
-            && child.StyleDisplay() != 1 && child.StyleDisplay() != 4) {
-            ay = y + (h - child.prefH) / 2;
-            ah = child.prefH;
-        }
+            && child.StyleDisplay() != 1 && child.StyleDisplay() != 4) { ay = y + (h - child.prefH) / 2; ah = child.prefH; }
         child.Arrange(x, ay, w, ah);
         if (!DataTableVisualTree.IsCurrentRender(st)) { return false; }
         // 表体单元格由调用方按视口位置登记。这里只保留明细、浮层和文本框。

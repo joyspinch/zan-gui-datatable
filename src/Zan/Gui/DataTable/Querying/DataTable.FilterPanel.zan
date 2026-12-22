@@ -44,15 +44,11 @@ public partial class DataTable {
         if (st.filters.Count < cn) { cn = st.filters.Count; }
         for (int c = 0; c < cn; c = c + 1) {
             string d = DataTable.DescribeColFilter(st.filters[c]);
-            if (d.Length > 0) {
-                chips.Add(FilterChip.Make(0, c, DataTable.ColTitle(cols, c) + ": " + d));
-            }
+            if (d.Length > 0) { chips.Add(FilterChip.Make(0, c, DataTable.ColTitle(cols, c) + ": " + d)); }
         }
         if (st.showFilterRow) { DataTable.AppendQuickChips(chips, cols, st.filterRowText, 1); }
         string tree = DataTable.DescribeFilterTree(st, 80);
-        if (tree.Length > 0) {
-            chips.Add(FilterChip.Make(2, -1, tree));
-        }
+        if (tree.Length > 0) { chips.Add(FilterChip.Make(2, -1, tree)); }
         return chips;
     }
 
@@ -77,19 +73,13 @@ public partial class DataTable {
     // 视图下连“进入前”的原始条件一起清并触发重物化）。
     // 透视视图本身是视图形态而非筛选条件，不在此列。
     public static void ClearAllFilters(DataTableState st) {
-        for (int c = 0; c < st.filters.Count; c = c + 1) {
-            st.filters[c].Reset();
-        }
-        for (int r = 0; r < st.filterRowText.Count; r = r + 1) {
-            st.filterRowText[r] = "";
-        }
+        for (int c = 0; c < st.filters.Count; c = c + 1) { st.filters[c].Reset(); }
+        for (int r = 0; r < st.filterRowText.Count; r = r + 1) { st.filterRowText[r] = ""; }
         if (st.pivotView && st.pvSavedFilterRowText != null) {
             for (int r = 0; r < st.pvSavedFilterRowText.Count; r++) { st.pvSavedFilterRowText[r] = ""; }
         }
         if (st.pivotView && st.pvSavedFilters != null) {
-            for (int oc = 0; oc < st.pvSavedFilters.Count; oc = oc + 1) {
-                st.pvSavedFilters[oc].Reset();
-            }
+            for (int oc = 0; oc < st.pvSavedFilters.Count; oc = oc + 1) { st.pvSavedFilters[oc].Reset(); }
             st.pvDirty = true;
         }
         if (DataTable.HasFilterTree(st)) { DataTable.SetFilterTree(st, null); }
@@ -121,17 +111,11 @@ public partial class DataTable {
         int kind = chip.Kind();
         if (kind == 0) {
             int col = chip.Col();
-            if (col >= 0 && col < st.filters.Count) {
-                st.filters[col].Reset();
-                DataTable.InvalidateQuery(st);
-            }
+            if (col >= 0 && col < st.filters.Count) { st.filters[col].Reset(); DataTable.InvalidateQuery(st); }
         } else if (kind == 1 || (kind == 5 && st.pivotView)) {
             int col2 = chip.Col();
             List<string> text = kind == 5 ? st.pvSavedFilterRowText : st.filterRowText;
-            if (text != null && col2 >= 0 && col2 < text.Count) {
-                text[col2] = "";
-                DataTable.InvalidateQuery(st);
-            }
+            if (text != null && col2 >= 0 && col2 < text.Count) { text[col2] = ""; DataTable.InvalidateQuery(st); }
         } else if (kind == 2) {
             DataTable.SetFilterTree(st, null);
             if (st.pivotView) { st.pvDirty = true; }
@@ -155,14 +139,10 @@ public partial class DataTable {
         int kind = chip.Kind();
         if (kind == 0) {
             int col = chip.Col();
-            if (col >= 0 && col < cols.Count) {
-                DataTable.OpenFilterMenu(st, cols, src, col);
-            }
+            if (col >= 0 && col < cols.Count) { DataTable.OpenFilterMenu(st, cols, src, col); }
         } else if (kind == 1) {
             int col2 = chip.Col();
-            if (col2 >= 0 && col2 < cols.Count) {
-                st.filterRowFocusCol = col2;
-            }
+            if (col2 >= 0 && col2 < cols.Count) { st.filterRowFocusCol = col2; }
         } else if (kind == 3) {
             // 重建需要原始列与源；芯片渲染时拿到的已是
             // 视图列，这里回退到进入视图时保存的引用，

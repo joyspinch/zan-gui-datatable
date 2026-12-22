@@ -34,54 +34,38 @@ public class IdTreeAdapter : TreeAdapter {
         this.childIndices.Clear();
         this.parentIndices.Clear();
 
-        for (int i = 0; i < count; i = i + 1) {
-            this.childIndices.Add(new List<int>());
-            this.parentIndices.Add(0 - 1);
-        }
+        for (int i = 0; i < count; i = i + 1) { this.childIndices.Add(new List<int>()); this.parentIndices.Add(0 - 1); }
 
         // 建立 id -> row 映射
         Dict<string, int> idToRow = new Dict<string, int>();
         for (int r = 0; r < count; r = r + 1) {
             string idVal = src.CellText(r, this.idCol).Trim();
-            if (idVal.Length > 0) {
-                idToRow[idVal] = r;
-            }
+            if (idVal.Length > 0) { idToRow[idVal] = r; }
         }
 
         // 建立树形父子关系
         for (int r2 = 0; r2 < count; r2 = r2 + 1) {
             string pVal = src.CellText(r2, this.parentCol).Trim();
             int pRow = -1;
-            if (pVal.Length > 0 && pVal != "0" && pVal != "-1" && idToRow.ContainsKey(pVal)) {
-                pRow = idToRow[pVal];
-            }
+            if (pVal.Length > 0 && pVal != "0" && pVal != "-1" && idToRow.ContainsKey(pVal)) { pRow = idToRow[pVal]; }
             if (pRow >= 0 && pRow != r2) {
                 this.parentIndices[r2] = pRow;
                 this.childIndices[pRow].Add(r2);
-            } else {
-                this.rootIndices.Add(r2);
-            }
+            } else { this.rootIndices.Add(r2); }
         }
     }
 
-    override int RootCount(DataSource src) {
-        this.EnsureIndex(src);
-        return this.rootIndices.Count;
-    }
+    override int RootCount(DataSource src) { this.EnsureIndex(src); return this.rootIndices.Count; }
 
     override int RootAt(DataSource src, int i) {
         this.EnsureIndex(src);
-        if (i >= 0 && i < this.rootIndices.Count) {
-            return this.rootIndices[i];
-        }
+        if (i >= 0 && i < this.rootIndices.Count) { return this.rootIndices[i]; }
         return -1;
     }
 
     override int ChildCount(DataSource src, int row) {
         this.EnsureIndex(src);
-        if (row >= 0 && row < this.childIndices.Count) {
-            return this.childIndices[row].Count;
-        }
+        if (row >= 0 && row < this.childIndices.Count) { return this.childIndices[row].Count; }
         return 0;
     }
 
@@ -89,18 +73,14 @@ public class IdTreeAdapter : TreeAdapter {
         this.EnsureIndex(src);
         if (row >= 0 && row < this.childIndices.Count) {
             List<int> kids = this.childIndices[row];
-            if (index >= 0 && index < kids.Count) {
-                return kids[index];
-            }
+            if (index >= 0 && index < kids.Count) { return kids[index]; }
         }
         return -1;
     }
 
     override int ParentOf(DataSource src, int row) {
         this.EnsureIndex(src);
-        if (row >= 0 && row < this.parentIndices.Count) {
-            return this.parentIndices[row];
-        }
+        if (row >= 0 && row < this.parentIndices.Count) { return this.parentIndices[row]; }
         return -1;
     }
 }

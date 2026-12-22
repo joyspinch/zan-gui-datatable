@@ -11,9 +11,7 @@ namespace Zan.Gui.DataTable;
 // 所以不用接口探测。
 public partial class DataTable {
     // 远端普通单元格更新保留本地输入，提交和撤销仍逐格比对新源值。
-    public static bool PollSource(DataTableState st, DataSource src) {
-        return DataTable.PollSourceCore(st, src, true);
-    }
+    public static bool PollSource(DataTableState st, DataSource src) { return DataTable.PollSourceCore(st, src, true); }
 
     // 准备帧时窗口已锁定本帧裁剪区，由 PrepareFrame 安排下一次完整绘制。
     internal static bool PollSourceCore(DataTableState st, DataSource src, bool beforeFrame) {
@@ -61,9 +59,7 @@ public partial class DataTable {
         if (src == null || batch == null) { return null; }
         // cell 增量按稳定 Field 名寻址：列列表在手时自动安装
         // 查找委托，调用方无需手动配置。
-        if (cols != null && cols.Count > 0) {
-            DataTable.SetCellFieldLookup(src, DataTable.FieldLookupOf(cols));
-        }
+        if (cols != null && cols.Count > 0) { DataTable.SetCellFieldLookup(src, DataTable.FieldLookupOf(cols)); }
         DeltaResult result = src.ApplyDeltas(batch);
         if (result == null) { return null; }
         // 源已刷新：键快照、选择模型、显示模型与新数据对齐。
@@ -78,9 +74,7 @@ public partial class DataTable {
             if (cols != null) { DataTable.EnsureInit(st, cols, src); }
             DataTable.RebuildRowKeys(st, src);
             for (int i = 0; i < held.Count; i = i + 1) {
-                if (DataTable.RowIndexOfKey(st, src, RowKey.Of(held[i])) < 0) {
-                    gone.Add(held[i]);
-                }
+                if (DataTable.RowIndexOfKey(st, src, RowKey.Of(held[i])) < 0) { gone.Add(held[i]); }
             }
             for (int i = 0; i < gone.Count; i = i + 1) { sel.ForgetKey(gone[i]); }
             DataTable.ClearUndo(st);
@@ -96,9 +90,7 @@ public partial class DataTable {
                                    DataSource src, List<DeltaOp> ops) {
         if (ops == null) { return null; }
         DeltaBatch batch = DeltaBatch.Create();
-        for (int i = 0; i < ops.Count; i = i + 1) {
-            batch.Add(ops[i]);
-        }
+        for (int i = 0; i < ops.Count; i = i + 1) { batch.Add(ops[i]); }
         return DataTable.ApplyDeltas(st, cols, src, batch);
     }
 }

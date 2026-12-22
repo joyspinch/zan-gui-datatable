@@ -22,10 +22,7 @@ public partial class DataTable {
         }
         while (st.filters.Count < cols.Count) { st.filters.Add(new ColFilter()); }
         int a = st.aggMode.Count;
-        while (a < cols.Count) {
-            st.aggMode.Add(cols[a].summary);
-            a = a + 1;
-        }
+        while (a < cols.Count) { st.aggMode.Add(cols[a].summary); a = a + 1; }
         while (st.summaryText.Count < cols.Count) { st.summaryText.Add(""); }
         while (st.aggValue.Count < cols.Count) { st.aggValue.Add(0); }
         while (st.aggReal.Count < cols.Count) { st.aggReal.Add(0.0); }
@@ -62,18 +59,13 @@ public partial class DataTable {
                 if (cols[mc].cfMode != rule.mode || cols[mc].cfDynamicAvg != rule.dynamicAvg
                     || cols[mc].cfRankPct != rule.rankPct || cols[mc].cfThreshold != rule.threshold
                     || cols[mc].cfPaused != rule.paused || cols[mc].cfUsePercentile != rule.usePercentile
-                    || cols[mc].cfApplyRow != rule.applyToRow) {
-                    st.dirty = true;
-                }
+                    || cols[mc].cfApplyRow != rule.applyToRow) { st.dirty = true; }
                 rule.ApplyToColumn(cols[mc]);
             }
         }
         while (st.colHidden.Count < cols.Count) { st.colHidden.Add(false); }
         int fz = st.colFreeze.Count;
-        while (fz < cols.Count) {
-            st.colFreeze.Add(cols[fz].freeze);
-            fz = fz + 1;
-        }
+        while (fz < cols.Count) { st.colFreeze.Add(cols[fz].freeze); fz = fz + 1; }
         while (st.filterRowText.Count < cols.Count) { st.filterRowText.Add(""); }
         // 已核对过的用户列序无需重新分配登记表。原地改序时仍走完整补列逻辑。
         if (st.columnIndex != null && st.columnIndex.CoversOrder(st.colOrder, cols.Count)) { return; }
@@ -131,20 +123,13 @@ public partial class DataTable {
                             r.columnField = f;
                             rebound[dst] = r;
                             if (dst != i) { anyMoved = true; }
-                        } else {
-                            anyMoved = true;
-                        }
+                        } else { anyMoved = true; }
                     } else if (i < cols.Count) {
                         r.column = i;
                         rebound[i] = r;
-                    } else {
-                        anyMoved = true;
-                    }
+                    } else { anyMoved = true; }
                 }
-                if (anyMoved || oldRules.Count != cols.Count) {
-                    st.cfRules = rebound;
-                    st.dirty = true;
-                }
+                if (anyMoved || oldRules.Count != cols.Count) { st.cfRules = rebound; st.dirty = true; }
             }
             if (st.cfExtraRules != null && st.cfExtraRules.Count > 0) {
                 int w = 0;
@@ -162,24 +147,18 @@ public partial class DataTable {
                             er.columnField = f;
                             st.cfExtraRules[w] = er;
                             w = w + 1;
-                        } else {
-                            anyExtraChanged = true;
-                        }
+                        } else { anyExtraChanged = true; }
                     } else if (er.column >= 0 && er.column < cols.Count) {
                         st.cfExtraRules[w] = er;
                         w = w + 1;
-                    } else {
-                        anyExtraChanged = true;
-                    }
+                    } else { anyExtraChanged = true; }
                 }
                 while (st.cfExtraRules.Count > w) { st.cfExtraRules.RemoveAt(st.cfExtraRules.Count - 1); }
                 if (anyExtraChanged) { st.dirty = true; }
             }
         }
         st.cfLastFields.Clear();
-        for (int c = 0; c < cols.Count; c = c + 1) {
-            st.cfLastFields.Add(cols[c].field != null ? cols[c].field : "");
-        }
+        for (int c = 0; c < cols.Count; c = c + 1) { st.cfLastFields.Add(cols[c].field != null ? cols[c].field : ""); }
     }
 
     // 首帧/每次重绑定前的状态对齐：初始化选择列表、按当前列集
@@ -190,9 +169,7 @@ public partial class DataTable {
         if (st.virtualRows != sparse || (sparse && st.virtualCount != src.RowCount())) {
             if (st.virtualRows && !sparse && st.selectionModelAuthoritative) {
                 st.selected.Clear();
-                for (int row = 0; row < src.RowCount(); row = row + 1) {
-                    st.selected.Add(DataTable.IsSelected(st, src, row));
-                }
+                for (int row = 0; row < src.RowCount(); row = row + 1) { st.selected.Add(DataTable.IsSelected(st, src, row)); }
                 st.selectedRev = st.selectedRev + 1;
             }
             st.virtualRows = sparse;
@@ -209,10 +186,7 @@ public partial class DataTable {
                 st.selected.Clear();
                 st.selectionModelAuthoritative = false;
                 st.selectedRev++;
-            } else if (st.positions.size != rows) {
-                st.positions = st.positions.Resize(rows);
-                st.selectedRev++;
-            }
+            } else if (st.positions.size != rows) { st.positions = st.positions.Resize(rows); st.selectedRev++; }
         } else if (st.positions != null) {
             // 安装业务键提供器时，保留现有勾选以便 SyncSelectionModel 首次导入。
             st.selected.Clear();
@@ -223,10 +197,7 @@ public partial class DataTable {
             st.selectedRev++;
             st.selectionSyncRevision = -1;
         }
-        if (!st.inited) {
-            st.inited = true;
-            st.dirty = true;
-        }
+        if (!st.inited) { st.inited = true; st.dirty = true; }
         bool colsChanged = st.columnCount != cols.Count;
         DataTable.EnsureColumnSlots(st, cols);
         if (colsChanged) {
@@ -236,9 +207,7 @@ public partial class DataTable {
             // 结果失效，不能依赖下一次偶然重绘。
             if (st.columnCount >= 0 && st.inited && st.rowKeysRevision >= 0) {
                 DataTable.InvalidateQuery(st);
-            } else {
-                st.dirty = true;
-            }
+            } else { st.dirty = true; }
         }
         while (!sparse && st.positions == null && st.selected.Count < src.RowCount()) { st.selected.Add(false); st.selectedRev = st.selectedRev + 1; }
         // 列数变化时列引用可能重新绑定。公式文本由 FormulaExprOf 按需核对。
@@ -292,10 +261,7 @@ public partial class DataTable {
     // 超预算组的后续单元格仍写入并推进版本，省去日志对象和规范化回读。
     internal static void JournalCell(DataTableState st, DataSource src, int row, int col, string before, bool atomic) {
         if (st.undoing) { return; }
-        if (st.undoState.SkippingGroup()) {
-            st.contentRevision = st.contentRevision + 1;
-            return;
-        }
+        if (st.undoState.SkippingGroup()) { st.contentRevision = st.contentRevision + 1; return; }
         RowEdit entry = RowEdit.Cell(row, col, before, src.CellEditText(row, col));
         entry.atomic = atomic;
         BackgroundQuerySource background = src as BackgroundQuerySource;
@@ -317,9 +283,7 @@ public partial class DataTable {
 
     // 日志还能承受的 Ctrl+Z 次数。分组条目
     // 只计一次，因为它们会一起回退。
-    public static int UndoDepth(DataTableState st) {
-        return st.historyDepth;
-    }
+    public static int UndoDepth(DataTableState st) { return st.historyDepth; }
 
     public static void ResetSchema(DataTableState st) {
         DataTable.ResetBinding(st);
@@ -384,9 +348,7 @@ public partial class DataTable {
         DataTable.InvalidateData(st);
     }
 
-    public static void ClearUndo(DataTableState st) {
-        st.undoState.ClearHistory();
-    }
+    public static void ClearUndo(DataTableState st) { st.undoState.ClearHistory(); }
 
     // 在数据索引 `at` 处插入空行并选中它。返回新行的索引，
     // 源拒绝时返回 -1。
@@ -430,9 +392,7 @@ public partial class DataTable {
     // 但快照仍保持与列数对齐）。
     public static List<string> RowCells(DataSource src, List<DataColumn> cols, int row) {
         List<string> out2 = new List<string>();
-        for (int c = 0; c < cols.Count; c = c + 1) {
-            out2.Add(src.CellEditText(row, c));
-        }
+        for (int c = 0; c < cols.Count; c = c + 1) { out2.Add(src.CellEditText(row, c)); }
         return out2;
     }
 
@@ -456,9 +416,7 @@ public partial class DataTable {
 
         // 已删除的业务键从选择模型中移除；全选模式不新增排除项
         // （删除的行不应在未来同键行上复活为排除状态）。
-        if (deletedKey != null && st.selectionModel != null) {
-            st.selectionModel.ForgetKey(deletedKey.Canonical());
-        }
+        if (deletedKey != null && st.selectionModel != null) { st.selectionModel.ForgetKey(deletedKey.Canonical()); }
         DataTable.ShiftExpandedOnDelete(st, at);
         if (at < st.selected.Count) { st.selected.RemoveAt(at); st.selectedRev = st.selectedRev + 1; }
         if (invalidateNow) { DataTable.InvalidateData(st); }
@@ -493,18 +451,13 @@ public partial class DataTable {
         List<int> toDelete = new List<int>();
         List<RowKey> toDeleteKeys = new List<RowKey>();
         for (int i = 0; i < total; i = i + 1) {
-            if (DataTable.IsSelected(st, src, i)) {
-                toDelete.Add(i);
-                toDeleteKeys.Add(DataTable.RowKeyAt(st, src, i));
-            }
+            if (DataTable.IsSelected(st, src, i)) { toDelete.Add(i); toDeleteKeys.Add(DataTable.RowKeyAt(st, src, i)); }
         }
         if (toDelete.Count == 0) { return 0; }
         DataTable.BeginUndoGroup(st);
         int gone = 0;
         for (int j = toDelete.Count - 1; j >= 0; j = j - 1) {
-            if (DataTable.DeleteRowCore(st, cols, src, toDelete[j], toDeleteKeys[j], false)) {
-                gone = gone + 1;
-            }
+            if (DataTable.DeleteRowCore(st, cols, src, toDelete[j], toDeleteKeys[j], false)) { gone = gone + 1; }
         }
         if (gone > 0) { DataTable.InvalidateData(st); }
         DataTable.EndUndoGroup(st);
@@ -591,10 +544,7 @@ public partial class DataTable {
             if (group == 0) { break; }
         }
         bool accepted = snapshot ? background.ApplySnapshot(batch, true) : src.TryApplyCells(batch);
-        if (!accepted) {
-            st.editError = DataTable.T("Data changed or write refused", "数据已变化或写入被拒绝");
-            return false;
-        }
+        if (!accepted) { st.editError = DataTable.T("Data changed or write refused", "数据已变化或写入被拒绝"); return false; }
         for (int i = 0; i < batch.Count; i = i + 1) {
             RowEdit e = fromLog[fromLog.Count - 1];
             fromLog.RemoveAt(fromLog.Count - 1);
@@ -744,9 +694,7 @@ public partial class DataTable {
             // 撤销删除 = 逐单元格恢复该行
             int at = DataTable.InsertRow(st, cols, src, e.row);
             if (at >= 0) {
-                for (int c = 0; c < cols.Count && c < e.cells.Count; c = c + 1) {
-                    src.SetCell(at, c, e.cells[c]);
-                }
+                for (int c = 0; c < cols.Count && c < e.cells.Count; c = c + 1) { src.SetCell(at, c, e.cells[c]); }
             }
         } else if (e.kind == 3) {
             // 撤销行重排 = 把 to 移回 from
@@ -778,9 +726,7 @@ public partial class DataTable {
     }
 
     // 获取置顶固定行数量：
-    public static int PinnedTopRowCount(DataTableState st) {
-        return st.pinnedTopRows != null ? st.pinnedTopRows.Count : 0;
-    }
+    public static int PinnedTopRowCount(DataTableState st) { return st.pinnedTopRows != null ? st.pinnedTopRows.Count : 0; }
 
     // 获取置底固定行数量：
     public static int PinnedBottomRowCount(DataTableState st) {
@@ -794,14 +740,10 @@ public partial class DataTable {
         DataTable.InvalidateView(st);
     }
 
-    public static CellSpanProvider GetCellSpanProvider(DataTableState st) {
-        return st.spanProvider;
-    }
+    public static CellSpanProvider GetCellSpanProvider(DataTableState st) { return st.spanProvider; }
 
     public static void AddCellSpan(DataTableState st, int row, int col, int rowSpan, int colSpan) {
-        if (st.spanProvider == null || !(st.spanProvider is TableSpanModel)) {
-            st.spanProvider = new TableSpanModel();
-        }
+        if (st.spanProvider == null || !(st.spanProvider is TableSpanModel)) { st.spanProvider = new TableSpanModel(); }
         TableSpanModel model = (TableSpanModel)st.spanProvider;
         model.AddSpan(row, col, rowSpan, colSpan);
         DataTable.InvalidateView(st);
@@ -822,9 +764,7 @@ public partial class DataTable {
         DataTable.InvalidateQuery(st);
     }
 
-    public static CustomSummaryProvider GetCustomSummaryProvider(DataTableState st) {
-        return st.customSummaryProvider;
-    }
+    public static CustomSummaryProvider GetCustomSummaryProvider(DataTableState st) { return st.customSummaryProvider; }
 
     // ---------- 空状态与加载状态插槽控件 (Empty & Loading Overlay Widgets) ----------
 
@@ -833,18 +773,14 @@ public partial class DataTable {
         DataTable.InvalidateView(st);
     }
 
-    public static Control GetEmptyWidget(DataTableState st) {
-        return st.emptyWidget;
-    }
+    public static Control GetEmptyWidget(DataTableState st) { return st.emptyWidget; }
 
     public static void SetLoadingWidget(DataTableState st, Control widget) {
         st.loadingWidget = widget;
         DataTable.InvalidateView(st);
     }
 
-    public static Control GetLoadingWidget(DataTableState st) {
-        return st.loadingWidget;
-    }
+    public static Control GetLoadingWidget(DataTableState st) { return st.loadingWidget; }
 
     // ---------- 选区单元格一键批量清空 (Clear Selection Cells) ----------
 
@@ -864,18 +800,11 @@ public partial class DataTable {
         DataTable.InvalidateView(st);
     }
 
-    public static GroupDisplayFormatter GetGroupFormatter(DataTableState st) {
-        return st.groupFormatter;
-    }
+    public static GroupDisplayFormatter GetGroupFormatter(DataTableState st) { return st.groupFormatter; }
 
     // ---------- 整行业务样式条件规则 (RowStyleFunc & RowStyle) ----------
 
-    public static void SetRowStyleFunc(DataTableState st, RowStyleFunc fn) {
-        st.rowStyleFunc = fn;
-        DataTable.InvalidateView(st);
-    }
+    public static void SetRowStyleFunc(DataTableState st, RowStyleFunc fn) { st.rowStyleFunc = fn; DataTable.InvalidateView(st); }
 
-    public static RowStyleFunc GetRowStyleFunc(DataTableState st) {
-        return st.rowStyleFunc;
-    }
+    public static RowStyleFunc GetRowStyleFunc(DataTableState st) { return st.rowStyleFunc; }
 }

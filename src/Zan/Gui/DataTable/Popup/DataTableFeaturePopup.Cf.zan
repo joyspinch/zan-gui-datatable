@@ -181,9 +181,7 @@ internal partial class DataTableFeaturePopup {
                 int calBtnW = app.Scale(28);
                 InputAt("cf-val-a", state.cfDraftTextA, "YYYY-MM-DD", 30, p, cy, inner - calBtnW - gap, box);
                 ButtonAt("cf-pick-a", "", 87, 1, p + inner - calBtnW, cy, calBtnW, box, false, "calendar");
-            } else {
-                InputAt("cf-val-a", state.cfDraftTextA, DataTable.T("Target value...", "输入匹配值..."), 30, p, cy, inner, box);
-            }
+            } else { InputAt("cf-val-a", state.cfDraftTextA, DataTable.T("Target value...", "输入匹配值..."), 30, p, cy, inner, box); }
             cy = cy + box + gap;
         } else if (m == 9) {
             List<string> ops = new List<string>{
@@ -349,9 +347,7 @@ internal partial class DataTableFeaturePopup {
                 CheckAt("cf-grp", DataTable.T("Apply to group/footer summaries", "同时作用于分组小计与页脚汇总"),
                     r.applyToGroup, 80, 4, p, cy, inner, ch);
                 cy = cy + ch + gap;
-            } else {
-                cy = cy + app.Scale(4);
-            }
+            } else { cy = cy + app.Scale(4); }
         }
 
         DataTableColorDot preview = (DataTableColorDot)Prior("cf-preview");
@@ -428,5 +424,4 @@ internal partial class DataTableFeaturePopup {
         ButtonAt("mgr-clear", DataTable.T("Clear All", "全部清除"), 85, 0, p + bw + gap, fy, bw, bh, false);
         ButtonAt("mgr-close", DataTable.T("Close", "关闭"), 86, 0, p + (bw + gap) * 2, fy, inner - (bw + gap) * 2, bh, false);
     }
-
 }

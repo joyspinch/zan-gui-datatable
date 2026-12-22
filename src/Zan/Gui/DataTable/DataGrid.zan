@@ -70,10 +70,7 @@ public class DataGrid<T> : DataTableHostBase {
 
     public GridNew<T> NewRowFactory {
         get { return this.source.factory; }
-        set {
-            this.source.factory = value;
-            this.defaultFactory = false;
-        }
+        set { this.source.factory = value; this.defaultFactory = false; }
     }
 
     private void InstallDefaultFactory() {
@@ -82,9 +79,7 @@ public class DataGrid<T> : DataTableHostBase {
         this.source.factory = () => {
             TypeInfo ti = typeof(T);
             if ((ti.Name == "string" || ti.Name == "object") &&
-                boundData != null && boundData.Count > 0 && boundData[0] != null) {
-                ti = boundData[0].GetType();
-            }
+                boundData != null && boundData.Count > 0 && boundData[0] != null) { ti = boundData[0].GetType(); }
             if (ti.Name != "string" && ti.Name != "object") {
                 try {
                     object inst = ti.CreateInstance();
@@ -115,16 +110,11 @@ public class DataGrid<T> : DataTableHostBase {
         if (src != null) { n = src.Count; }
         bool changed = this.data != src;
         if (changed) { DataTable.ResetBinding(this.st); }
-        else if (n != this.boundN) {
-            DataTable.ClearUndo(this.st);
-            DataTable.InvalidateData(this.st);
-        }
+        else if (n != this.boundN) { DataTable.ClearUndo(this.st); DataTable.InvalidateData(this.st); }
         this.data = src;
         this.source.data = src;
         this.boundN = n;
-        if (this.defaultFactory || (this.st.allowAddRow && this.source.factory == null)) {
-            this.InstallDefaultFactory();
-        }
+        if (this.defaultFactory || (this.st.allowAddRow && this.source.factory == null)) { this.InstallDefaultFactory(); }
         if (changed) { this.RetireVisualTree(); }
     }
 
@@ -134,19 +124,13 @@ public class DataGrid<T> : DataTableHostBase {
     }
 
     public void SyncDescs() {
-        for (int i = 0; i < this.gcols.Count; i = i + 1) {
-            this.gcols[i].SyncDesc();
-        }
+        for (int i = 0; i < this.gcols.Count; i = i + 1) { this.gcols[i].SyncDesc(); }
         if (this.descs.Count == this.gcols.Count) {
-            for (int i = 0; i < this.gcols.Count; i = i + 1) {
-                this.descs[i] = this.gcols[i].desc;
-            }
+            for (int i = 0; i < this.gcols.Count; i = i + 1) { this.descs[i] = this.gcols[i].desc; }
             return;
         }
         this.descs = new List<DataColumn>();
-        for (int i = 0; i < this.gcols.Count; i = i + 1) {
-            this.descs.Add(this.gcols[i].desc);
-        }
+        for (int i = 0; i < this.gcols.Count; i = i + 1) { this.descs.Add(this.gcols[i].desc); }
     }
 
     public override void OnMeasure(App app) {
@@ -164,9 +148,7 @@ public class DataGrid<T> : DataTableHostBase {
         if (rows > 0 && rows <= 12) {
             int calcH = rh * (rows + 1) + app.Scale(4);
             this.prefH = calcH > app.Scale(120) ? calcH : app.Scale(120);
-        } else {
-            this.prefH = app.Scale(240);
-        }
+        } else { this.prefH = app.Scale(240); }
     }
 
     // 声明式契约：外观开关落在引擎 state 上，经基类转发属性绑定。
@@ -220,9 +202,7 @@ public class DataGrid<T> : DataTableHostBase {
             } else if (ctype == "date") {
                 int order = c.Int("dateOrder", 0);
                 gc = new GridColumn<T>(DataColumn.AsDate(new DataColumn(title, width), order));
-            } else {
-                gc = new GridColumn<T>(DataColumn.Text(title, width));
-            }
+            } else { gc = new GridColumn<T>(DataColumn.Text(title, width)); }
             if (field != "") { gc.FieldName = field; }
             string align = c.Str("align", "");
             if (align == "right") { gc.Alignment = 2; }
@@ -232,10 +212,7 @@ public class DataGrid<T> : DataTableHostBase {
             if (c.Bool("percent", false)) { gc.IsPercent = true; }
             string prefix = c.Str("prefix", "");
             string suffix = c.Str("suffix", "");
-            if (prefix != "" || suffix != "") {
-                gc.Prefix = prefix;
-                gc.Suffix = suffix;
-            }
+            if (prefix != "" || suffix != "") { gc.Prefix = prefix; gc.Suffix = suffix; }
             if (c.Bool("sum", false)) { gc.SummaryKind = 1; }
             if (c.Bool("avg", false)) { gc.SummaryKind = 2; }
             if (c.Bool("min", false)) { gc.SummaryKind = 3; }
@@ -247,9 +224,7 @@ public class DataGrid<T> : DataTableHostBase {
             string band = c.Str("band", "");
             if (band != "") { gc.BandPath = band; }
             JsonValue sortable = c.Get("sortable");
-            if (sortable != null && sortable.IsBool() && !sortable.AsBool(true)) {
-                gc.IsSortable = false;
-            }
+            if (sortable != null && sortable.IsBool() && !sortable.AsBool(true)) { gc.IsSortable = false; }
             if (c.Bool("editable", false)) { gc.IsEditable = true; }
             this.gcols.Add(gc);
         }

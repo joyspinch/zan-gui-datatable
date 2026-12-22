@@ -15,24 +15,15 @@ public class TransposeDataSource : DataSource {
     weak DataTableState st;
     DataSource inner;
 
-    TransposeDataSource(DataTableState state, DataSource innerSrc) {
-        this.st = state;
-        this.inner = innerSrc;
-    }
+    TransposeDataSource(DataTableState state, DataSource innerSrc) { this.st = state; this.inner = innerSrc; }
 
     // 显示行数 = 原列数。
-    override int RowCount() {
-        DataTableState s = this.st;
-        return s != null ? s.trOrigCols : 0;
-    }
+    override int RowCount() { DataTableState s = this.st; return s != null ? s.trOrigCols : 0; }
 
     override string CellText(int row, int col) {
         DataTableState s = this.st;
         if (s == null || row < 0 || row >= s.trOrigCols) { return ""; }
-        if (col == 0) {
-            string title = DataTable.ColTitle(s.trOrigColsList, row);
-            return title;
-        }
+        if (col == 0) { string title = DataTable.ColTitle(s.trOrigColsList, row); return title; }
         int srcRow = col - 1;
         if (srcRow >= s.trRows || this.inner == null) { return ""; }
         return DataTable.CellTextRouted(s.trOrigColsList, this.inner, srcRow, row);

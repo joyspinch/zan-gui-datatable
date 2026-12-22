@@ -105,18 +105,14 @@ public class DataTableStyleSnapshot {
         int scale = app.HostMetricsScale();
         int dpi = app.HostDpiScale();
         int rsig = app.CurrentStyleRuleSig();
-        if ((rsig & 1) != 0) {
-            rsig = rsig ^ (app.CssViewportWidth() * 397) ^ (app.CssViewportHeight() * 17);
-        }
+        if ((rsig & 1) != 0) { rsig = rsig ^ (app.CssViewportWidth() * 397) ^ (app.CssViewportHeight() * 17); }
         DataTableStyleSnapshot hit = st.cachedStyles;
         if (hit != null
             && st.cachedStylesApp == app
             && st.cachedStylesThemeGen == gen
             && st.cachedStylesScale == scale
             && st.cachedStylesDpi == dpi
-            && st.cachedStylesRuleSig == rsig) {
-            return hit;
-        }
+            && st.cachedStylesRuleSig == rsig) { return hit; }
         DataTableStyleSnapshot fresh = DataTableStyleSnapshot.Create(app);
         st.cachedStyles = fresh;
         st.cachedStylesApp = app;

@@ -143,9 +143,7 @@ public class ColFilter {
         if (this.hiddenSet == null) { this.hiddenSet = new Dict<string, bool>(); }
         if (this.hiddenSet.Count != this.hidden.Count) {
             this.hiddenSet.Clear();
-            for (int i = 0; i < this.hidden.Count; i = i + 1) {
-                this.hiddenSet[this.hidden[i]] = true;
-            }
+            for (int i = 0; i < this.hidden.Count; i = i + 1) { this.hiddenSet[this.hidden[i]] = true; }
         }
     }
 
@@ -170,9 +168,7 @@ public class ColFilter {
         } else {
             this.SyncHiddenSet();
             foreach (string item in values) {
-                if (!this.hiddenSet.ContainsKey(item)) {
-                    this.hidden.Add(item); this.hiddenSet[item] = true;
-                }
+                if (!this.hiddenSet.ContainsKey(item)) { this.hidden.Add(item); this.hiddenSet[item] = true; }
             }
         }
     }

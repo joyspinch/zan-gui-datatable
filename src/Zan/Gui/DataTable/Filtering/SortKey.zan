@@ -10,8 +10,5 @@ public class SortKey {
     int col;
     int dir;
 
-    SortKey(int c, int d) {
-        col = c;
-        dir = d;
-    }
+    SortKey(int c, int d) { col = c; dir = d; }
 }

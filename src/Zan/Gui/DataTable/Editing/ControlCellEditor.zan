@@ -13,9 +13,7 @@ internal class ControlCellEditor : CellEditor {
     CellValueSetter customSetter;
     CellValueGetter customGetter;
 
-    ControlCellEditor(Control ctl) {
-        this.widget = ctl;
-    }
+    ControlCellEditor(Control ctl) { this.widget = ctl; }
 
     ControlCellEditor(Control ctl, CellValueSetter setter, CellValueGetter getter) {
         this.widget = ctl;
@@ -23,29 +21,19 @@ internal class ControlCellEditor : CellEditor {
         this.customGetter = getter;
     }
 
-    override Control CreateWidget(App app, DataTableState st, DataColumn col) {
-        return this.widget;
-    }
+    override Control CreateWidget(App app, DataTableState st, DataColumn col) { return this.widget; }
 
     override void BeginEdit(Control ctl, string initValue, DataColumn col) {
         if (ctl == null) { return; }
-        if (this.customSetter != null) {
-            this.customSetter(ctl, initValue);
-            return;
-        }
+        if (this.customSetter != null) { this.customSetter(ctl, initValue); return; }
         // Selection controls expose the item key separately from its numeric index.
         ctl.SetProp(ctl.PropOf("selectedValue") != null ? "selectedValue" : "value", initValue);
-        if (ctl is Input) {
-            Input inp = (Input)ctl;
-            inp.SelectAll();
-        }
+        if (ctl is Input) { Input inp = (Input)ctl; inp.SelectAll(); }
     }
 
     override string GetValue(Control ctl, DataColumn col) {
         if (ctl == null) { return ""; }
-        if (this.customGetter != null) {
-            return this.customGetter(ctl);
-        }
+        if (this.customGetter != null) { return this.customGetter(ctl); }
         return ctl.GetProp(ctl.PropOf("selectedValue") != null ? "selectedValue" : "value");
     }
 
@@ -54,15 +42,11 @@ internal class ControlCellEditor : CellEditor {
         int wid = ctl.WidgetId();
         if (wid > 0) {
             app.focus.SetFocused(wid);
-        } else if (ctl.commonId > 0) {
-            app.focus.SetFocused(ctl.commonId);
-        }
+        } else if (ctl.commonId > 0) { app.focus.SetFocused(ctl.commonId); }
     }
 
     override bool OnKeyDown(Control ctl, int key, DataTableState st) {
-        if (key == 13 || key == 9 || key == 27) {
-            return false;
-        }
+        if (key == 13 || key == 9 || key == 27) { return false; }
         return true;
     }
 

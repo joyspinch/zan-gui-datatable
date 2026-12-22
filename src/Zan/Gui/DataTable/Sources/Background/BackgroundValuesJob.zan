@@ -61,9 +61,7 @@ internal class BackgroundValuesJob {
     }
 
     // 堆顶是当前页距游标最远的值。反向翻页取游标之前最大的 K 项，交付仍按升序。
-    private bool Farther(string a, string b) {
-        return this.reverse ? a < b : a > b;
-    }
+    private bool Farther(string a, string b) { return this.reverse ? a < b : a > b; }
 
     // 同一关键词会用于整列，按 Horspool 算法预计算每个尾字节可安全跳过的距离。
     private void PrepareSearch() {

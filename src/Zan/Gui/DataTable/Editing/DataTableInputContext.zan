@@ -13,7 +13,5 @@ internal class DataTableInputContext {
     internal int generation;
     internal weak DataTableVisualTree tree;
 
-    internal bool Current() {
-        return this.tree != null && this.tree.IsInputCurrent(this);
-    }
+    internal bool Current() { return this.tree != null && this.tree.IsInputCurrent(this); }
 }
