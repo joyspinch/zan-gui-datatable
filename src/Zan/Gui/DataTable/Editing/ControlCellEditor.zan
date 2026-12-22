@@ -8,7 +8,7 @@ namespace Zan.Gui.DataTable;
 // 1. 契约驱动（Protocol-Driven）：任意 Gui.Control 默认走统一的标准 "value" 属性通道（SetProp("value") / GetProp("value")）；
 // 2. 委托开放（Open-Closed）：支持注入自定义 Setter/Getter 委托，无需在表格核心代码里硬编码任何具体控件类型；
 // 3. 焦点收敛：依托 Control.WidgetId() 统一将键盘输入焦点授予组件内部交互内核。
-public class ControlCellEditor : CellEditor {
+internal class ControlCellEditor : CellEditor {
     Control widget;
     CellValueSetter customSetter;
     CellValueGetter customGetter;

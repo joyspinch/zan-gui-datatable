@@ -5,7 +5,7 @@ using System;
 namespace Zan.Gui.DataTable;
 
 // 表达式编译缓存的载体：一组列的编译结果。
-public class FormulaCacheEntry {
+internal class FormulaCacheEntry {
     public List<DataColumn> cols;
     public List<DataTable.FormulaExpr> exprs;
 }
