@@ -7,13 +7,89 @@ namespace Zan.Gui.DataTable;
 internal class DataTableColorDot : Control {
     public override string Kind() { return "DataTableColorDot"; }
     internal int color;
+    internal ColumnCfRule previewRule;
+
     internal DataTableColorDot(int color) {
         this.InitControl("datatable-color-dot");
         this.color = color;
     }
+
     public override int InputFocusCapabilities() { return 0; }
+
     public override void OnPaint(App app) {
-        int r = app.Scale(4);
-        app.canvas.FillCircle(bx + bw / 2, by + bh / 2, r, color);
+        if (previewRule == null) {
+            int r = app.Scale(4);
+            app.canvas.FillCircle(bx + bw / 2, by + bh / 2, r, color);
+            return;
+        }
+        Canvas c = app.canvas;
+        StyleBox cellBox = Style.Part(app, "datatable", "cell", "", "", "", Style.SNormal());
+        StyleBox gridBox = Style.Part(app, "datatable", "grid", "", "", "", Style.SNormal());
+        int rad = app.Scale(4);
+        int baseBg = cellBox.BgOr(DataTable.Rgb(255, 255, 255));
+        int baseFg = cellBox.FgOr(DataTable.Rgb(28, 32, 40));
+        int borderCol = gridBox.BgOr(DataTable.ColorAlpha(baseFg, 48));
+        c.FillRoundRect(bx, by, bw, bh, rad, baseBg);
+
+        int pad = app.Scale(8);
+        int fs = Style.FontFallback(app, "small");
+        int mode = previewRule.mode;
+
+        if (mode == 1) {
+            int barCol = previewRule.color != 0 ? previewRule.color : app.theme.primary;
+            int barH = Math.Min(app.Scale(10), bh - app.Scale(8));
+            int barY = by + (bh - barH) / 2;
+            int availW = bw - pad * 2;
+            int barW = previewRule.hideText ? (availW * 72 / 100) : (availW * 48 / 100);
+            if (barW > 0 && barH > 0) {
+                DataTable.PaintCfDataBarSegment(app, c, bx + pad, barY, barW, barH,
+                    barCol, previewRule.barSolid, false, false);
+            }
+            if (!previewRule.hideText) {
+                string sample = DataTable.T("Preview  128.50", "预览  128.50");
+                int tw = Canvas.MeasureText(sample, fs);
+                c.DrawText(bx + bw - pad - tw, Canvas.CenterTextY(by, bh, fs), sample, baseFg, fs);
+            }
+        } else if (mode == 2) {
+            int c0 = previewRule.color != 0 ? previewRule.color : DataTable.Rgb(226, 76, 72);
+            int c1 = previewRule.color2 != 0 ? previewRule.color2 : DataTable.Rgb(68, 182, 112);
+            int cm = previewRule.color3;
+            if (bw > 2 && bh > 2) {
+                c.FillGradMask(bx + 1, by + 1, bw - 2, bh - 2, Math.Max(0, rad - 1), 15, 1, c0, cm, c1);
+            }
+            string midTag = previewRule.usePercentile ? "P50" : DataTable.T("Mid", "中值");
+            int ty = Canvas.CenterTextY(by, bh, fs);
+            int labelFg = DataTable.Rgb(32, 36, 44);
+            c.DrawText(bx + pad, ty, DataTable.T("Min", "低"), labelFg, fs);
+            int mw = Canvas.MeasureText(midTag, fs);
+            c.DrawText(bx + (bw - mw) / 2, ty, midTag, labelFg, fs);
+            string maxTag = DataTable.T("Max", "高");
+            int xw = Canvas.MeasureText(maxTag, fs);
+            c.DrawText(bx + bw - pad - xw, ty, maxTag, labelFg, fs);
+        } else if (mode == 15) {
+            int tiers = DataTable.CfIconTierCount(previewRule.iconSet);
+            int icoSz = app.Scale(14);
+            int iy = by + (bh - icoSz) / 2;
+            int step = icoSz + app.Scale(10);
+            int totalIcoW = tiers * icoSz + (tiers - 1) * app.Scale(10);
+            int startX = previewRule.hideText ? (bx + (bw - totalIcoW) / 2) : (bx + pad);
+            for (int t = 0; t < tiers; t = t + 1) {
+                int drawTier = previewRule.rankPct ? (tiers - 1 - t) : t;
+                DataTable.PaintCfIconGraphic(app, c, previewRule.iconSet, drawTier, startX + t * step, iy, icoSz);
+            }
+            if (!previewRule.hideText) {
+                string sample = "128.50";
+                int tw = Canvas.MeasureText(sample, fs);
+                c.DrawText(bx + bw - pad - tw, Canvas.CenterTextY(by, bh, fs), sample, baseFg, fs);
+            }
+        } else if (mode >= 3 && mode <= 14) {
+            int fg = 0;
+            int bg = 0;
+            previewRule.ResolveStyleCached(out fg, out bg);
+            if (bg != 0) { c.FillRoundRect(bx + 1, by + 1, bw - 2, bh - 2, Math.Max(0, rad - 1), bg); }
+            string sample = DataTable.T("Aa  128.50  (Sample)", "Aa  128.50  （命中样例）");
+            c.DrawTextCentered(bx, by, bw, bh, sample, fg != 0 ? fg : baseFg, fs);
+        }
+        c.DrawRoundRect(bx, by, bw, bh, rad, borderCol, 1);
     }
 }

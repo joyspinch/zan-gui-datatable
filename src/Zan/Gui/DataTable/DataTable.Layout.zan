@@ -115,10 +115,27 @@ public partial class DataTable {
                     JsonValue fj = DataTable.FilterToJson(st.filters[i]);
                     if (fj != null) { c.Put("filter", fj); }
                 }
+                List<ColumnCfRule> rules = st.ExistingRules;
+                if (rules != null && i < rules.Count && (rules[i].mode != 0 || rules[i].off)) {
+                    JsonValue cfj = DataTable.CfRuleToJson(rules[i], "");
+                    if (cfj != null) { c.Put("cf", cfj); }
+                }
                 arr.Append(c);
             }
         }
         root.Put("cols", arr);
+
+        if (st.cfExtraRules != null && st.cfExtraRules.Count > 0) {
+            JsonValue cfx = JsonValue.NewArray();
+            for (int erIdx = 0; erIdx < st.cfExtraRules.Count; erIdx = erIdx + 1) {
+                ColumnCfRule er = st.cfExtraRules[erIdx];
+                if (er != null && !er.off && er.mode != 0 && er.column >= 0 && er.column < cols.Count && cols[er.column].field.Length > 0) {
+                    JsonValue ej = DataTable.CfRuleToJson(er, cols[er.column].field);
+                    if (ej != null) { cfx.Append(ej); }
+                }
+            }
+            if (cfx.Count() > 0) { root.Put("cfExtra", cfx); }
+        }
 
         // ---- 列顺序，按显示序列的字段名 ----
         JsonValue ord = JsonValue.NewArray();
@@ -246,6 +263,9 @@ public partial class DataTable {
             o.Put("top", JsonValue.NewNum(Convert.ToString(f.topMode)));
             o.Put("topN", JsonValue.NewNum(Convert.ToString(f.topN)));
         }
+        if (f.cfMatchOnly) {
+            o.Put("cfMatch", JsonValue.NewBool(true));
+        }
         return o;
     }
 
@@ -276,6 +296,8 @@ public partial class DataTable {
         DataTable.EnsureLayoutSlots(st, cols);
 
         DataTable.LoadColumnState(st, cols, root);
+        DataTable.LoadExtraCfRules(st, cols, root);
+        DataTable.EnsureColumnSlots(st, cols);
         DataTable.LoadColumnOrder(st, cols, root);
         DataTable.LoadSortKeys(st, cols, root);
         DataTable.LoadGrouping(st, cols, root);
@@ -287,12 +309,17 @@ public partial class DataTable {
         // 布局同时携带查询（筛选、排序、分组、聚合）和
         // 视图（宽度、隐藏、冻结、顺序）状态；查询失效
         // 已包含其依赖的显示结果失效。
+        st.dirty = true;
         DataTable.InvalidateQuery(st);
         return true;
     }
 
-    // 逐列状态：宽度 / 隐藏 / 冻结 / 聚合 / 筛选行 / 筛选器。
+    // 逐列状态：宽度 / 隐藏 / 冻结 / 聚合 / 筛选行 / 筛选器 / 条件格式。
     public static void LoadColumnState(DataTableState st, List<DataColumn> cols, JsonValue root) {
+        List<ColumnCfRule> existingRules = st.ExistingRules;
+        if (existingRules != null) {
+            for (int k = 0; k < existingRules.Count; k = k + 1) { existingRules[k].Reset(); }
+        }
         JsonValue arr = root.Get("cols");
         if (arr != null && arr.IsArray()) {
             for (int i = 0; i < arr.Count(); i = i + 1) {
@@ -321,7 +348,123 @@ public partial class DataTable {
                         if (fj != null && fj.IsObject()) {
                             DataTable.FilterFromJson(st.filters[ci], fj);
                         }
+                        JsonValue cfj = c.Get("cf");
+                        if (cfj != null && cfj.IsObject()) {
+                            while (st.cfRules.Count <= ci) { st.cfRules.Add(ColumnCfRule.Create()); }
+                            DataTable.CfRuleFromJson(st.cfRules[ci], cfj, ci);
+                        }
                     }
+                }
+            }
+        }
+    }
+
+    public static JsonValue CfRuleToJson(ColumnCfRule r, string fieldName) {
+        if (r == null || (r.mode == 0 && !r.off)) { return null; }
+        JsonValue o = JsonValue.NewObject();
+        if (fieldName != null && fieldName.Length > 0) { o.Put("field", JsonValue.NewStr(fieldName)); }
+        if (r.off) {
+            o.Put("off", JsonValue.NewBool(true));
+            return o;
+        }
+        o.Put("mode", JsonValue.NewNum(Convert.ToString(r.mode)));
+        if (r.color != 0) { o.Put("c1", JsonValue.NewStr(Convert.ToString(r.color))); }
+        if (r.color2 != 0) { o.Put("c2", JsonValue.NewStr(Convert.ToString(r.color2))); }
+        if (r.color3 != 0) { o.Put("c3", JsonValue.NewStr(Convert.ToString(r.color3))); }
+        if (r.bgColor != 0) { o.Put("bg", JsonValue.NewStr(Convert.ToString(r.bgColor))); }
+        if (r.stylePreset != 0) { o.Put("preset", JsonValue.NewNum(Convert.ToString(r.stylePreset))); }
+        if (r.threshold != 0) { o.Put("th", JsonValue.NewStr(Convert.ToString(r.threshold))); }
+        if (r.hasReal || r.hasCustomThresholds) {
+            o.Put("hasReal", JsonValue.NewBool(r.hasReal));
+            o.Put("valA", JsonValue.NewStr(Convert.ToString(r.valA)));
+            if (r.valB != 0.0 || r.hasCustomThresholds) { o.Put("valB", JsonValue.NewStr(Convert.ToString(r.valB))); }
+            if (r.valC != 0.0 || r.hasCustomThresholds) { o.Put("valC", JsonValue.NewStr(Convert.ToString(r.valC))); }
+            if (r.valD != 0.0 || r.hasCustomThresholds) { o.Put("valD", JsonValue.NewStr(Convert.ToString(r.valD))); }
+        }
+        if (r.hasCustomThresholds) { o.Put("customTh", JsonValue.NewBool(true)); }
+        if (r.text != null && r.text.Length > 0) { o.Put("text", JsonValue.NewStr(r.text)); }
+        if (r.textOp != 0) { o.Put("textOp", JsonValue.NewNum(Convert.ToString(r.textOp))); }
+        if (r.iconSet != 0) { o.Put("icon", JsonValue.NewNum(Convert.ToString(r.iconSet))); }
+        if (r.rankPct) { o.Put("pct", JsonValue.NewBool(true)); }
+        if (r.dynamicAvg) { o.Put("avg", JsonValue.NewBool(true)); }
+        if (r.applyToRow) { o.Put("row", JsonValue.NewBool(true)); }
+        if (r.applyToGroup) { o.Put("grp", JsonValue.NewBool(true)); }
+        if (r.stopIfTrue) { o.Put("stop", JsonValue.NewBool(true)); }
+        if (r.usePercentile) { o.Put("qtl", JsonValue.NewBool(true)); }
+        if (r.barSolid) { o.Put("solid", JsonValue.NewBool(true)); }
+        if (r.hideText) { o.Put("hideTxt", JsonValue.NewBool(true)); }
+        if (r.bold) { o.Put("bold", JsonValue.NewBool(true)); }
+        if (r.italic) { o.Put("italic", JsonValue.NewBool(true)); }
+        if (r.strikeout) { o.Put("strike", JsonValue.NewBool(true)); }
+        if (r.borderMode != 0) { o.Put("border", JsonValue.NewNum(Convert.ToString(r.borderMode))); }
+        if (r.paused) { o.Put("paused", JsonValue.NewBool(true)); }
+        return o;
+    }
+
+    public static void CfRuleFromJson(ColumnCfRule r, JsonValue o, int colIndex) {
+        if (r == null || o == null) { return; }
+        r.Reset();
+        r.column = colIndex;
+        r.columnField = o.Str("field", "");
+        if (o.Bool("off", false)) { r.off = true; return; }
+        int m = o.Int("mode", 0);
+        if (m < 0 || m > 15) { return; }
+        r.mode = m;
+        r.color = o.Int("c1", 0);
+        r.color2 = o.Int("c2", 0);
+        r.color3 = o.Int("c3", 0);
+        r.bgColor = o.Int("bg", 0);
+        r.stylePreset = o.Int("preset", 0);
+        r.threshold = o.Int("th", 0);
+        r.hasReal = o.Bool("hasReal", false);
+        r.hasCustomThresholds = o.Bool("customTh", false);
+        if (r.hasReal || r.hasCustomThresholds) {
+            double va = 0.0; double vb = 0.0; double vc = 0.0; double vd = 0.0;
+            JsonValue jva = o.Get("valA");
+            if (jva != null) { TableValue.TryNumber(jva.AsString("0"), out va); }
+            JsonValue jvb = o.Get("valB");
+            if (jvb != null) { TableValue.TryNumber(jvb.AsString("0"), out vb); }
+            JsonValue jvc = o.Get("valC");
+            if (jvc != null) { TableValue.TryNumber(jvc.AsString("0"), out vc); }
+            JsonValue jvd = o.Get("valD");
+            if (jvd != null) { TableValue.TryNumber(jvd.AsString("0"), out vd); }
+            r.valA = va;
+            r.valB = vb;
+            r.valC = vc;
+            r.valD = vd;
+        }
+        r.text = o.Str("text", "");
+        r.textOp = o.Int("textOp", 0);
+        r.iconSet = o.Int("icon", 0);
+        r.rankPct = o.Bool("pct", false);
+        r.dynamicAvg = o.Bool("avg", false);
+        r.applyToRow = o.Bool("row", false);
+        r.applyToGroup = o.Bool("grp", false);
+        r.stopIfTrue = o.Bool("stop", false);
+        r.usePercentile = o.Bool("qtl", false);
+        r.barSolid = o.Bool("solid", false);
+        r.hideText = o.Bool("hideTxt", false);
+        r.bold = o.Bool("bold", false);
+        r.italic = o.Bool("italic", false);
+        r.strikeout = o.Bool("strike", false);
+        int bm = o.Int("border", 0);
+        r.borderMode = bm >= 0 && bm <= 2 ? bm : 0;
+        r.paused = o.Bool("paused", false);
+    }
+
+    public static void LoadExtraCfRules(DataTableState st, List<DataColumn> cols, JsonValue root) {
+        if (st.cfExtraRules != null) { st.cfExtraRules.Clear(); }
+        JsonValue cfx = root.Get("cfExtra");
+        if (cfx == null || !cfx.IsArray() || cfx.Count() == 0) { return; }
+        if (st.cfExtraRules == null) { st.cfExtraRules = new List<ColumnCfRule>(); }
+        for (int i = 0; i < cfx.Count(); i = i + 1) {
+            JsonValue ej = cfx.At(i);
+            if (ej != null && ej.IsObject()) {
+                int ci = DataTable.Col(cols, ej.Str("field", ""));
+                if (ci >= 0) {
+                    ColumnCfRule er = ColumnCfRule.Create();
+                    DataTable.CfRuleFromJson(er, ej, ci);
+                    if (!er.off && er.mode != 0) { st.cfExtraRules.Add(er); }
                 }
             }
         }
@@ -499,6 +642,7 @@ public partial class DataTable {
         int tm2 = o.Int("top", 0);
         if (tm2 >= 0 && tm2 <= 6) { f.topMode = tm2; }
         f.topN = o.Int("topN", 10);
+        f.cfMatchOnly = o.Bool("cfMatch", false);
     }
 
     // 扩展与索引对齐的逐列列表以覆盖所有列，

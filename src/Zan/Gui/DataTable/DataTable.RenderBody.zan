@@ -95,7 +95,9 @@ public partial class DataTable {
             int left = Math.Max(textX, Math.Max(cell.x, f.BandClipLeft(cell.band)));
             int right = Math.Min(cell.x + width, f.BandClipRight(cell.band));
             if (right <= left) { continue; }
-            string value = col < grp.aggregates.Count && grp.aggregates[col] != null ? grp.aggregates[col].text : "";
+            GroupAggregateEntry gEntry = col < grp.aggregates.Count ? grp.aggregates[col] : null;
+            string value = gEntry != null ? gEntry.text : "";
+            double gReal = gEntry != null ? gEntry.realValue : 0.0;
             if (st.groupReport != null && !st.groupReport.ShowLevel(grp.level)) { value = ""; }
             if (value.Length == 0) {
                 // 标题只占同一冻结带内连续的空列，不能覆盖小计或穿过冻结线。
@@ -105,7 +107,8 @@ public partial class DataTable {
             }
             // 以完整列定位，按实际可见区域裁剪，横向滚动时数值跟随明细。
             c.PushClip(left, y, right - left, f.rowH);
-            int valueX = DataTable.DrawSummaryText(c, value, cols[col].align, cell.x, y, width, f.rowH, pad, f.fs, color);
+            int valueX = DataTable.DrawSummaryCellWithCf(app, c, st, cols[col], col, value, gReal,
+                cell.x, y, width, f.rowH, pad, f.fs, color);
             firstValueX = Math.Min(firstValueX, Math.Min(right, valueX));
             c.PopClip();
         }
@@ -166,6 +169,9 @@ public partial class DataTable {
     DataTableFrame f, DataTableBodyLayout lay,
     List<DataColumn> cols, DataSource src,
     DataTableState st) {
+        if (st.virtualRows) {
+            DataTable.RefreshRemoteCfViewport(st, cols, src);
+        }
         Canvas c = app.canvas;
         bool touchUi = app.TouchDevice();
         int numW = f.numW;
@@ -398,7 +404,19 @@ public partial class DataTable {
                     rowBg = rStyle.bg;
                 }
             }
+            int cfRowBg = 0;
+            int cfRowFg = 0;
+            if (st.cfAnyRowRule && DataTable.CfEvaluateRowStyle(st, cols, src, rowIdx, out cfRowBg, out cfRowFg)) {
+                if (!DataTableVisualTree.IsCurrentRender(st)) { return; }
+                if (cfRowFg != 0) {
+                    if (rStyle == null) { rStyle = RowStyle.Create(0, cfRowFg); }
+                    else if (rStyle.fg == 0) { rStyle.fg = cfRowFg; }
+                }
+            }
             c.FillRect(x + 1, ry, viewW - 2, rowH, rowBg);
+            if (cfRowBg != 0 && !rSel) {
+                c.FillRect(x + 1, ry, viewW - 2, rowH, cfRowBg);
+            }
             if (rSel) { c.FillRect(x + 1, ry, app.Scale(3), rowH, sAccent.BgOr(0)); }
 
             int cx2 = x;

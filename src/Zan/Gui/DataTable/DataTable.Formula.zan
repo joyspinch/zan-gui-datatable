@@ -3,40 +3,8 @@ using System.Threading;
 
 namespace Zan.Gui.DataTable;
 
-// 计算列（Formula）分部：表达式解析与逐行求值。
-// `DataColumn.formula` 非空的列不读数据源：每个单元格的值
-// 是对表达式求值的结果。语法（单遍递归下降，运算优先级
-// 与 C 一致）：
-// ```text
-// expr    := term (('+' | '-') term)*
-// term    := unary (('*' | '/') unary)*
-// unary   := '-' unary | primary
-// primary := 数字 | 函数调用 | '(' expr ')' | 列引用
-// ```
-// - 数字：十进制字面量；一元负号由 unary 层处理；
-// - 函数：`min(a,b,...)`、`max(a,b,...)`（变参）、
-// `abs/round/floor/ceil/sqrt(x)`，`round` 可带第二参数
-// 指定小数位；sqrt 用 Newton 迭代（运行时无 Math.Sqrt）；
-// - 列引用：裸标识符，先按 `field` 名解析，回退按 `title`；
-// 嵌套公式列被引用时读到的是其**源数据**（未计算的），
-// 因此跨公式引用应指向普通列；
-// - 括号深度上限 32，超出视为畸形。
-// 语义全部 fail-soft（商业网格惯例：公式列不抛异常、
-// 不打断渲染）：
-// - 解析（与行无关）：未知列名、未知函数、畸形表达式、
-// 尾随垃圾 → 整列显示空；
-// - 求值（逐行）：除以 0 → 该行显示空。
-// 实现是两段式：构建/列变更时把表达式解析成逆波兰
-// token 序列（`FormulaExpr`），此后每行求值只是一次
-// 纯栈运算——不重复做名字查找与语法分析，O(rows ×
-// tokens)。
+// 计算列与条件格式公式（Formula）分部：表达式解析与逐行零分配求值。
 public partial class DataTable {
-    // ---------- Formula 解析 ----------
-
-    // 逆波兰 token：0 数字，1 列引用，2 +，3 -，4 *，5 /，
-    // 6 一元负号，7 min，8 max，9 abs，10 round，11 floor，
-    // 12 ceil，13 sqrt。
-
     // ---------- Formula 求值 ----------
 
     // 对编译好的表达式按行求值（使用调用方复用的 scratch 栈与游标指针，
@@ -69,7 +37,6 @@ public partial class DataTable {
                 else if (op == 3) { r = a - b; }
                 else if (op == 4) { r = a * b; }
                 else {
-                    // 除以 0：该行公式无效（fail-soft 显示空）。
                     if (b == 0.0) { return false; }
                     r = a / b;
                 }
@@ -79,6 +46,45 @@ public partial class DataTable {
             else if (op == 6) {
                 if (sp < 1) { return false; }
                 st[sp - 1] = 0.0 - st[sp - 1];
+            }
+            else if (op >= 14 && op <= 21) {
+                if (sp < 2) { return false; }
+                double b = st[sp - 1];
+                double a = st[sp - 2];
+                double r = 0.0;
+                if (op == 14) {
+                    double d = a - b;
+                    if (d < 0.0) { d = 0.0 - d; }
+                    r = d <= 1.0e-9 ? 1.0 : 0.0;
+                } else if (op == 15) {
+                    double d = a - b;
+                    if (d < 0.0) { d = 0.0 - d; }
+                    r = d > 1.0e-9 ? 1.0 : 0.0;
+                } else if (op == 16) {
+                    r = a < b ? 1.0 : 0.0;
+                } else if (op == 17) {
+                    r = a <= b ? 1.0 : 0.0;
+                } else if (op == 18) {
+                    r = a > b ? 1.0 : 0.0;
+                } else if (op == 19) {
+                    r = a >= b ? 1.0 : 0.0;
+                } else if (op == 20) {
+                    bool ta = a < -1.0e-12 || a > 1.0e-12;
+                    bool tb = b < -1.0e-12 || b > 1.0e-12;
+                    r = (ta || tb) ? 1.0 : 0.0;
+                } else {
+                    bool ta = a < -1.0e-12 || a > 1.0e-12;
+                    bool tb = b < -1.0e-12 || b > 1.0e-12;
+                    r = (ta && tb) ? 1.0 : 0.0;
+                }
+                st[sp - 2] = r;
+                sp = sp - 1;
+            }
+            else if (op == 22) {
+                if (sp < 1) { return false; }
+                double x = st[sp - 1];
+                bool tx = x < -1.0e-12 || x > 1.0e-12;
+                st[sp - 1] = tx ? 0.0 : 1.0;
             }
             else {
                 int argc = e.argc[i];
@@ -95,7 +101,6 @@ public partial class DataTable {
                     v = st[base2];
                     if (v < 0.0) { v = 0.0 - v; }
                 } else if (op == 10) {
-                    // round(x) / round(x, digits)
                     int digits = 0;
                     if (argc == 2) {
                         digits = (int)st[base2 + 1];
@@ -119,7 +124,235 @@ public partial class DataTable {
                     if (x < 0.0) { return false; }
                     if (x == 0.0) { v = 0.0; }
                     else {
-                        // Newton 迭代（运行时无 Math.Sqrt）。
+                        double g = x;
+                        for (int it = 0; it < 60; it = it + 1) {
+                            double next = 0.5 * (g + x / g);
+                            double d2 = next - g;
+                            if (d2 < 0.0) { d2 = 0.0 - d2; }
+                            if (d2 <= g * 1e-12) { g = next; break; }
+                            g = next;
+                        }
+                        v = g;
+                    }
+                } else if (op == 23) {
+                    double cond = st[base2];
+                    bool tc = cond < -1.0e-12 || cond > 1.0e-12;
+                    v = tc ? st[base2 + 1] : st[base2 + 2];
+                } else {
+                    return false;
+                }
+                st[base2] = v;
+                sp = base2 + 1;
+            }
+        }
+        if (sp != 1) { return false; }
+        value = st[0];
+        return true;
+    }
+
+    private static string UpperAsciiLocal(string s) {
+        if (s == null || s.Length == 0) { return ""; }
+        string outStr = "";
+        int segStart = 0;
+        for (int i = 0; i < s.Length; i = i + 1) {
+            int c = (int)s[i];
+            if (c >= 97 && c <= 122) {
+                if (i > segStart) { outStr = outStr + s.Substring(segStart, i - segStart); }
+                outStr = outStr + ((char)(c - 32)).ToString();
+                segStart = i + 1;
+            }
+        }
+        if (segStart == 0) { return s; }
+        if (segStart < s.Length) { outStr = outStr + s.Substring(segStart, s.Length - segStart); }
+        return outStr;
+    }
+
+    // 含字符串字面量、文本/空值函数或非数值列引用的混合求值路径。
+    // kind: 0 纯数值，1 纯字符串，2 单元格双态值（数值比较时取 num，文本比较/函数时取 str）。
+    private static bool FormulaEvalDynamic(FormulaExpr e, DataSource src, int row,
+                                           out double numOut, out string strOut, out bool isStrOut) {
+        numOut = 0.0;
+        strOut = "";
+        isStrOut = false;
+        if (e == null || e.err || src == null) { return false; }
+        List<double> numSt = new List<double>();
+        List<string> strSt = new List<string>();
+        List<int> kindSt = new List<int>();
+        List<bool> hasNumSt = new List<bool>();
+        int sp = 0;
+        int n = e.ops.Count;
+        for (int i = 0; i < n; i = i + 1) {
+            int op = e.ops[i];
+            if (op == 0) {
+                double nv = e.nums[i];
+                if (sp < numSt.Count) { numSt[sp] = nv; strSt[sp] = ""; kindSt[sp] = 0; hasNumSt[sp] = true; }
+                else { numSt.Add(nv); strSt.Add(""); kindSt.Add(0); hasNumSt.Add(true); }
+                sp = sp + 1;
+            } else if (op == 24) {
+                string sv = e.strs[i] != null ? e.strs[i] : "";
+                if (sp < numSt.Count) { numSt[sp] = 0.0; strSt[sp] = sv; kindSt[sp] = 1; hasNumSt[sp] = false; }
+                else { numSt.Add(0.0); strSt.Add(sv); kindSt.Add(1); hasNumSt.Add(false); }
+                sp = sp + 1;
+            } else if (op == 1) {
+                int ci = e.colIdx[i];
+                string raw = src.CellText(row, ci);
+                if (raw == null) { raw = ""; }
+                double cv = 0.0;
+                bool okNum = TableValue.TryNumber(raw, out cv);
+                if (!okNum) { cv = src.CellReal(row, ci); }
+                if (sp < numSt.Count) { numSt[sp] = cv; strSt[sp] = raw; kindSt[sp] = 2; hasNumSt[sp] = okNum; }
+                else { numSt.Add(cv); strSt.Add(raw); kindSt.Add(2); hasNumSt.Add(okNum); }
+                sp = sp + 1;
+            } else if (op == 2) {
+                if (sp < 2) { return false; }
+                int ka = kindSt[sp - 2]; int kb = kindSt[sp - 1];
+                if (ka == 1 || kb == 1) {
+                    string sa = ka == 0 ? FormulaExpr.RealText(numSt[sp - 2]) : strSt[sp - 2];
+                    string sb = kb == 0 ? FormulaExpr.RealText(numSt[sp - 1]) : strSt[sp - 1];
+                    numSt[sp - 2] = 0.0;
+                    strSt[sp - 2] = sa + sb;
+                    kindSt[sp - 2] = 1;
+                    hasNumSt[sp - 2] = false;
+                } else {
+                    numSt[sp - 2] = numSt[sp - 2] + numSt[sp - 1];
+                    strSt[sp - 2] = "";
+                    kindSt[sp - 2] = 0;
+                    hasNumSt[sp - 2] = true;
+                }
+                sp = sp - 1;
+            } else if (op == 3 || op == 4 || op == 5) {
+                if (sp < 2) { return false; }
+                double a = numSt[sp - 2];
+                double b = numSt[sp - 1];
+                double r = 0.0;
+                if (op == 3) { r = a - b; }
+                else if (op == 4) { r = a * b; }
+                else {
+                    if (b == 0.0) { return false; }
+                    r = a / b;
+                }
+                numSt[sp - 2] = r; strSt[sp - 2] = ""; kindSt[sp - 2] = 0; hasNumSt[sp - 2] = true;
+                sp = sp - 1;
+            } else if (op == 6) {
+                if (sp < 1) { return false; }
+                numSt[sp - 1] = 0.0 - numSt[sp - 1]; strSt[sp - 1] = ""; kindSt[sp - 1] = 0; hasNumSt[sp - 1] = true;
+            } else if (op == 14 || op == 15) {
+                if (sp < 2) { return false; }
+                int ka = kindSt[sp - 2]; int kb = kindSt[sp - 1];
+                bool eq = false;
+                bool useTextCmp = (ka == 1 || kb == 1) || (ka == 2 && kb == 2 && (!hasNumSt[sp - 2] || !hasNumSt[sp - 1]));
+                if (useTextCmp) {
+                    string sa = ka == 0 ? FormulaExpr.RealText(numSt[sp - 2]) : DataTable.TrimSpace(strSt[sp - 2]);
+                    string sb = kb == 0 ? FormulaExpr.RealText(numSt[sp - 1]) : DataTable.TrimSpace(strSt[sp - 1]);
+                    eq = DataTable.EqCI(sa, sb);
+                } else {
+                    double d = numSt[sp - 2] - numSt[sp - 1];
+                    if (d < 0.0) { d = 0.0 - d; }
+                    eq = d <= 1.0e-9;
+                }
+                numSt[sp - 2] = (op == 14 ? eq : !eq) ? 1.0 : 0.0;
+                strSt[sp - 2] = ""; kindSt[sp - 2] = 0; hasNumSt[sp - 2] = true;
+                sp = sp - 1;
+            } else if (op >= 16 && op <= 21) {
+                if (sp < 2) { return false; }
+                double a = numSt[sp - 2];
+                double b = numSt[sp - 1];
+                double r = 0.0;
+                if (op == 16) { r = a < b ? 1.0 : 0.0; }
+                else if (op == 17) { r = a <= b ? 1.0 : 0.0; }
+                else if (op == 18) { r = a > b ? 1.0 : 0.0; }
+                else if (op == 19) { r = a >= b ? 1.0 : 0.0; }
+                else if (op == 20) {
+                    bool ta = kindSt[sp - 2] == 1 ? !TableValue.Blank(strSt[sp - 2]) : (a < -1.0e-12 || a > 1.0e-12);
+                    bool tb = kindSt[sp - 1] == 1 ? !TableValue.Blank(strSt[sp - 1]) : (b < -1.0e-12 || b > 1.0e-12);
+                    r = (ta || tb) ? 1.0 : 0.0;
+                } else {
+                    bool ta = kindSt[sp - 2] == 1 ? !TableValue.Blank(strSt[sp - 2]) : (a < -1.0e-12 || a > 1.0e-12);
+                    bool tb = kindSt[sp - 1] == 1 ? !TableValue.Blank(strSt[sp - 1]) : (b < -1.0e-12 || b > 1.0e-12);
+                    r = (ta && tb) ? 1.0 : 0.0;
+                }
+                numSt[sp - 2] = r; strSt[sp - 2] = ""; kindSt[sp - 2] = 0; hasNumSt[sp - 2] = true;
+                sp = sp - 1;
+            } else if (op == 22) {
+                if (sp < 1) { return false; }
+                double x = numSt[sp - 1];
+                bool tx = kindSt[sp - 1] == 1 ? !TableValue.Blank(strSt[sp - 1]) : (x < -1.0e-12 || x > 1.0e-12);
+                numSt[sp - 1] = tx ? 0.0 : 1.0; strSt[sp - 1] = ""; kindSt[sp - 1] = 0; hasNumSt[sp - 1] = true;
+            } else if (op >= 25 && op <= 27) {
+                if (sp < 2) { return false; }
+                string hay = kindSt[sp - 2] == 0 ? FormulaExpr.RealText(numSt[sp - 2]) : strSt[sp - 2];
+                string ndl = kindSt[sp - 1] == 0 ? FormulaExpr.RealText(numSt[sp - 1]) : strSt[sp - 1];
+                bool hit = false;
+                if (op == 25) { hit = DataTable.ContainsCI(hay, ndl); }
+                else if (op == 26) { hit = DataTable.StartsCI(hay, ndl); }
+                else { hit = DataTable.EndsCI(hay, ndl); }
+                numSt[sp - 2] = hit ? 1.0 : 0.0; strSt[sp - 2] = ""; kindSt[sp - 2] = 0; hasNumSt[sp - 2] = true;
+                sp = sp - 1;
+            } else if (op == 28) {
+                if (sp < 1) { return false; }
+                bool blank = kindSt[sp - 1] == 0 ? false : TableValue.Blank(strSt[sp - 1]);
+                numSt[sp - 1] = blank ? 1.0 : 0.0; strSt[sp - 1] = ""; kindSt[sp - 1] = 0; hasNumSt[sp - 1] = true;
+            } else if (op == 29) {
+                if (sp < 1) { return false; }
+                string s = kindSt[sp - 1] == 0 ? FormulaExpr.RealText(numSt[sp - 1]) : strSt[sp - 1];
+                numSt[sp - 1] = (double)s.Length; strSt[sp - 1] = ""; kindSt[sp - 1] = 0; hasNumSt[sp - 1] = true;
+            } else if (op == 30 || op == 31) {
+                if (sp < 1) { return false; }
+                string s = kindSt[sp - 1] == 0 ? FormulaExpr.RealText(numSt[sp - 1]) : strSt[sp - 1];
+                numSt[sp - 1] = 0.0;
+                strSt[sp - 1] = op == 30 ? DataTable.LowerAscii(s) : DataTable.UpperAsciiLocal(s);
+                kindSt[sp - 1] = 1;
+                hasNumSt[sp - 1] = false;
+            } else if (op == 23) {
+                if (sp < 3) { return false; }
+                int base2 = sp - 3;
+                bool tc = kindSt[base2] == 1
+                    ? !TableValue.Blank(strSt[base2])
+                    : (numSt[base2] < -1.0e-12 || numSt[base2] > 1.0e-12);
+                int pick = tc ? (base2 + 1) : (base2 + 2);
+                numSt[base2] = numSt[pick];
+                strSt[base2] = strSt[pick];
+                kindSt[base2] = kindSt[pick];
+                hasNumSt[base2] = hasNumSt[pick];
+                sp = base2 + 1;
+            } else {
+                int argc = e.argc[i];
+                if (sp < argc) { return false; }
+                int base2 = sp - argc;
+                double v = 0.0;
+                if (op == 7) {
+                    v = numSt[base2];
+                    for (int k = 1; k < argc; k = k + 1) { if (numSt[base2 + k] < v) { v = numSt[base2 + k]; } }
+                } else if (op == 8) {
+                    v = numSt[base2];
+                    for (int k = 1; k < argc; k = k + 1) { if (numSt[base2 + k] > v) { v = numSt[base2 + k]; } }
+                } else if (op == 9) {
+                    v = numSt[base2];
+                    if (v < 0.0) { v = 0.0 - v; }
+                } else if (op == 10) {
+                    int digits = 0;
+                    if (argc == 2) {
+                        digits = (int)numSt[base2 + 1];
+                        if (digits < 0) { digits = 0; }
+                        if (digits > 10) { digits = 10; }
+                    }
+                    double m = DataTable.Pow10(digits);
+                    double scaled = numSt[base2] * m;
+                    if (scaled >= 0.0) { v = (double)((long)(scaled + 0.5)) / m; }
+                    else { v = 0.0 - (double)((long)(0.0 - scaled + 0.5)) / m; }
+                } else if (op == 11) {
+                    double x = numSt[base2];
+                    if (x >= 0.0 || x == (double)((long)x)) { v = (double)((long)x); }
+                    else { v = 0.0 - (double)((long)(0.0 - x)) - 1.0; }
+                } else if (op == 12) {
+                    double x = numSt[base2];
+                    if (x <= 0.0 || x == (double)((long)x)) { v = (double)((long)x); }
+                    else { v = (double)((long)x) + 1.0; }
+                } else if (op == 13) {
+                    double x = numSt[base2];
+                    if (x < 0.0) { return false; }
+                    if (x == 0.0) { v = 0.0; }
+                    else {
                         double g = x;
                         for (int it = 0; it < 60; it = it + 1) {
                             double next = 0.5 * (g + x / g);
@@ -133,21 +366,40 @@ public partial class DataTable {
                 } else {
                     return false;
                 }
-                st[base2] = v;
+                numSt[base2] = v; strSt[base2] = ""; kindSt[base2] = 0; hasNumSt[base2] = true;
                 sp = base2 + 1;
             }
         }
         if (sp != 1) { return false; }
-        value = st[0];
+        numOut = numSt[0];
+        strOut = strSt[0];
+        isStrOut = kindSt[0] == 1;
         return true;
     }
 
-    // 对编译好的表达式按行求值（线程安全便捷入口）。返回 false 表示该行结果
-    // 无效（除以 0），调用方渲染空文本。解析已失败的表达式
-    // 由 FormulaExprOf 缓存为 null，不会进入这里。
+    // 对编译好的表达式按行求值（线程安全便捷入口）。
     public static bool FormulaEval(FormulaExpr e, DataSource src, int row, out double value) {
+        if (e != null && e.hasText) {
+            string s = "";
+            bool isStr = false;
+            return DataTable.FormulaEvalDynamic(e, src, row, out value, out s, out isStr);
+        }
         List<double> st = new List<double>();
         return DataTable.FormulaEvalScratch(e, src, row, st, out value);
+    }
+
+    // 条件格式布尔公式求值：非零结果（或非空字符串）视为命中（true），0 或除零失败视为未命中（false）。
+    internal static bool FormulaEvalTruthyScratch(FormulaExpr e, DataSource src, int row, List<double> st) {
+        if (e != null && e.hasText) {
+            double dv = 0.0;
+            string ds = "";
+            bool isStr = false;
+            if (!DataTable.FormulaEvalDynamic(e, src, row, out dv, out ds, out isStr)) { return false; }
+            return isStr ? !TableValue.Blank(ds) : (dv < -1.0e-12 || dv > 1.0e-12);
+        }
+        double v = 0.0;
+        if (!DataTable.FormulaEvalScratch(e, src, row, st, out v)) { return false; }
+        return v < -1.0e-12 || v > 1.0e-12;
     }
 
     // ---------- Formula 路由入口 ----------
@@ -166,9 +418,7 @@ public partial class DataTable {
         return DataTable.FormatCell(col, DataTable.FormatReal(v, col.decimals));
     }
 
-    // 计算列在 `row` 行的显示文本。非计算列返回 null（调用方
-    // 回落普通读取路径）；计算列求值失败（畸形表达式、除以
-    // 0、负数开方）返回 ""——fail-soft，绝不打断渲染。
+    // 计算列在 `row` 行的显示文本。非计算列返回 null；计算列求值失败返回 ""。
     public static string FormulaText(List<DataColumn> cols, DataSource src, int row, int col) {
         if (!DataTable.IsFormula(cols, col)) { return null; }
         FormulaExpr e = DataTable.FormulaExprOf(cols, col);
@@ -187,8 +437,7 @@ public partial class DataTable {
         return DataTable.FormulaEval(e, src, row, out v);
     }
 
-    // 每列表达式编译缓存（Mutex 保护 + 最多 4 张表的循环槽位，
-    // 防止多表同屏互相覆盖抖动，也防止后台导出线程与 UI 线程并发读写竞态）。
+    // 每列表达式编译缓存（Mutex 保护 + 最多 4 张表的循环槽位）。
     static nint sFormulaLock;
     static List<FormulaCacheEntry> sFormulaCacheList;
 
@@ -198,8 +447,6 @@ public partial class DataTable {
         }
     }
 
-    // 只编译实际请求的列。表达式保存了原始文本，按值核对可识别
-    // 同列表原地改写、同位置替换列对象，以及无效公式修正后的首次读取。
     public static FormulaExpr FormulaExprOf(List<DataColumn> cols, int col) {
         if (cols == null || col < 0 || col >= cols.Count) { return null; }
         string formula = cols[col].formula;
@@ -229,8 +476,6 @@ public partial class DataTable {
         Mutex.Unlock(DataTable.sFormulaLock);
         if (hit != null && hit.src == formula) { return hit; }
 
-        // 名称解析可能遍历列集，放在锁外。若期间缓存失效，写回的也只是
-        // 已摘除的旧槽，不会把过期条目重新插入全局列表。
         FormulaExpr result = new FormulaExpr(formula, cols);
         Mutex.Lock(DataTable.sFormulaLock);
         entry.exprs[col] = result;
@@ -238,7 +483,6 @@ public partial class DataTable {
         return result;
     }
 
-    // 列数变化可能使旧列引用失效。只移除本表，避免其他表同步重编译。
     private static void DropFormulaEntry(List<DataColumn> cols) {
         DataTable.EnsureFormulaLock();
         Mutex.Lock(DataTable.sFormulaLock);
@@ -253,7 +497,6 @@ public partial class DataTable {
         Mutex.Unlock(DataTable.sFormulaLock);
     }
 
-    // 原地改动列名或字段映射后调用，让表达式重新解析列引用。
     public static void InvalidateFormulaCache() {
         DataTable.EnsureFormulaLock();
         Mutex.Lock(DataTable.sFormulaLock);

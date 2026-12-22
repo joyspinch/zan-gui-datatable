@@ -1,0 +1,292 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using Zan.Data.Excel;
+using Zan.Gui.DataTable;
+
+class Program {
+    static void Assert(bool ok, string msg) {
+        if (!ok) { throw new Exception("ASSERT FAIL: " + msg); }
+    }
+
+    static void TestPhase1Formula() {
+        List<DataColumn> cols = new List<DataColumn>();
+        cols.Add(DataColumn.Field(DataColumn.Text("Code", 100), "code"));
+        cols.Add(DataColumn.Field(DataColumn.Text("Region", 100), "region"));
+        cols.Add(DataColumn.Field(DataColumn.Text("Note", 120), "note"));
+        cols.Add(DataColumn.Field(DataColumn.Real("Score", 90, 2), "score"));
+
+        List<DataRow> rows = new List<DataRow>();
+        DataRow r0 = new DataRow(); r0.Push("PR-100-CN"); r0.Push("East"); r0.Push("VIP urgent"); r0.Push("92.5"); rows.Add(r0);
+        DataRow r1 = new DataRow(); r1.Push("XX-200-US"); r1.Push("West"); r1.Push(""); r1.Push("45.0"); rows.Add(r1);
+        RowListSource src = new RowListSource(rows);
+        DataTableState st = new DataTableState();
+        DataTable.EnsureInit(st, cols, src);
+
+        string f1 = "contains([note], \"urgent\") && startswith([code], 'PR-') && endswith([code], \"-CN\")";
+        string f2 = "isempty([note]) && lower([region]) == \"west\" && upper([region]) == \"WEST\" && len([code]) == 9";
+        FormulaExpr e1 = new FormulaExpr(f1, cols);
+        FormulaExpr e2 = new FormulaExpr(f2, cols);
+        Assert(!e1.err && !e2.err, "phase1 formula parse");
+
+        ColumnCfRule rule1 = ColumnCfRule.Create();
+        rule1.mode = 10; rule1.text = f1; rule1.stylePreset = 1;
+        DataTable.SetCfRule(st, 0, rule1);
+        ColumnCfRule rule2 = ColumnCfRule.Create();
+        rule2.mode = 10; rule2.text = f2; rule2.stylePreset = 3;
+        DataTable.SetCfRule(st, 1, rule2);
+        DataTable.Recompute(st, cols, src);
+
+        int fg = 0; int bg = 0;
+        Assert(DataTable.CfEvaluateColumnCellStyle(st, cols, src, 0, 0, out fg, out bg), "phase1 e1 row0 true");
+        Assert(!DataTable.CfEvaluateColumnCellStyle(st, cols, src, 1, 0, out fg, out bg), "phase1 e1 row1 false");
+        Assert(!DataTable.CfEvaluateColumnCellStyle(st, cols, src, 0, 1, out fg, out bg), "phase1 e2 row0 false");
+        Assert(DataTable.CfEvaluateColumnCellStyle(st, cols, src, 1, 1, out fg, out bg), "phase1 e2 row1 true");
+
+        int[] colToPos = new int[] { 0, 1, 2, 3 };
+        string xf1 = e1.ToExcelFormula(colToPos, 2);
+        string xf2 = e2.ToExcelFormula(colToPos, 2);
+        Assert(xf1.Contains("SEARCH(") && xf1.Contains("LEFT(") && xf1.Contains("RIGHT("), "phase1 excel formula 1: " + xf1);
+        Assert(xf2.Contains("TRIM(") && xf2.Contains("LOWER(") && xf2.Contains("UPPER(") && xf2.Contains("LEN("), "phase1 excel formula 2: " + xf2);
+    }
+
+    static void TestPhase2VisualsAndDecorations() {
+        int whiteLum = DataTable.ColorLuminance(DataTable.Rgb(255, 255, 255));
+        int blackLum = DataTable.ColorLuminance(DataTable.Rgb(0, 0, 0));
+        Assert(whiteLum > 240 && blackLum == 0, "phase2 luminance");
+
+        int darkBg = DataTable.Rgb(20, 24, 32);
+        int brightBg = DataTable.Rgb(250, 232, 90);
+        int lightTxt = DataTable.CfContrastText(darkBg, DataTable.Rgb(10, 10, 10));
+        int darkTxt = DataTable.CfContrastText(brightBg, DataTable.Rgb(250, 250, 250));
+        Assert(DataTable.ColorLuminance(lightTxt) > 200, "phase2 contrast light text on dark bg");
+        Assert(DataTable.ColorLuminance(darkTxt) < 60, "phase2 contrast dark text on bright bg");
+
+        int lFg = 0; int lBg = 0; int dFg = 0; int dBg = 0;
+        DataTable.CfResolveStyleAdaptive(1, 0, 0, false, out lFg, out lBg);
+        DataTable.CfResolveStyleAdaptive(1, 0, 0, true, out dFg, out dBg);
+        Assert(lFg != dFg && DataTable.ColorLuminance(dFg) > DataTable.ColorLuminance(lFg), "phase2 dark adaptive preset");
+
+        List<DataColumn> cols = new List<DataColumn>();
+        cols.Add(DataColumn.Field(DataColumn.Text("Tag", 90), "tag"));
+        cols.Add(DataColumn.Field(DataColumn.Real("Val", 90, 1), "val"));
+        List<DataRow> rows = new List<DataRow>();
+        DataRow r0 = new DataRow(); r0.Push("High"); r0.Push("120.0"); rows.Add(r0);
+        DataRow r1 = new DataRow(); r1.Push("Low"); r1.Push("10.0"); rows.Add(r1);
+        RowListSource src = new RowListSource(rows);
+        DataTableState st = new DataTableState();
+        DataTable.EnsureInit(st, cols, src);
+
+        ColumnCfRule rule = ColumnCfRule.Create();
+        rule.mode = 3;
+        rule.valA = 50.0;
+        rule.hasReal = true;
+        rule.stylePreset = 1;
+        rule.bold = true;
+        rule.italic = true;
+        rule.strikeout = true;
+        rule.borderMode = 2;
+        rule.applyToRow = true;
+        ColumnCfRule cloned = rule.Clone();
+        Assert(cloned.bold && cloned.italic && cloned.strikeout && cloned.borderMode == 2, "phase2 rule clone");
+        DataTable.SetCfRule(st, 1, rule);
+        DataTable.Recompute(st, cols, src);
+
+        int fg = 0; int bg = 0; bool b = false; bool it = false; bool sk = false; int bm = 0; bool sc = false;
+        bool hitCell = DataTable.CfEvaluateColumnCellStyleEx(st, cols, src, 0, 1, out fg, out bg, out b, out it, out sk, out bm, out sc);
+        Assert(hitCell && b && it && sk && bm == 2 && !sc, "phase2 cell style ex");
+        int rBg = 0; int rFg = 0; bool rb = false; bool ri = false; bool rs = false; int rbm = 0;
+        bool hitRow = DataTable.CfEvaluateRowStyleEx(st, cols, src, 0, out rBg, out rFg, out rb, out ri, out rs, out rbm);
+        Assert(hitRow && rb && ri && rs && rbm == 2, "phase2 row style ex");
+    }
+
+    static void TestPhase3SortManagerUndo() {
+        List<DataColumn> cols = new List<DataColumn>();
+        cols.Add(DataColumn.Field(DataColumn.Text("Name", 90), "name"));
+        cols.Add(DataColumn.Field(DataColumn.Real("Amt", 90, 1), "amt"));
+        List<DataRow> rows = new List<DataRow>();
+        DataRow r0 = new DataRow(); r0.Push("A"); r0.Push("10"); rows.Add(r0);
+        DataRow r1 = new DataRow(); r1.Push("B"); r1.Push("80"); rows.Add(r1);
+        DataRow r2 = new DataRow(); r2.Push("C"); r2.Push("200"); rows.Add(r2);
+        DataRow r3 = new DataRow(); r3.Push("D"); r3.Push("5"); rows.Add(r3);
+        RowListSource src = new RowListSource(rows);
+        DataTableState st = new DataTableState();
+        DataTable.EnsureInit(st, cols, src);
+
+        int changedCount = 0;
+        st.CfChanged.Add((object sender) => { changedCount = changedCount + 1; });
+
+        // Primary rule: > 150 (matches row 2)
+        ColumnCfRule pRule = ColumnCfRule.Create();
+        pRule.mode = 3; pRule.valA = 150.0; pRule.hasReal = true; pRule.stylePreset = 1;
+        DataTable.SetCfRule(st, 1, pRule);
+
+        // Extra rule: > 50 (matches row 1 and row 2; row 2 hits primary priority 0, row 1 hits extra priority 1)
+        ColumnCfRule eRule = ColumnCfRule.Create();
+        eRule.mode = 3; eRule.valA = 50.0; eRule.hasReal = true; eRule.stylePreset = 2;
+        DataTable.AddCfExtraRule(st, 1, eRule);
+        Assert(changedCount >= 2, "phase3 CfChanged fired");
+
+        DataTable.SortByCf(st, 1, true);
+        DataTable.Recompute(st, cols, src);
+        Assert(st.order[0] == 2 && st.order[1] == 1, "phase3 SortByCf matchedFirst priority order");
+        Assert(DataTable.CfMatchPriority(st, cols, src, 2, 1) == 0, "phase3 prio 0");
+        Assert(DataTable.CfMatchPriority(st, cols, src, 1, 1) == 1, "phase3 prio 1");
+        Assert(DataTable.CfMatchPriority(st, cols, src, 0, 1) == 999999, "phase3 prio miss");
+
+        DataTable.RebuildCfRuleItems(st, cols, 1);
+        Assert(st.cfClearItems.Count == 2, "phase3 manager filter col count");
+        int hits0 = DataTable.CfCountRuleMatches(st, cols, src, st.cfClearItems[0]);
+        int hits1 = DataTable.CfCountRuleMatches(st, cols, src, st.cfClearItems[1]);
+        Assert(hits0 == 1 && hits1 == 2, "phase3 hit counts");
+
+        Assert(DataTable.DuplicateCfManagedItem(st, cols, 0), "phase3 duplicate");
+        Assert(st.cfClearItems.Count == 3, "phase3 duplicate count");
+        Assert(DataTable.CycleCfManagedItemScope(st, cols, 0), "phase3 cycle scope 1");
+        Assert(DataTable.CfEffectiveRule(st, cols[1], 1).applyToRow && !DataTable.CfEffectiveRule(st, cols[1], 1).applyToGroup, "phase3 scope row");
+        Assert(DataTable.CycleCfManagedItemScope(st, cols, 0), "phase3 cycle scope 2");
+        Assert(DataTable.CfEffectiveRule(st, cols[1], 1).applyToRow && DataTable.CfEffectiveRule(st, cols[1], 1).applyToGroup, "phase3 scope row+grp");
+
+        Assert(DataTable.CanUndoCf(st) && DataTable.UndoCf(st, cols), "phase3 undo 1");
+        Assert(DataTable.CfEffectiveRule(st, cols[1], 1).applyToRow && !DataTable.CfEffectiveRule(st, cols[1], 1).applyToGroup, "phase3 undo restored scope");
+        Assert(DataTable.CanRedoCf(st) && DataTable.RedoCf(st, cols), "phase3 redo 1");
+        Assert(DataTable.CfEffectiveRule(st, cols[1], 1).applyToGroup, "phase3 redo restored scope");
+    }
+
+    static void TestPhase4ReconcileRankAndRemote() {
+        // 1. ReconcileCfColumnFields after column reorder
+        List<DataColumn> cols = new List<DataColumn>();
+        cols.Add(DataColumn.Field(DataColumn.Text("A", 80), "col_a"));
+        cols.Add(DataColumn.Field(DataColumn.Real("Score", 80, 1), "col_score"));
+        List<DataRow> rows = new List<DataRow>();
+        DataRow r0 = new DataRow(); r0.Push("x"); r0.Push("99"); rows.Add(r0);
+        RowListSource src = new RowListSource(rows);
+        DataTableState st = new DataTableState();
+        DataTable.EnsureInit(st, cols, src);
+        ColumnCfRule sr = ColumnCfRule.Create();
+        sr.mode = 3; sr.valA = 50.0; sr.hasReal = true; sr.stylePreset = 3;
+        DataTable.SetCfRule(st, 1, sr);
+
+        List<DataColumn> newCols = new List<DataColumn>();
+        newCols.Add(DataColumn.Field(DataColumn.Text("Inserted", 80), "col_new"));
+        newCols.Add(DataColumn.Field(DataColumn.Text("A", 80), "col_a"));
+        newCols.Add(DataColumn.Field(DataColumn.Real("Score", 80, 1), "col_score"));
+        DataTable.ReconcileCfColumnFields(st, newCols);
+        Assert(DataTable.CfEffectiveRule(st, newCols[2], 2).mode == 3, "phase4 reconcile moved rule to col 2");
+        Assert(DataTable.CfEffectiveRule(st, newCols[1], 1).mode == 0, "phase4 reconcile cleared old col 1");
+
+        // 2. RankTopBottomFast vs RankByValue equivalence (ties, negatives, simultaneous Top+Bottom)
+        List<double> vals = new List<double>();
+        for (int i = 0; i < 300; i = i + 1) {
+            double v = (double)((i * 37) % 41) - 15.0;
+            vals.Add(v);
+        }
+        List<int> refRanks = new List<int>();
+        List<int> fastRanks = new List<int>();
+        DataTable.RankByValue(vals, refRanks);
+        int topK = 7;
+        int botK = 5;
+        DataTable.RankTopBottomFast(vals, topK, botK, fastRanks);
+        int n = vals.Count;
+        for (int i = 0; i < n; i = i + 1) {
+            bool refTop = refRanks[i] < topK;
+            bool fastTop = fastRanks[i] < topK;
+            bool refBot = refRanks[i] >= n - botK;
+            bool fastBot = fastRanks[i] >= n - botK;
+            Assert(refTop == fastTop, "phase4 topK mismatch at " + i.ToString());
+            Assert(refBot == fastBot, "phase4 botK mismatch at " + i.ToString());
+        }
+
+        // 3. RefreshRemoteCfViewport on virtual rows
+        List<DataColumn> vcols = new List<DataColumn>();
+        vcols.Add(DataColumn.Field(DataColumn.Real("V", 80, 1), "v"));
+        List<DataRow> vrows = new List<DataRow>();
+        for (int i = 0; i < 300; i = i + 1) {
+            DataRow vr = new DataRow();
+            vr.Push(Convert.ToString(i * 2));
+            vrows.Add(vr);
+        }
+        RowListSource vsrc = new RowListSource(vrows);
+        DataTableState vst = new DataTableState();
+        DataTable.EnsureInit(vst, vcols, vsrc);
+        ColumnCfRule cs = ColumnCfRule.Create();
+        cs.mode = 2; cs.usePercentile = true;
+        DataTable.SetCfRule(vst, 0, cs);
+        vst.virtualRows = true;
+        vst.scrollRow = 0;
+        Assert(DataTable.RefreshRemoteCfViewport(vst, vcols, vsrc), "phase4 remote initial sample");
+        Assert(vst.cfExtents != null && vst.cfExtents.Count == 1 && vst.cfExtents[0].hasQuantiles, "phase4 remote quantiles");
+        Assert(!DataTable.RefreshRemoteCfViewport(vst, vcols, vsrc), "phase4 remote skip within 64 rows");
+        vst.scrollRow = 128;
+        Assert(DataTable.RefreshRemoteCfViewport(vst, vcols, vsrc), "phase4 remote resample after scroll >= 64");
+        Assert(vst.cfExtents[0].maxReal >= 400.0, "phase4 remote updated maxReal");
+    }
+
+    static void TestPhase5DataTableXlsx() {
+        List<DataColumn> cols = new List<DataColumn>();
+        cols.Add(DataColumn.Field(DataColumn.Text("Item", 100), "item"));
+        cols.Add(DataColumn.Field(DataColumn.Real("Delta", 100, 1), "delta"));
+        cols.Add(DataColumn.Field(DataColumn.Real("Alert", 100, 1), "alert"));
+        List<DataRow> rows = new List<DataRow>();
+        DataRow r0 = new DataRow(); r0.Push("A"); r0.Push("-40.0"); r0.Push("95.0"); rows.Add(r0);
+        DataRow r1 = new DataRow(); r1.Push("B"); r1.Push("10.0"); r1.Push("20.0"); rows.Add(r1);
+        DataRow r2 = new DataRow(); r2.Push("C"); r2.Push("85.0"); r2.Push("150.0"); rows.Add(r2);
+        RowListSource src = new RowListSource(rows);
+        DataTableState st = new DataTableState();
+        DataTable.EnsureInit(st, cols, src);
+
+        ColumnCfRule bar = ColumnCfRule.Create();
+        bar.mode = 1; bar.barSolid = false; bar.color = DataTable.Rgb(46, 106, 219);
+        DataTable.SetCfRule(st, 1, bar);
+
+        ColumnCfRule hi = ColumnCfRule.Create();
+        hi.mode = 3; hi.valA = 80.0; hi.hasReal = true; hi.stylePreset = 1;
+        hi.bold = true; hi.italic = true; hi.strikeout = true; hi.borderMode = 2;
+        DataTable.SetCfRule(st, 2, hi);
+        DataTable.Recompute(st, cols, src);
+
+        DataTableExportSnapshot snap = DataTable.ExportSnapshot(st, cols, src, false);
+        Assert(snap != null, "phase5 export snapshot");
+
+        // Verify emitted XML directly via XlsxBook + XlsxSheet
+        XlsxBook book = XlsxBook.New();
+        XlsxSheet sheet = book.AddSheet("Sheet1");
+        List<int> ecols = new List<int> { 0, 1, 2 };
+        DataTableXlsx.EmitConditionalFormatting(book, sheet, snap, cols, ecols, 1);
+        StringBuilder dxfSb = new StringBuilder();
+        if (book.dxfXml != null) {
+            for (int di = 0; di < book.dxfXml.Count; di = di + 1) { dxfSb.Append(book.dxfXml[di]); }
+        }
+        StringBuilder extSb = new StringBuilder();
+        if (sheet.extLstXml != null) {
+            for (int ei = 0; ei < sheet.extLstXml.Count; ei = ei + 1) { extSb.Append(sheet.extLstXml[ei]); }
+        }
+        string stylesXml = dxfSb.ToString();
+        string sheetXml = extSb.ToString();
+        Assert(stylesXml.Contains("<b/>") && stylesXml.Contains("<i/>") && stylesXml.Contains("<strike/>"), "phase5 dxf font decorations");
+        Assert(stylesXml.Contains("<border>") && stylesXml.Contains("style=\"thin\""), "phase5 dxf border");
+        Assert(sheetXml.Contains("<x14:conditionalFormattings>") && sheetXml.Contains("<x14:dataBar"), "phase5 x14 dataBar extLst");
+        Assert(sheetXml.Contains("negativeBarColorSameAsPositive=\"0\"") && sheetXml.Contains("axisPosition=\"automatic\""), "phase5 x14 negative axis attrs");
+        Assert(sheetXml.Contains("<x14:negativeFillColor") && sheetXml.Contains("<x14:axisColor"), "phase5 x14 negative/axis colors");
+
+        // Verify end-to-end streaming ExportXlsxSnapshot writes a valid zip (.xlsx)
+        string tmp = "/tmp/zan_cf_upgrade_test_" + Environment.ProcessId.ToString() + ".xlsx";
+        try {
+            Assert(DataTableXlsx.ExportXlsxSnapshot(snap, cols, src, tmp, null), "phase5 ExportXlsxSnapshot");
+            byte[] raw = File.ReadAllBytes(tmp);
+            Assert(raw.Length > 500 && raw[0] == 80 && raw[1] == 75, "phase5 valid xlsx zip header");
+        } finally {
+            if (File.Exists(tmp)) { File.Delete(tmp); }
+        }
+    }
+
+    static void Main() {
+        Program.TestPhase1Formula();
+        Program.TestPhase2VisualsAndDecorations();
+        Program.TestPhase3SortManagerUndo();
+        Program.TestPhase4ReconcileRankAndRemote();
+        Program.TestPhase5DataTableXlsx();
+        Console.WriteLine("cf_upgrade_ok");
+    }
+}

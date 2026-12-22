@@ -32,11 +32,17 @@ public class BackgroundOrderPlan {
         for (int i = 0; i < cols.Count; i++) {
             DataColumn src = cols[i];
             DataColumn c = this.table.columns[i];
-            c.title = src.title; c.dateFmt = src.dateFmt; c.cfMode = src.cfMode;
+            c.title = src.title; c.dateFmt = src.dateFmt;
+            ColumnCfRule.FromColumn(src).ApplyToColumn(c);
             c.fmt = src.fmt; c.grouped = src.grouped; c.prefix = src.prefix; c.suffix = src.suffix;
             c.deriveOp = src.deriveOp; c.deriveA = src.deriveA; c.deriveB = src.deriveB;
             c.summaryFmt = src.summaryFmt;
             work.aggMode.Add(st.aggMode[i]);
+        }
+        if (st.cfExtraRules != null && st.cfExtraRules.Count > 0) {
+            for (int ri = 0; ri < st.cfExtraRules.Count; ri++) {
+                work.cfExtraRules.Add(st.cfExtraRules[ri].Clone());
+            }
         }
         GroupReportOptions report = st.groupReport;
         if (report != null) {
@@ -145,6 +151,7 @@ public class BackgroundOrderPlan {
         st.cfMin = w.cfMin; st.cfMax = w.cfMax; st.cfMinR = w.cfMinR; st.cfMaxR = w.cfMaxR;
         st.cfExtents = w.cfExtents; st.cfRank = w.cfRank;
         st.cfRankOffsets = w.cfRankOffsets; st.cfOrderPos = w.cfOrderPos;
+        st.cfValueCounts = w.cfValueCounts; st.cfAnyRowRule = w.cfAnyRowRule;
         st.incomplete = false;
         if (st.ShowingPreview && st.hitOrder >= 0 && st.hitOrder < w.order.Count && w.dispFlat
             && w.order[st.hitOrder] == st.hitRow && st.rangeR0 == st.rangeR1 && !DataTable.HasMulti(st)) {

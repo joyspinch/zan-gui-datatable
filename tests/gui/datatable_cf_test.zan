@@ -1,0 +1,734 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Zan.Data.Excel;
+using Zan.Gui;
+using Zan.Gui.Widget;
+using Zan.Gui.DataTable;
+
+public class DataTableConditionalFormatTest {
+    static void Check(bool ok, string label) {
+        if (!ok) { throw new Exception("CF test failed: " + label); }
+    }
+
+    static void PaintTable(App app, DataTableControl table) {
+        app.BeginOffscreenFrame();
+        try {
+            table.MeasureTree(app);
+            table.Arrange(table.bx, table.by, table.bw, table.bh);
+            table.RenderTree(app);
+            if (app.overlayHost != null && app.overlayHost.ActiveRoot() != null) {
+                Control pop = app.overlayHost.ActiveRoot();
+                pop.RenderTree(app);
+            }
+        } finally {
+            app.EndOffscreenFrame();
+        }
+    }
+
+    static MenuItem FindMenuByLabel(List<MenuItem> items, string needleEn, string needleZh) {
+        if (items == null) { return null; }
+        for (int i = 0; i < items.Count; i = i + 1) {
+            MenuItem it = items[i];
+            if (it != null && it.label != null
+                && (it.label.IndexOf(needleEn) >= 0 || it.label.IndexOf(needleZh) >= 0)) {
+                return it;
+            }
+        }
+        return null;
+    }
+
+    static Button FindPopupButton(Control root, string enText, string zhText) {
+        if (root == null) { return null; }
+        if (root is Button) {
+            Button b = (Button)root;
+            string t = b.Label();
+            if (t == enText || t == zhText) { return b; }
+        }
+        for (int i = 0; i < root.ChildCount(); i = i + 1) {
+            Button found = FindPopupButton(root.ChildAt(i), enText, zhText);
+            if (found != null) { return found; }
+        }
+        return null;
+    }
+
+    static Button FindPopupIconButton(Control root, string iconName) {
+        if (root == null) { return null; }
+        if (root is Button) {
+            Button b = (Button)root;
+            if (b.Icon == iconName) { return b; }
+        }
+        for (int i = 0; i < root.ChildCount(); i = i + 1) {
+            Button found = FindPopupIconButton(root.ChildAt(i), iconName);
+            if (found != null) { return found; }
+        }
+        return null;
+    }
+
+    static Checkbox FindPopupCheckbox(Control root, string enText, string zhText) {
+        if (root == null) { return null; }
+        if (root is Checkbox) {
+            Checkbox cb = (Checkbox)root;
+            for (int k = 0; k < cb.ChildCount(); k = k + 1) {
+                Control sub = cb.ChildAt(k);
+                if (sub is Label) {
+                    string s = ((Label)sub).Str();
+                    if (s == enText || s == zhText) { return cb; }
+                }
+            }
+        }
+        for (int i = 0; i < root.ChildCount(); i = i + 1) {
+            Checkbox found = FindPopupCheckbox(root.ChildAt(i), enText, zhText);
+            if (found != null) { return found; }
+        }
+        return null;
+    }
+
+    static void CollectPopupInputs(Control root, List<Input> outInputs) {
+        if (root == null) { return; }
+        if (root is Input) { outInputs.Add((Input)root); return; }
+        for (int i = 0; i < root.ChildCount(); i = i + 1) {
+            CollectPopupInputs(root.ChildAt(i), outInputs);
+        }
+    }
+
+    static bool HasPopupCalendar(Control root) {
+        if (root == null) { return false; }
+        if (root is Calendar) { return true; }
+        for (int i = 0; i < root.ChildCount(); i = i + 1) {
+            if (HasPopupCalendar(root.ChildAt(i))) { return true; }
+        }
+        return false;
+    }
+
+    static bool HasPopupCaption(Control root, string subEn, string subZh) {
+        if (root == null) { return false; }
+        if (root is Label) {
+            string s = ((Label)root).Str();
+            if (s != null && (s.IndexOf(subEn) >= 0 || s.IndexOf(subZh) >= 0)) { return true; }
+        }
+        for (int i = 0; i < root.ChildCount(); i = i + 1) {
+            if (HasPopupCaption(root.ChildAt(i), subEn, subZh)) { return true; }
+        }
+        return false;
+    }
+
+    static void ClickControl(App app, Control target) {
+        Check(target != null, "popup control exists");
+        int cx = target.bx + target.bw / 2;
+        int cy = target.by + target.bh / 2;
+        app.ProcessOffscreenInput(2, cx, cy, 0, 0, 0, 0);
+        app.ProcessOffscreenInput(3, cx, cy, 0, 0, 0, 0);
+    }
+
+    static void TypeIntoInput(App app, Input inp, string value) {
+        Check(inp != null, "popup input exists");
+        ClickControl(app, inp);
+        app.ProcessOffscreenInput(4, 0, 0, 0, 65, Modifiers.Ctrl(), 0);
+        app.ProcessOffscreenInput(5, 0, 0, 0, 65, Modifiers.Ctrl(), 0);
+        app.ProcessOffscreenInput(4, 0, 0, 0, 8, 0, 0);
+        app.ProcessOffscreenInput(5, 0, 0, 0, 8, 0, 0);
+        for (int i = 0; i < value.Length; i = i + 1) {
+            app.ProcessOffscreenInput(6, 0, 0, 0, (int)value[i], 0, 0);
+        }
+    }
+
+    // 1. 全量规则求值器：浮点比较、动态均值、区间、相等、文本四算子、唯一/重复频次、空值、发生日期、6 套外观预设
+    static void TestRuleEvaluatorsAndDynamicStats() {
+        int today = DataTable.Today();
+        string todayStr = DataTable.FormatDate(today, 0);
+        string yesterdayStr = DataTable.FormatDate(today - 1, 0);
+        string oldDateStr = DataTable.FormatDate(today - 40, 0);
+        string futureDateStr = DataTable.FormatDate(today + 10, 0);
+
+        List<DataColumn> cols = new List<DataColumn>();
+        cols.Add(DataColumn.Field(DataColumn.HighlightDuplicate(DataColumn.Text("SKU", 110)), "sku"));
+        cols.Add(DataColumn.Field(DataColumn.HighlightAboveAverage(DataColumn.Real("CTR", 90, 2)), "ctr"));
+        cols.Add(DataColumn.Field(DataColumn.HighlightBetween(DataColumn.Real("Spend", 100, 2), 10.5, 25.5), "spend"));
+        cols.Add(DataColumn.Field(DataColumn.HighlightText(DataColumn.Text("Status", 110), 2, " Warn"), "status"));
+        cols.Add(DataColumn.Field(DataColumn.HighlightDateOccurring(DataColumn.Date("Date", 110), 1), "dt"));
+        cols.Add(DataColumn.Field(DataColumn.HighlightBlank(DataColumn.Text("Note", 100), false), "note"));
+
+        List<DataRow> rows = new List<DataRow>();
+        DataRow r0 = new DataRow(); r0.Push("SKU-A"); r0.Push("1.50"); r0.Push("10.50"); r0.Push("Warning High"); r0.Push(todayStr); r0.Push(""); rows.Add(r0);
+        DataRow r1 = new DataRow(); r1.Push("SKU-A"); r1.Push("2.50"); r1.Push("20.00"); r0 = r1; rows.Add(r1);
+        DataRow r2 = new DataRow(); r2.Push("SKU-B"); r2.Push("3.50"); r2.Push("25.50"); r2.Push("Alert"); r2.Push(oldDateStr); r2.Push("   "); rows.Add(r2);
+        DataRow r3 = new DataRow(); r3.Push("   ");   r3.Push("8.50"); r3.Push("40.00"); r3.Push("Warn Low"); r3.Push(futureDateStr); r3.Push("memo"); rows.Add(r3);
+        r1.Push("Normal"); r1.Push(yesterdayStr); r1.Push("ok");
+        RowListSource src = new RowListSource(rows);
+        DataTableState st = new DataTableState();
+        DataTable.EnsureInit(st, cols, src);
+        DataTable.Recompute(st, cols, src);
+
+        Check(DataTable.CfRuleMatches(st, cols[0], 0, 0, "SKU-A", 11, 0, 0.0, 0.0, false, "", 0, false, false), "SKU-A is duplicate");
+        Check(!DataTable.CfRuleMatches(st, cols[0], 0, 2, "SKU-B", 11, 0, 0.0, 0.0, false, "", 0, false, false), "SKU-B is not duplicate");
+        Check(DataTable.CfRuleMatches(st, cols[0], 0, 2, "SKU-B", 12, 0, 0.0, 0.0, false, "", 0, false, false), "SKU-B is unique");
+        Check(!DataTable.CfRuleMatches(st, cols[0], 0, 3, "   ", 11, 0, 0.0, 0.0, false, "", 0, false, false), "whitespace is not duplicate");
+        Check(!DataTable.CfRuleMatches(st, cols[0], 0, 3, "   ", 12, 0, 0.0, 0.0, false, "", 0, false, false), "whitespace is not unique");
+
+        Check(!DataTable.CfRuleMatches(st, cols[1], 1, 2, "3.50", 3, 0, 0.0, 0.0, false, "", 0, false, true), "3.50 <= avg 4.0");
+        Check(DataTable.CfRuleMatches(st, cols[1], 1, 3, "8.50", 3, 0, 0.0, 0.0, false, "", 0, false, true), "8.50 > avg 4.0");
+
+        st.filters[3].Toggle("Warn Low");
+        st.filters[3].Toggle("Normal");
+        st.dirty = true;
+        DataTable.InvalidateQuery(st);
+        DataTable.Recompute(st, cols, src);
+        Check(st.order.Count == 2, "filtered down to r0 and r2");
+        Check(DataTable.CfRuleMatches(st, cols[1], 1, 2, "3.50", 3, 0, 0.0, 0.0, false, "", 0, false, true), "3.50 > filtered avg 2.5");
+        Check(!DataTable.CfRuleMatches(st, cols[0], 0, 0, "SKU-A", 11, 0, 0.0, 0.0, false, "", 0, false, false), "SKU-A no longer duplicate after filter");
+        Check(DataTable.CfRuleMatches(st, cols[0], 0, 0, "SKU-A", 12, 0, 0.0, 0.0, false, "", 0, false, false), "SKU-A became unique after filter");
+
+        st.filters[0].Reset(); st.filters[1].Reset(); st.filters[3].Reset();
+        st.dirty = true;
+        DataTable.InvalidateQuery(st);
+        DataTable.Recompute(st, cols, src);
+
+        Check(DataTable.CfRuleMatches(st, cols[2], 2, 0, "10.50", 7, 0, 10.5, 25.5, true, "", 0, false, false), "between low inclusive");
+        Check(DataTable.CfRuleMatches(st, cols[2], 2, 2, "25.50", 7, 0, 10.5, 25.5, true, "", 0, false, false), "between high inclusive");
+        Check(!DataTable.CfRuleMatches(st, cols[2], 2, 3, "40.00", 7, 0, 10.5, 25.5, true, "", 0, false, false), "40 outside between");
+        Check(DataTable.CfRuleMatches(st, cols[2], 2, 3, "40.00", 7, 0, 10.5, 25.5, true, "", 0, true, false), "40 matches not-between");
+        Check(DataTable.CfRuleMatches(st, cols[1], 1, 1, "2.50", 3, 2, 2.49, 0.0, true, "", 0, false, false), "2.50 > 2.49 real precision");
+        Check(!DataTable.CfRuleMatches(st, cols[1], 1, 1, "2.50", 3, 2, 2.51, 0.0, true, "", 0, false, false), "2.50 not > 2.51 real precision");
+
+        Check(DataTable.CfRuleMatches(st, cols[1], 1, 1, "2.5", 8, 0, 2.50, 0.0, true, "2.50", 0, false, false), "numeric 2.5 == 2.50");
+        Check(DataTable.CfRuleMatches(st, cols[1], 1, 0, "1.5", 8, 0, 2.50, 0.0, true, "2.50", 0, true, false), "numeric 1.5 != 2.50");
+        Check(DataTable.CfRuleMatches(st, cols[3], 3, 1, " normal ", 8, 0, 0.0, 0.0, false, "NORMAL", 0, false, false), "text CI trimmed equal");
+        Check(DataTable.CfRuleMatches(st, cols[4], 4, 0, todayStr, 8, 0, 0.0, 0.0, false, todayStr, 0, false, false), "date equal");
+
+        Check(DataTable.CfRuleMatches(st, cols[3], 3, 0, "Warning High", 9, 0, 0.0, 0.0, false, "high", 0, false, false), "text contains CI");
+        Check(DataTable.CfRuleMatches(st, cols[3], 3, 1, "Normal", 9, 0, 0.0, 0.0, false, "warn", 1, false, false), "text not contains CI");
+        Check(DataTable.CfRuleMatches(st, cols[3], 3, 0, "Warning High", 9, 0, 0.0, 0.0, false, "warn", 2, false, false), "text starts with CI");
+        Check(DataTable.CfRuleMatches(st, cols[3], 3, 3, "Warn Low", 9, 0, 0.0, 0.0, false, "LOW", 3, false, false), "text ends with CI");
+
+        Check(DataTable.CfRuleMatches(st, cols[5], 5, 0, "", 13, 0, 0.0, 0.0, false, "", 0, false, false), "empty string is blank");
+        Check(DataTable.CfRuleMatches(st, cols[5], 5, 2, "   ", 13, 0, 0.0, 0.0, false, "", 0, false, false), "spaces string is blank");
+        Check(!DataTable.CfRuleMatches(st, cols[5], 5, 1, "ok", 13, 0, 0.0, 0.0, false, "", 0, false, false), "ok is not blank");
+        Check(DataTable.CfRuleMatches(st, cols[5], 5, 1, "ok", 13, 0, 0.0, 0.0, false, "", 0, true, false), "ok matches not-blank");
+
+        Check(DataTable.CfRuleMatches(st, cols[4], 4, 0, todayStr, 14, 1, 0.0, 0.0, false, "", 0, false, false), "today matches preset 1");
+        Check(!DataTable.CfRuleMatches(st, cols[4], 4, 1, yesterdayStr, 14, 1, 0.0, 0.0, false, "", 0, false, false), "yesterday not today");
+        Check(DataTable.CfRuleMatches(st, cols[4], 4, 1, yesterdayStr, 14, 2, 0.0, 0.0, false, "", 0, false, false), "yesterday matches preset 2");
+        Check(DataTable.CfRuleMatches(st, cols[4], 4, 1, yesterdayStr, 14, 4, 0.0, 0.0, false, "", 0, false, false), "yesterday matches last 7d");
+        Check(DataTable.CfRuleMatches(st, cols[4], 4, 2, oldDateStr, 14, 10, 0.0, 0.0, false, "", 0, false, false), "old date matches past");
+        Check(DataTable.CfRuleMatches(st, cols[4], 4, 3, futureDateStr, 14, 11, 0.0, 0.0, false, "", 0, false, false), "future date matches future");
+
+        for (int p = 1; p <= 6; p = p + 1) {
+            int fg = 0; int bg = 0;
+            DataTable.CfResolveStyle(p, 0, 0, out fg, out bg);
+            Check(fg != 0, "preset fg non-zero " + Convert.ToString(p));
+            Check(p == 6 ? bg == 0 : bg != 0, "preset bg contract " + Convert.ToString(p));
+        }
+        int cfgFg = 0; int cfgBg = 0;
+        int opaqueBg = unchecked((int)0xFF224466);
+        DataTable.CfResolveStyle(0, unchecked((int)0xFFEE5544), opaqueBg, out cfgFg, out cfgBg);
+        Check(cfgBg == opaqueBg, "opaque negative-int ARGB customBg preserved");
+        Console.WriteLine("cf-evaluators-ok=1");
+    }
+
+    // 2. 全列类型表头菜单覆盖（数值 / 文本 / 日期开启，布尔 / 按钮禁用）与 8 类图标集/反转快捷派发
+    static void TestHeaderMenuAndQuickDispatch(App app) {
+        List<DataColumn> cols = new List<DataColumn>();
+        cols.Add(DataColumn.Field(DataColumn.Text("Campaign", 140), "camp"));
+        cols.Add(DataColumn.Field(DataColumn.Date("LaunchDate", 110), "dt"));
+        cols.Add(DataColumn.Field(DataColumn.Real("ROI", 100, 2), "roi"));
+        cols.Add(DataColumn.Bool("Enabled", 70));
+        cols.Add(DataColumn.ButtonCol("Op", 80, "eye", ""));
+
+        List<DataRow> rows = new List<DataRow>();
+        DataRow r0 = new DataRow(); r0.Push("Brand-A"); r0.Push("2026-05-01"); r0.Push("1.20"); r0.Push("true"); r0.Push("Go"); rows.Add(r0);
+        DataRow r1 = new DataRow(); r1.Push("Brand-A"); r1.Push("2026-05-02"); r1.Push("3.80"); r1.Push("false"); r1.Push("Go"); rows.Add(r1);
+        RowListSource src = new RowListSource(rows);
+        DataTableState st = new DataTableState();
+        DataTable.EnsureInit(st, cols, src);
+        DataTable.Recompute(st, cols, src);
+
+        for (int c = 0; c < 3; c = c + 1) {
+            st.hdrCtxCol = c;
+            List<MenuItem> hdr = DataTable.BuildHeaderMenuItems(st, cols, src);
+            MenuItem cfItem = FindMenuByLabel(hdr, "Conditional Formatting", "条件格式");
+            Check(cfItem != null, "CF menu present on col " + Convert.ToString(c));
+            if (cfItem != null) {
+                List<MenuItem> sub = cfItem.children;
+                Check(sub != null && sub.Count > 0, "CF submenu non-empty");
+                MenuItem hlItem = FindMenuByLabel(sub, "Highlight", "突出显示");
+                if (hlItem == null) { hlItem = FindMenuByLabel(sub, "Highlight", "高亮"); }
+                MenuItem udItem = FindMenuByLabel(sub, "Unique/Duplicate", "唯一");
+                MenuItem mgItem = FindMenuByLabel(sub, "Manage Rules", "管理规则");
+                Check(hlItem != null && udItem != null && mgItem != null,
+                    "DevExpress-parity submenus on col " + Convert.ToString(c));
+            }
+        }
+
+        for (int c = 3; c <= 4; c = c + 1) {
+            st.hdrCtxCol = c;
+            List<MenuItem> hdr = DataTable.BuildHeaderMenuItems(st, cols, src);
+            Check(FindMenuByLabel(hdr, "Conditional Formatting", "条件格式") == null,
+                "CF menu suppressed on bool/button col " + Convert.ToString(c));
+        }
+
+        DataTable.DispatchHeaderAction(app, st, cols, src, 0, 77); // HdrActCfDuplicate
+        DataTable.EnsureColumnSlots(st, cols);
+        Check(cols[0].cfMode == 11 && cols[0].cfStylePreset == 1, "quick duplicate rule applied on text col");
+
+        DataTable.DispatchHeaderAction(app, st, cols, src, 2, 85); // HdrActCfScale3_0 + 1
+        DataTable.EnsureColumnSlots(st, cols);
+        Check(cols[2].cfMode == 2 && cols[2].cfColor3 != 0, "3-color scale applied on numeric col");
+
+        DataTable.DispatchHeaderAction(app, st, cols, src, 2, 96); // HdrActCfIcon0 + 6 (5 Signal Bars)
+        DataTable.EnsureColumnSlots(st, cols);
+        Check(cols[2].cfMode == 15 && cols[2].cfIconSet == 6 && !cols[2].cfRankPct, "5-bar icon set applied");
+        DataTable.DispatchHeaderAction(app, st, cols, src, 2, 98); // HdrActCfIconReverse
+        DataTable.EnsureColumnSlots(st, cols);
+        Check(cols[2].cfMode == 15 && cols[2].cfRankPct, "icon set reversed");
+
+        DataTable.DispatchHeaderAction(app, st, cols, src, 0, 81); // HdrActCfClearCol
+        DataTable.EnsureColumnSlots(st, cols);
+        Check(cols[0].cfMode == 0 && DataTable.CfEffectiveMode(st, cols[0], 0) == 0, "clear single column rule");
+        Console.WriteLine("cf-header-menu-ok=1");
+    }
+
+    // 3. 离屏像素级渲染核验：数据条留白、正负双轴零基线与渐变/纯色、三色色阶、4/5档矢量图标集、分组小计与页脚染色
+    static void TestOffscreenPixelRendering(App app) {
+        DataColumn barThemed = DataColumn.DataBar(DataColumn.Numeric("Val", 160));
+        DataColumn barFixed = DataColumn.DataBar(DataColumn.Numeric("Val", 160), unchecked((int)0xFF218ADE));
+        DataTableStyleSnapshot styles = DataTableStyleSnapshot.Create(app);
+        app.BeginOffscreenFrame();
+        try {
+            app.canvas.FillRect(0, 0, 200, 140, unchecked((int)0xFF181C24));
+            for (int i = 0; i < 2; i = i + 1) {
+                styles.accent = new StyleBox();
+                styles.accent.bg = i == 0 ? unchecked((int)0xFFFF3333) : unchecked((int)0xFF33FF33);
+                int y = i * 64;
+                DataTable.DrawCellRangeCtx(app, barThemed, "100", 0, y, 160, 28, 0.0, 100.0, 0, -1, -1, null, null, styles);
+                DataTable.DrawCellRangeCtx(app, barFixed, "100", 0, y + 32, 160, 28, 0.0, 100.0, 0, -1, -1, null, null, styles);
+            }
+        } finally { app.EndOffscreenFrame(); }
+        Check(app.canvas.GetPixel(30, 12) != app.canvas.GetPixel(30, 76)
+            && app.canvas.GetPixel(30, 44) == app.canvas.GetPixel(30, 108), "databar theme vs fixed color");
+        Check(app.canvas.GetPixel(82, 12) == app.canvas.GetPixel(82, 76), "databar leaves gap before text");
+
+        // 3.1 正负双轴零基线数据条 + 线性渐变 vs 纯色填充 + ShowBarOnly (hideText)
+        DataColumn dualGrad = DataColumn.DataBar(DataColumn.Numeric("Delta", 180), DataTable.Rgb(40, 120, 230));
+        dualGrad.cfHideText = true;
+        DataColumn dualSolid = DataColumn.DataBar(DataColumn.Numeric("Delta", 180), DataTable.Rgb(40, 120, 230));
+        dualSolid.cfHideText = true;
+        dualSolid.cfBarSolid = true;
+        int darkBg = unchecked((int)0xFF12161E);
+        app.BeginOffscreenFrame();
+        try {
+            app.canvas.FillRect(0, 0, 200, 120, darkBg);
+            DataTable.DrawCellRangeCtx(app, dualGrad, "-100", 0, 0, 180, 28, -100.0, 100.0, 0, -1, -1, null, null, null);
+            DataTable.DrawCellRangeCtx(app, dualGrad, "100", 0, 32, 180, 28, -100.0, 100.0, 0, -1, -1, null, null, null);
+            DataTable.DrawCellRangeCtx(app, dualSolid, "100", 0, 64, 180, 28, -100.0, 100.0, 0, -1, -1, null, null, null);
+        } finally { app.EndOffscreenFrame(); }
+        int negLeftPx = app.canvas.GetPixel(30, 14);
+        int negRightPx = app.canvas.GetPixel(140, 14);
+        int posLeftPx = app.canvas.GetPixel(30, 46);
+        int posRightPx = app.canvas.GetPixel(140, 46);
+        Check(((negLeftPx >> 16) & 255) > (negLeftPx & 255) + 40 && negRightPx == darkBg,
+            "negative dual-axis bar grows left of zero axis in coral/red and leaves right half empty");
+        Check((posRightPx & 255) > ((posRightPx >> 16) & 255) + 40 && posLeftPx == darkBg,
+            "positive dual-axis bar grows right of zero axis in blue and leaves left half empty");
+        Check(app.canvas.GetPixel(105, 46) != app.canvas.GetPixel(155, 46)
+            && app.canvas.GetPixel(105, 78) == app.canvas.GetPixel(155, 78),
+            "gradient data bar varies horizontally while barSolid remains uniform");
+
+        // 3.2 三色色阶与 5 格矢量信号条 / 5 象限圆饼仅图标模式
+        int cLow = 0; int cMid = 0; int cHigh = 0;
+        DataTable.CfThreeColorPreset(1, out cLow, out cMid, out cHigh);
+        DataColumn scale3Col = DataColumn.ColorScale3(DataColumn.Numeric("Profit", 140), cLow, cMid, cHigh);
+        app.BeginOffscreenFrame();
+        try {
+            app.canvas.FillRect(0, 0, 200, 120, unchecked((int)0xFF101010));
+            DataTable.DrawCellRangeCtx(app, scale3Col, "0", 0, 0, 140, 28, 0.0, 100.0, 0, -1, -1, null, null, null);
+            DataTable.DrawCellRangeCtx(app, scale3Col, "50", 0, 32, 140, 28, 0.0, 100.0, 0, -1, -1, null, null, null);
+            DataTable.DrawCellRangeCtx(app, scale3Col, "100", 0, 64, 140, 28, 0.0, 100.0, 0, -1, -1, null, null, null);
+        } finally { app.EndOffscreenFrame(); }
+        int pxLow = app.canvas.GetPixel(20, 14);
+        int pxMid = app.canvas.GetPixel(20, 46);
+        int pxHigh = app.canvas.GetPixel(20, 78);
+        Check(((pxLow >> 16) & 255) > ((pxLow >> 8) & 255) + 80
+            && ((pxMid >> 16) & 255) > (pxMid & 255) + 80 && ((pxMid >> 8) & 255) > (pxMid & 255) + 80
+            && ((pxHigh >> 8) & 255) > ((pxHigh >> 16) & 255) + 60, "3-color scale RGB channels");
+
+        DataColumn sigCol = DataColumn.IconSet(DataColumn.Numeric("Sig", 120), 6, false);
+        sigCol.cfHideText = true;
+        DataColumn pieCol = DataColumn.IconSet(DataColumn.Numeric("Pie", 120), 7, false);
+        pieCol.cfHideText = true;
+        app.BeginOffscreenFrame();
+        try {
+            app.canvas.FillRect(0, 0, 200, 140, darkBg);
+            DataTable.DrawCellRangeCtx(app, sigCol, "5", 0, 0, 120, 28, 0.0, 100.0, 0, -1, -1, null, null, null);
+            DataTable.DrawCellRangeCtx(app, sigCol, "95", 0, 32, 120, 28, 0.0, 100.0, 0, -1, -1, null, null, null);
+            DataTable.DrawCellRangeCtx(app, pieCol, "5", 0, 64, 120, 28, 0.0, 100.0, 0, -1, -1, null, null, null);
+            DataTable.DrawCellRangeCtx(app, pieCol, "95", 0, 96, 120, 28, 0.0, 100.0, 0, -1, -1, null, null, null);
+        } finally { app.EndOffscreenFrame(); }
+        int pieLowInk = 0;
+        int pieHighInk = 0;
+        for (int ix = 45; ix < 75; ix = ix + 1) {
+            for (int iy = 4; iy < 24; iy = iy + 1) {
+                if (app.canvas.GetPixel(ix, iy + 64) != darkBg) { pieLowInk = pieLowInk + 1; }
+                if (app.canvas.GetPixel(ix, iy + 96) != darkBg) { pieHighInk = pieHighInk + 1; }
+            }
+        }
+        Check(pieLowInk > 10 && pieHighInk > pieLowInk + 20,
+            "5-quarter pie full circle has significantly more ink than empty ring and centers in hideText mode");
+        Check(app.canvas.GetPixel(100, 14) == darkBg && app.canvas.GetPixel(100, 110) == darkBg,
+            "ShowIconOnly (hideText) suppresses numeric text at right edge");
+
+        // 3.3 整行染色、单列多规则叠加、分组小计行与页脚总计行染色 (applyToGroup)
+        List<DataColumn> tCols = new List<DataColumn>();
+        tCols.Add(DataColumn.Field(DataColumn.Text("OrderNo", 120), "ord"));
+        tCols.Add(DataColumn.Field(DataColumn.CfEntireRow(DataColumn.CfStyle(DataColumn.HighlightEqual(DataColumn.Text("Risk", 100), "HIGH"), 1)), "risk"));
+        tCols.Add(DataColumn.Field(DataColumn.Numeric("Amount", 140), "amt"));
+
+        List<DataRow> tRows = new List<DataRow>();
+        DataRow tr0 = new DataRow(); tr0.Push("ORD-1"); tr0.Push("LOW");  tr0.Push("10");  tRows.Add(tr0);
+        DataRow tr1 = new DataRow(); tr1.Push("ORD-2"); tr1.Push("HIGH"); tr1.Push("100"); tRows.Add(tr1);
+        RowListSource tSrc = new RowListSource(tRows);
+        DataTableControl table = new DataTableControl(tCols, tSrc);
+        DataTableState tst = table.state;
+        tst.rowH = 28;
+        tst.striped = false;
+        tst.showRowNum = false;
+        tst.showSelect = false;
+        tst.showSummary = true;
+        tst.showStatusBar = false;
+        tst.showFilterRow = false;
+        DataTable.EnsureInit(tst, tCols, tSrc);
+        DataTable.SetAggregate(tst, 2, 1);
+
+        ColumnCfRule mainAmt = ColumnCfRule.Create();
+        mainAmt.mode = 3; mainAmt.valA = 50.0; mainAmt.hasReal = true; mainAmt.stylePreset = 3; mainAmt.applyToGroup = true;
+        DataTable.SetCfRule(tst, 2, mainAmt);
+        ColumnCfRule extraIcon = ColumnCfRule.Create();
+        extraIcon.mode = 15; extraIcon.iconSet = 4;
+        DataTable.AddCfExtraRule(tst, 2, extraIcon);
+
+        table.UseApp(app);
+        app.SetRootControl(table);
+        table.Arrange(0, 0, 420, 180);
+        PaintTable(app, table);
+
+        int hdrH = app.theme.heightMedium;
+        int rh = app.Scale(28);
+        int row0Col0Bg = app.canvas.GetPixel(105, hdrH + 4);
+        int row1Col0Bg = app.canvas.GetPixel(105, hdrH + rh + 4);
+        Check(row0Col0Bg != row1Col0Bg && (((row1Col0Bg >> 16) & 255) - ((row1Col0Bg >> 8) & 255)) > (((row0Col0Bg >> 16) & 255) - ((row0Col0Bg >> 8) & 255)) + 12,
+            "CfEntireRow tints sibling column background on matching row");
+
+        int sumFg = 0; int sumBg = 0;
+        Check(DataTable.CfEvaluateSummaryStyle(tst, tCols, 2, null, "110", out sumFg, out sumBg) && sumBg != 0,
+            "footer summary 110 > 50 matches applyToGroup rule");
+        int footerLeftBg = app.canvas.GetPixel(50, 180 - rh + 4);
+        int footerAmtBg = app.canvas.GetPixel(260, 180 - rh + 4);
+        Check(footerAmtBg != footerLeftBg, "footer summary cell painted with CF highlight background");
+        app.SetRootControl(null);
+        Console.WriteLine("cf-pixel-rendering-ok=1");
+    }
+
+    // 4. 跨列公式规则、分位数 P50 抗极值、流式增量快路径判定
+    static void TestFormulaQuantilesAndStreamingFastPath() {
+        List<DataColumn> cols = new List<DataColumn>();
+        cols.Add(DataColumn.Field(DataColumn.Text("计划", 100), "plan"));
+        cols.Add(DataColumn.Field(DataColumn.Real("花费", 100, 2), "cost"));
+        cols.Add(DataColumn.Field(DataColumn.Real("ROI", 90, 2), "roi"));
+
+        List<DataRow> rows = new List<DataRow>();
+        double[] costs = new double[]{ 10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 10000.0 };
+        double[] rois  = new double[]{ 2.4,  2.1,  1.8,  0.6,  2.5,  0.4,  0.5 };
+        for (int i = 0; i < costs.Length; i = i + 1) {
+            DataRow r = new DataRow();
+            r.Push("P" + Convert.ToString(i));
+            r.Push(Convert.ToString(costs[i]));
+            r.Push(Convert.ToString(rois[i]));
+            rows.Add(r);
+        }
+        RowListSource src = new RowListSource(rows);
+        DataTableState st = new DataTableState();
+        DataTable.EnsureInit(st, cols, src);
+
+        // 4.1 跨列公式规则（支持中文 [列名]、field 名、&&、||、!、if()）
+        ColumnCfRule fRule = ColumnCfRule.Create();
+        fRule.mode = 10;
+        fRule.text = "[花费] >= 16 && [ROI] < 1.0 && if(cost > 5000, 0, 1)";
+        fRule.stylePreset = 1;
+        fRule.applyToRow = true;
+        DataTable.SetCfRule(st, 2, fRule);
+        DataTable.Recompute(st, cols, src);
+
+        int rBg = 0; int rFg = 0;
+        Check(!DataTable.CfEvaluateRowStyle(st, cols, src, 2, out rBg, out rFg), "row 2 (cost=14, roi=1.8) does not match");
+        Check(DataTable.CfEvaluateRowStyle(st, cols, src, 3, out rBg, out rFg) && rBg != 0, "row 3 (cost=16, roi=0.6) matches formula");
+        Check(DataTable.CfEvaluateRowStyle(st, cols, src, 5, out rBg, out rFg), "row 5 (cost=20, roi=0.4) matches formula");
+        Check(!DataTable.CfEvaluateRowStyle(st, cols, src, 6, out rBg, out rFg), "row 6 (cost=10000) excluded by if()");
+
+        FormulaExpr compiled = new FormulaExpr("[花费] > 500 && [ROI] < 1", cols);
+        string excelA1 = compiled.ToExcelFormula(new int[]{ 0, 1, 2 }, 2);
+        Check(!compiled.err && excelA1 == "AND(($B2>500),($C2<1))", "RPN decompiles to exact Excel A1 formula: " + excelA1);
+
+        // 4.2 P50 分位数抗极值归一化（在 10000 极值污染下，v=16 仍精准命中中位数色，v=20 进入高分位档）
+        ColumnCfRule qScale = ColumnCfRule.Create();
+        qScale.mode = 2;
+        qScale.color = DataTable.Rgb(220, 60, 60);
+        qScale.color3 = DataTable.Rgb(240, 220, 60);
+        qScale.color2 = DataTable.Rgb(60, 190, 100);
+        qScale.usePercentile = true;
+        DataTable.SetCfRule(st, 1, qScale);
+        DataTable.Recompute(st, cols, src);
+
+        ColumnCfExtents ext = st.cfExtents[1];
+        Check(ext.hasQuantiles && Math.Abs(ext.p50Real - 16.0) < 0.01, "P50 median computed accurately at 16.0");
+        int qFg = 0; int pctColorAt16 = 0;
+        DataTable.CfEvaluateColumnCellStyle(st, cols, src, 3, 1, out qFg, out pctColorAt16);
+        qScale.usePercentile = false;
+        DataTable.SetCfRule(st, 1, qScale);
+        DataTable.Recompute(st, cols, src);
+        int linFg = 0; int linColorAt16 = 0;
+        DataTable.CfEvaluateColumnCellStyle(st, cols, src, 3, 1, out linFg, out linColorAt16);
+        Check(pctColorAt16 == qScale.color3 && linColorAt16 != qScale.color3,
+            "P50 quantile color scale resists 10000 outlier and maps median 16.0 to exact mid color");
+
+        int linTierAt18 = DataTable.CfResolveIconTier(6, false, 18.0, ext.minReal, ext.maxReal, false, ext, false, 0.0, 0.0, 0.0, 0.0);
+        int pctTierAt18 = DataTable.CfResolveIconTier(6, false, 18.0, ext.minReal, ext.maxReal, true, ext, false, 0.0, 0.0, 0.0, 0.0);
+        int customTierAt18 = DataTable.CfResolveIconTier(6, false, 18.0, ext.minReal, ext.maxReal, false, ext, true, 12.0, 15.0, 17.0, 50.0);
+        Check(linTierAt18 == 0 && pctTierAt18 >= 3 && customTierAt18 == 3,
+            "quantile & custom thresholds rescue 5-tier icon classification under extreme outlier");
+        Console.WriteLine("cf-formula-quantile-ok=1");
+    }
+
+    // 5. 交互弹窗、日历选日期、管理器启停/重排/StopIfTrue、一键按条件格式筛选、JSON/MsgPack 持久化及原生 .xlsx 导出
+    static void TestInteractiveDialogsFilterAndXlsxExport(App app) {
+        List<DataColumn> cols = new List<DataColumn>();
+        cols.Add(DataColumn.Field(DataColumn.HighlightGreater(DataColumn.Numeric("Clicks", 120), 100, DataTable.Rgb(46, 106, 219)), "clicks"));
+        cols.Add(DataColumn.Field(DataColumn.Real("Cost", 120, 2), "cost"));
+        cols.Add(DataColumn.Field(DataColumn.Text("Keyword", 140), "kw"));
+        cols.Add(DataColumn.Field(DataColumn.Date("Launch", 120), "dt"));
+
+        List<DataRow> rows = new List<DataRow>();
+        DataRow r0 = new DataRow(); r0.Push("50");  r0.Push("12.50"); r0.Push("shoes"); r0.Push("2026-05-01"); rows.Add(r0);
+        DataRow r1 = new DataRow(); r1.Push("200"); r1.Push("30.00"); r1.Push("boots"); r1.Push("2026-05-10"); rows.Add(r1);
+        DataRow r2 = new DataRow(); r2.Push("500"); r2.Push("88.00"); r2.Push("shoes"); r2.Push("2026-05-20"); rows.Add(r2);
+        RowListSource src = new RowListSource(rows);
+
+        DataTableControl table = new DataTableControl(cols, src);
+        DataTableState st = table.state;
+        st.rowH = 28;
+        table.UseApp(app);
+        app.SetRootControl(table);
+        table.Arrange(0, 0, 700, 500);
+        PaintTable(app, table);
+
+        // 5.1 日期比较编辑器内嵌 Calendar 日历子页验证
+        DataTable.DispatchHeaderAction(app, st, cols, src, 3, 70); // HdrActCfGreaterDlg on Date col
+        PaintTable(app, table);
+        Control dateEd = app.overlayHost.ActiveRoot();
+        Button pickBtn = FindPopupIconButton(dateEd, "calendar");
+        Check(pickBtn != null, "Date rule editor mounts inline Calendar icon button");
+        ClickControl(app, pickBtn);
+        PaintTable(app, table);
+        Check(HasPopupCalendar(app.overlayHost.ActiveRoot()),
+            "Clicking calendar icon opens inline Calendar widget inside CF editor");
+        ClickControl(app, FindPopupButton(app.overlayHost.ActiveRoot(), "Back", "返回"));
+        PaintTable(app, table);
+        ClickControl(app, FindPopupButton(app.overlayHost.ActiveRoot(), "Cancel", "取消"));
+        PaintTable(app, table);
+
+        // 5.2 公式规则编辑器 (HdrActCfFormulaDlg = 99) + [列名] 快捷芯片插入
+        DataTable.DispatchHeaderAction(app, st, cols, src, 1, 99);
+        PaintTable(app, table);
+        Control fPop = app.overlayHost.ActiveRoot();
+        Check(fPop != null && FindPopupButton(fPop, "[Clicks]", "[Clicks]") != null, "Formula editor renders [Column] quick chips");
+        List<Input> fInputs = new List<Input>();
+        CollectPopupInputs(fPop, fInputs);
+        TypeIntoInput(app, fInputs[0], "[Cost] > 20 && [Clicks] >= 200");
+        ClickControl(app, FindPopupButton(fPop, "Green Fill", "浅绿填充"));
+        ClickControl(app, FindPopupCheckbox(fPop, "Stop if true", "命中即停"));
+        ClickControl(app, FindPopupButton(fPop, "Apply", "应用"));
+        PaintTable(app, table);
+        Check(!st.CfDialogOpen() && cols[1].cfMode == 10 && cols[1].cfStopIfTrue, "Formula rule with StopIfTrue committed");
+
+        // 5.3 叠加第二条高亮规则，验证 StopIfTrue 短路、管理器 ↑/↓ 优先级互换与 Paused 暂停开关
+        ColumnCfRule secondCost = ColumnCfRule.Create();
+        secondCost.mode = 3; secondCost.valA = 20.0; secondCost.hasReal = true; secondCost.stylePreset = 1; // 浅红
+        DataTable.AddCfExtraRule(st, 1, secondCost);
+        DataTable.Recompute(st, cols, src);
+
+        int fg1 = 0; int bg1 = 0;
+        DataTable.CfEvaluateColumnCellStyle(st, cols, src, 2, 1, out fg1, out bg1);
+        int grnFg = 0; int grnBg = 0;
+        DataTable.CfResolveStyle(3, 0, 0, out grnFg, out grnBg);
+        int redFg = 0; int redBg = 0;
+        DataTable.CfResolveStyle(1, 0, 0, out redFg, out redBg);
+        Check(fg1 == grnFg, "StopIfTrue on primary green formula short-circuits extra red rule");
+
+        // 在管理器投影中将 Cost 列第 1 条规则下移（与第 2 条互换优先级）
+        DataTable.RebuildCfRuleItems(st, cols);
+        // cfClearItems: [0]=Clicks primary, [1]=Cost primary, [2]=Cost extra
+        Check(DataTable.MoveCfManagedItem(st, cols, 1, 1), "MoveCfManagedItem swaps priority within column");
+        DataTable.Recompute(st, cols, src);
+        DataTable.CfEvaluateColumnCellStyle(st, cols, src, 2, 1, out fg1, out bg1);
+        // 现主规则为浅红（无 stopIfTrue），次规则为浅绿（后执行覆盖），应呈浅绿；若暂停次规则则恢复浅红！
+        Check(fg1 == grnFg, "non-stopping primary red overridden by stacked green rule");
+        DataTable.SetCfManagedItemEnabled(st, cols, 2, false); // pause extra green rule
+        DataTable.Recompute(st, cols, src);
+        DataTable.CfEvaluateColumnCellStyle(st, cols, src, 2, 1, out fg1, out bg1);
+        Check(fg1 == redFg, "pausing stacked green rule reveals primary red rule without deleting config");
+
+        // 5.4 一键“按条件格式筛选” (HdrActCfFilterMatch = 100)：支持重复值等集合依赖规则与局部规则联动
+        DataTable.DispatchHeaderAction(app, st, cols, src, 2, 77); // Keyword duplicate ("shoes": r0, r2)
+        DataTable.DispatchHeaderAction(app, st, cols, src, 2, 100); // Filter by highlighted cells on Keyword
+        DataTable.Recompute(st, cols, src);
+        Check(st.filters[2].cfMatchOnly && st.order.Count == 2 && st.order[0] == 0 && st.order[1] == 2,
+            "Filter by Highlighted Cells filters duplicate rows accurately");
+        Check(st.filters[2].Active(), "CF filter marks ColFilter active");
+        DataTable.DispatchHeaderAction(app, st, cols, src, 2, 100); // Toggle off
+        DataTable.Recompute(st, cols, src);
+        Check(!st.filters[2].cfMatchOnly && st.order.Count == 3, "Toggling CF filter restores all rows");
+
+        // 5.5 新属性 JSON 与 MsgPack 双通道无损持久化
+        ColumnCfRule customIcon = ColumnCfRule.Create();
+        customIcon.mode = 15; customIcon.iconSet = 7; customIcon.hideText = true; customIcon.usePercentile = true;
+        customIcon.hasCustomThresholds = true;
+        customIcon.valA = 10.0; customIcon.valB = 20.0; customIcon.valC = 50.0; customIcon.valD = 80.0;
+        DataTable.AddCfExtraRule(st, 0, customIcon);
+
+        string savedJson = DataTable.SaveLayout(st, cols);
+        byte[] savedPack = DataTable.SaveLayoutMsgPack(st, cols);
+        for (int pass = 0; pass < 2; pass = pass + 1) {
+            List<DataColumn> fCols = new List<DataColumn>();
+            fCols.Add(DataColumn.Field(DataColumn.Numeric("Clicks", 120), "clicks"));
+            fCols.Add(DataColumn.Field(DataColumn.Real("Cost", 120, 2), "cost"));
+            fCols.Add(DataColumn.Field(DataColumn.Text("Keyword", 140), "kw"));
+            fCols.Add(DataColumn.Field(DataColumn.Date("Launch", 120), "dt"));
+            DataTableState rst = new DataTableState();
+            bool ok = pass == 0 ? DataTable.LoadLayout(rst, fCols, savedJson) : DataTable.LoadLayoutMsgPack(rst, fCols, savedPack);
+            Check(ok && rst.cfExtraRules != null && rst.cfExtraRules.Count == 2, "restored 2 extra rules pass " + Convert.ToString(pass));
+            Check(rst.cfExtraRules[0].mode == 10 && rst.cfExtraRules[0].paused && rst.cfExtraRules[0].stopIfTrue,
+                "restored formula + paused + stopIfTrue");
+            Check(rst.cfExtraRules[1].iconSet == 7 && rst.cfExtraRules[1].hideText && rst.cfExtraRules[1].hasCustomThresholds
+                && rst.cfExtraRules[1].valC == 50.0 && rst.cfExtraRules[1].valD == 80.0,
+                "restored 5-quarter custom thresholds + hideText");
+        }
+
+        // 5.6 原生 OpenXML .xlsx 导出（<dxfs> + <conditionalFormatting> 全模式直出）
+        DataTable.SetCfManagedItemEnabled(st, cols, 2, true); // 重新启用公式规则用于导出验证
+        ColumnCfRule barRule = ColumnCfRule.Create();
+        barRule.mode = 1; barRule.hideText = true; barRule.color = DataTable.Rgb(46, 106, 219);
+        DataTable.AddCfExtraRule(st, 0, barRule);
+        DataTable.Recompute(st, cols, src);
+
+        DataTableExportSnapshot snap = DataTable.ExportSnapshot(st, cols, src, false);
+        Check(snap != null && snap.cfRules != null && snap.cfRules.Count >= 4, "ExportSnapshot freezes active non-paused CF rules");
+        XlsxBook probeBook = XlsxBook.New();
+        XlsxSheet probeSheet = probeBook.AddSheet("Sheet1");
+        DataTableXlsx.EmitConditionalFormatting(probeBook, probeSheet, snap, cols, DataTable.ExportCols(snap, cols), 1);
+        Check(probeBook.dxfXml.Count >= 2 && probeSheet.conditionalFormattingXml.Count >= 4,
+            "XlsxBook interns deduplicated <dxf> styles and emits <conditionalFormatting> blocks");
+        string joinedCf = "";
+        for (int i = 0; i < probeSheet.conditionalFormattingXml.Count; i = i + 1) {
+            joinedCf = joinedCf + probeSheet.conditionalFormattingXml[i];
+        }
+        Check(joinedCf.IndexOf("type=\"expression\"") >= 0 && joinedCf.IndexOf("stopIfTrue=\"1\"") >= 0
+            && joinedCf.IndexOf(Xlsx.Esc("AND(($B2>20),($A2>=200))")) >= 0
+            && joinedCf.IndexOf("iconSet=\"5Quarters\"") >= 0 && joinedCf.IndexOf("showValue=\"0\"") >= 0
+            && joinedCf.IndexOf("type=\"duplicateValues\"") >= 0 && joinedCf.IndexOf("type=\"dataBar\"") >= 0,
+            "OpenXML conditionalFormatting covers formula/stopIfTrue/5Quarters/showValue=0/duplicateValues/dataBar");
+
+        Directory.CreateDirectoryRecursive("build");
+        string outXlsx = "build/cf_export_probe_" + Environment.ProcessId.ToString() + ".xlsx";
+        try {
+            Check(DataTableXlsx.ExportXlsxSnapshot(snap, cols, src, outXlsx, null), "ExportXlsxSnapshot writes .xlsx");
+            byte[] rawZip = File.ReadAllBytes(outXlsx);
+            Check(rawZip.Length > 500 && rawZip[0] == 80 && rawZip[1] == 75, "valid PK zip .xlsx written");
+        } finally {
+            if (File.Exists(outXlsx)) { File.Delete(outXlsx); }
+        }
+
+        app.overlayHost.DismissAll();
+        app.SetRootControl(null);
+        Console.WriteLine("cf-dialogs-and-layout-ok=1");
+    }
+
+    class VirtualMillionSource : DataSource {
+        public int unreadyReads = 0;
+        public override int RowCount() { return 1000000; }
+        public override bool ServerControlled() { return true; }
+        public override bool DataComplete() { return false; }
+        public override bool CellReady(int row, int col) { return row >= 0 && row < 5; }
+        public override string CellText(int row, int col) {
+            if (row < 0 || row >= 5) { this.unreadyReads = this.unreadyReads + 1; return ""; }
+            double[] vals = new double[]{ 10.0, 20.0, 30.0, 40.0, 1000.0 };
+            return Convert.ToString(vals[row]);
+        }
+        public override double CellReal(int row, int col) {
+            if (row < 0 || row >= 5) { this.unreadyReads = this.unreadyReads + 1; return 0.0; }
+            double[] vals = new double[]{ 10.0, 20.0, 30.0, 40.0, 1000.0 };
+            return vals[row];
+        }
+        public override bool TryCellNumber(int row, int col, out double v) {
+            if (row < 0 || row >= 5) { this.unreadyReads = this.unreadyReads + 1; v = 0.0; return false; }
+            v = this.CellReal(row, col);
+            return true;
+        }
+    }
+
+    // 6. 百万行虚拟数据源零越界统计与局部单格损伤剪裁 (InvalidateCell) 快路径核验
+    static void TestVirtualSourceAndPartialCellDamage(App app) {
+        List<DataColumn> vCols = new List<DataColumn>();
+        DataColumn vScale = DataColumn.ColorScale3(DataColumn.Real("Metric", 120, 2),
+            DataTable.Rgb(220, 60, 60), DataTable.Rgb(240, 220, 60), DataTable.Rgb(60, 190, 100));
+        vScale.cfUsePercentile = true;
+        vCols.Add(vScale);
+        VirtualMillionSource vSrc = new VirtualMillionSource();
+        DataTableState vst = new DataTableState();
+        DataTable.EnsureInit(vst, vCols, vSrc);
+        DataTable.Recompute(vst, vCols, vSrc);
+        Check(vSrc.unreadyReads == 0 && vst.cfExtents.Count == 1 && vst.cfExtents[0].hasValues
+            && vst.cfExtents[0].minReal == 10.0 && vst.cfExtents[0].maxReal == 1000.0
+            && vst.cfExtents[0].hasQuantiles && Math.Abs(vst.cfExtents[0].p50Real - 30.0) < 0.01,
+            "1M-row ServerControlled virtual source computes CF extents & P50 quantile with 0 unready reads");
+
+        List<DataColumn> pCols = new List<DataColumn>();
+        pCols.Add(DataColumn.HighlightGreater(DataColumn.Numeric("Latency", 120), 50, DataTable.Rgb(220, 60, 60)));
+        pCols.Add(DataColumn.Text("Host", 120));
+        List<DataRow> pRows = new List<DataRow>();
+        DataRow pr0 = new DataRow(); pr0.Push("80"); pr0.Push("node-1"); pRows.Add(pr0);
+        DataRow pr1 = new DataRow(); pr1.Push("20"); pr1.Push("node-2"); pRows.Add(pr1);
+        RowListSource pSrc = new RowListSource(pRows);
+        DataTableControl pTable = new DataTableControl(pCols, pSrc);
+        pTable.state.showStatusBar = false;
+        pTable.state.showSelectionSummary = false;
+        pTable.UseApp(app);
+        app.SetRootControl(pTable);
+        pTable.Arrange(0, 0, 320, 160);
+        PaintTable(app, pTable);
+        PaintTable(app, pTable);
+        pTable.InvalidateCell(0, 0);
+        Check(app.Damage.partialPending, "pure cell-local CF preserves partial single-cell damage");
+        PaintTable(app, pTable);
+
+        ColumnCfRule rowWide = ColumnCfRule.Create();
+        rowWide.mode = 3; rowWide.valA = 50.0; rowWide.hasReal = true; rowWide.stylePreset = 1; rowWide.applyToRow = true;
+        DataTable.SetCfRule(pTable.state, 0, rowWide);
+        PaintTable(app, pTable);
+        PaintTable(app, pTable);
+        pTable.InvalidateCell(0, 0);
+        Check(!app.Damage.partialPending && app.needsRedraw, "CfEntireRow safely upgrades cell edit to full redraw");
+        app.SetRootControl(null);
+        Console.WriteLine("cf-virtual-and-damage-ok=1");
+    }
+
+    public static void Main() {
+        TestRuleEvaluatorsAndDynamicStats();
+        TestFormulaQuantilesAndStreamingFastPath();
+        App app = App.CreateOffscreen("DataTable CF Conformance", 720, 520);
+        TestHeaderMenuAndQuickDispatch(app);
+        TestOffscreenPixelRendering(app);
+        TestInteractiveDialogsFilterAndXlsxExport(app);
+        TestVirtualSourceAndPartialCellDamage(app);
+        app.canvas.Destroy();
+        Console.WriteLine("ALL DATATABLE CF TESTS PASSED.");
+    }
+}

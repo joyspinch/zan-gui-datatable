@@ -16,84 +16,109 @@ public partial class DataTable {
         DataTable.ApplySetPassCore(st, cols, src, c, null);
     }
 
+    public static void SetFilterByCf(DataTableState st, int col, bool enabled) {
+        if (st == null || col < 0) { return; }
+        while (st.filters.Count <= col) { st.filters.Add(new ColFilter()); }
+        if (st.filters[col].cfMatchOnly == enabled) { return; }
+        st.filters[col].cfMatchOnly = enabled;
+        DataTable.InvalidateQuery(st);
+        st.FilterChanged.Raise(st.host);
+    }
+
+    public static void ToggleFilterByCf(DataTableState st, int col) {
+        if (st == null || col < 0) { return; }
+        while (st.filters.Count <= col) { st.filters.Add(new ColFilter()); }
+        DataTable.SetFilterByCf(st, col, !st.filters[col].cfMatchOnly);
+    }
+
     internal static void ApplySetPassCore(DataTableState st, List<DataColumn> cols, DataSource src,
                                           int c, QueryRequestToken token) {
         ColFilter f = st.filters[c];
         int mode = f.topMode;
-        if (mode == 0 || st.order.Count == 0) { return; }
-        DataColumn col = cols[c];
-        if ((col.numeric || col.isDate) && col.formula.Length == 0 && TableValue.Mixed(col, src)) {
-            List<int> valid = new List<int>();
-            for (int j = 0; j < st.order.Count; j++) {
-                if ((j & 1023) == 0 && token != null && token.IsCancelled()) { return; }
-                int row = st.order[j]; double key;
-                if (col.isDate ? src.CellDay(row, c, col.dateOrder) != DataTable.NoDate() : src.TryCellNumber(row, c, out key)) { valid.Add(row); }
+        if ((mode == 0 && !f.cfMatchOnly) || st.order.Count == 0) { return; }
+        if (mode != 0) {
+            DataColumn col = cols[c];
+            if ((col.numeric || col.isDate) && col.formula.Length == 0 && TableValue.Mixed(col, src)) {
+                List<int> valid = new List<int>();
+                for (int j = 0; j < st.order.Count; j++) {
+                    if ((j & 1023) == 0 && token != null && token.IsCancelled()) { return; }
+                    int row = st.order[j]; double key;
+                    if (col.isDate ? src.CellDay(row, c, col.dateOrder) != DataTable.NoDate() : src.TryCellNumber(row, c, out key)) { valid.Add(row); }
+                }
+                st.order = valid;
+                if (valid.Count == 0) { return; }
             }
-            st.order = valid;
-            if (valid.Count == 0) { return; }
+
+            if (mode == 5 || mode == 6) {
+                double sum = 0.0;
+                bool fcolSet = cols[c].formula.Length > 0;
+                for (int i = 0; i < st.order.Count; i = i + 1) {
+                    if ((i & 1023) == 0 && token != null && token.IsCancelled()) { return; }
+                    sum = sum + DataTable.SetPassReal(st, cols, src, fcolSet, c, st.order[i]);
+                }
+                double avg = sum / (double)st.order.Count;
+                List<int> kept = new List<int>();
+                for (int k = 0; k < st.order.Count; k = k + 1) {
+                    if ((k & 1023) == 0 && token != null && token.IsCancelled()) { return; }
+                    double v = DataTable.SetPassReal(st, cols, src, fcolSet, c, st.order[k]);
+                    bool ok = v > avg;
+                    if (mode == 6) { ok = v < avg; }
+                    if (ok) { kept.Add(st.order[k]); }
+                }
+                st.order = kept;
+            } else {
+                int n = f.topN;
+                if (mode == 3 || mode == 4) { n = st.order.Count * f.topN / 100; }
+                if (n < 1) { n = 1; }
+                if (n < st.order.Count) {
+                    bool desc = (mode == 1 || mode == 3);
+                    bool fcolHeap = cols[c].formula.Length > 0;
+                    List<int> heapRows = new List<int>();
+                    List<double> heapVals = new List<double>();
+                    for (int h = 0; h < st.order.Count; h = h + 1) {
+                        if ((h & 1023) == 0 && token != null && token.IsCancelled()) { return; }
+                        int row = st.order[h];
+                        double value = DataTable.SetPassReal(st, cols, src, fcolHeap, c, row);
+                        if (heapRows.Count < n) {
+                            heapRows.Add(row);
+                            heapVals.Add(value);
+                            DataTable.HeapSiftUp(heapRows, heapVals, heapRows.Count - 1, desc);
+                        } else if (DataTable.HeapWorse(heapVals[0], value, desc)) {
+                            heapRows[0] = row;
+                            heapVals[0] = value;
+                            DataTable.HeapSiftDown(heapRows, heapVals, 0, desc);
+                        }
+                    }
+                    double cut = heapVals[0];
+                    List<int> keep = new List<int>();
+                    for (int m = 0; m < st.order.Count; m = m + 1) {
+                        if ((m & 1023) == 0 && token != null && token.IsCancelled()) { return; }
+                        double v = DataTable.SetPassReal(st, cols, src, fcolHeap, c, st.order[m]);
+                        bool ok = v <= cut;
+                        if (desc) { ok = v >= cut; }
+                        if (ok) { keep.Add(st.order[m]); }
+                    }
+                    st.order = keep;
+                }
+            }
         }
 
-        if (mode == 5 || mode == 6) {
-            // 高于 / 低于幸存行平均值
-            double sum = 0.0;
-            bool fcolSet = cols[c].formula.Length > 0;
+        if (f.cfMatchOnly && st.order.Count > 0) {
+            st.activeColumns = cols;
+            if (DataTable.CfColumnNeedsSetPassForFilter(st, cols[c], c)) {
+                DataTable.ComputeColStatsCore(st, cols, src, token);
+                if (token != null && token.IsCancelled()) { return; }
+            }
+            List<int> cfKept = new List<int>();
             for (int i = 0; i < st.order.Count; i = i + 1) {
                 if ((i & 1023) == 0 && token != null && token.IsCancelled()) { return; }
-                sum = sum + DataTable.SetPassReal(st, cols, src, fcolSet, c, st.order[i]);
+                int row = st.order[i];
+                if (DataTable.CfColumnMatchesRow(st, cols, src, row, c)) {
+                    cfKept.Add(row);
+                }
             }
-            double avg = sum / (double)st.order.Count;
-            List<int> kept = new List<int>();
-            for (int k = 0; k < st.order.Count; k = k + 1) {
-                if ((k & 1023) == 0 && token != null && token.IsCancelled()) { return; }
-                double v = DataTable.SetPassReal(st, cols, src, fcolSet, c, st.order[k]);
-                bool ok = v > avg;
-                if (mode == 6) { ok = v < avg; }
-                if (ok) { kept.Add(st.order[k]); }
-            }
-            st.order = kept;
-            return;
+            st.order = cfKept;
         }
-
-        // 前/后 N 个（或 N%）：按值排名后保留前段。
-        int n = f.topN;
-        if (mode == 3 || mode == 4) { n = st.order.Count * f.topN / 100; }
-        if (n < 1) { n = 1; }
-        if (n >= st.order.Count) { return; }
-
-        // 只保留 K 个候选值：Top 使用“最小值在根”的堆，
-        // Bottom 使用“最大值在根”的堆。这样不必把全部候选
-        // 排序，扫描复杂度为 O(N log K)，K 很小时内存也保持有界。
-        bool desc = (mode == 1 || mode == 3);
-        bool fcolHeap = cols[c].formula.Length > 0;
-        List<int> heapRows = new List<int>();
-        List<double> heapVals = new List<double>();
-        for (int h = 0; h < st.order.Count; h = h + 1) {
-            if ((h & 1023) == 0 && token != null && token.IsCancelled()) { return; }
-            int row = st.order[h];
-            double value = DataTable.SetPassReal(st, cols, src, fcolHeap, c, row);
-            if (heapRows.Count < n) {
-                heapRows.Add(row);
-                heapVals.Add(value);
-                DataTable.HeapSiftUp(heapRows, heapVals, heapRows.Count - 1, desc);
-            } else if (DataTable.HeapWorse(heapVals[0], value, desc)) {
-                heapRows[0] = row;
-                heapVals[0] = value;
-                DataTable.HeapSiftDown(heapRows, heapVals, 0, desc);
-            }
-        }
-
-        // 截断线上的并列值保留所有并列行，如同排行榜
-        // 显示并列名次而非在并列处截断。
-        double cut = heapVals[0];
-        List<int> keep = new List<int>();
-        for (int m = 0; m < st.order.Count; m = m + 1) {
-            if ((m & 1023) == 0 && token != null && token.IsCancelled()) { return; }
-            double v = DataTable.SetPassReal(st, cols, src, fcolHeap, c, st.order[m]);
-            bool ok = v <= cut;
-            if (desc) { ok = v >= cut; }
-            if (ok) { keep.Add(st.order[m]); }
-        }
-        st.order = keep;
     }
 
     // Top-N / 高于平均值集合过滤的实数读取：公式列读公式值
@@ -193,6 +218,7 @@ public partial class DataTable {
             st.dispFlat = true;
             QueryResult result = src.ReportResult();
             DataTable.RemoteSummary(st, cols, result);
+            DataTable.RemoteColStats(st, cols, src, result);
             DataTable.RemoteGroups(st, cols, src, result);
             st.scrollRow = DataTable.MaxI(0, DataTable.MinI(st.scrollRow, DataTable.DispCount(st) - 1));
             st.dirty = false;
@@ -220,9 +246,9 @@ public partial class DataTable {
         List<int> af = new List<int>();
         List<int> sf = new List<int>();
         bool anyPreset = false;
-        bool plainColumns = true;
+        bool plainColumns = DataTable.CfIsPureCellLocalTable(st, cols);
         for (int fc = 0; fc < cols.Count; fc = fc + 1) {
-            if (cols[fc].cfMode != 0 || cols[fc].formula.Length > 0
+            if (cols[fc].formula.Length > 0
                 || ((cols[fc].numeric || cols[fc].isDate) && TableValue.Mixed(cols[fc], src))) { plainColumns = false; }
             if (st.filters[fc].Active()) { af.Add(fc); }
             if (st.filters[fc].NeedsSetPass()) { sf.Add(fc); }

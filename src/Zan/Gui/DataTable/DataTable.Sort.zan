@@ -144,6 +144,14 @@ public partial class DataTable {
         foreach (SortKey sk in st.sortKeys) {
             int sc = sk.col;
             if (sc >= 0 && sc < cols.Count) {
+                if (sk.dir == 3 || sk.dir == 4) {
+                    int pa = DataTable.CfMatchPriority(st, cols, src, ra, sc);
+                    int pb = DataTable.CfMatchPriority(st, cols, src, rb, sc);
+                    int cp = pa < pb ? (0 - 1) : (pa > pb ? 1 : 0);
+                    if (sk.dir == 4) { cp = 0 - cp; }
+                    if (cp != 0) { return cp; }
+                    continue;
+                }
                 string ta = src.CellText(ra, sc);
                 string tb = src.CellText(rb, sc);
                 // 计算列：比较公式值（实数）而非源文本。
@@ -200,12 +208,14 @@ public partial class DataTable {
         int n = st.order.Count;
         if (n < 2) { return; }
         if (sc < 0 || sc >= cols.Count) { return; }
+        bool cfSort = dir == 3 || dir == 4;
+        int effDir = cfSort ? (dir == 3 ? 1 : 2) : dir;
         // 键类型：0 字符串、1 int、2 实数（小数数值列或计算列）。日期
-        // 列按天数做键，因此走 int 路径。
-        bool fcol = DataTable.IsFormula(cols, sc);
+        // 列按天数做键，因此走 int 路径；按条件格式排序按规则命中优先级走 int 路径。
+        bool fcol = !cfSort && DataTable.IsFormula(cols, sc);
         DataColumn column = cols[sc];
-        int kind = fcol ? 2 : DataTableSortHelper.KeyKind(column);
-        bool mixed = !fcol && !column.isBool && (column.numeric || column.isDate) && TableValue.Mixed(column, src);
+        int kind = cfSort ? 1 : (fcol ? 2 : DataTableSortHelper.KeyKind(column));
+        bool mixed = !cfSort && !fcol && !column.isBool && (column.numeric || column.isDate) && TableValue.Mixed(column, src);
         if (mixed) { kind = 2; }
         List<int> other = null;
         List<int> blanks = null;
@@ -223,7 +233,10 @@ public partial class DataTable {
         List<double> fstack = fcol ? new List<double>() : null;
         for (int q = 0; q < n; q = q + 1) {
             if ((q & 1023) == 0 && token != null && token.IsCancelled()) { return; }
-            if (fcol) {
+            if (cfSort) {
+                nkey.Add(DataTable.CfMatchPriority(st, cols, src, st.order[q], sc));
+            }
+            else if (fcol) {
                 double fv = 0.0;
                 if (fexpr == null || !DataTable.FormulaEvalScratch(fexpr, src, st.order[q], fstack, out fv)) { fv = 0.0; }
                 rkey.Add(fv);
@@ -275,8 +288,8 @@ public partial class DataTable {
             if (n < 2) { return; }
         }
         if (n >= 4096) {
-            if (DataTableSortHelper.TryCountOrder(st.order, kind, dir, nkey, rkey, skey, token, n)) { return; }
-            if (kind == 0) { DataTableSortHelper.SortTextIndices(st.order, skey, dir, token); return; }
+            if (DataTableSortHelper.TryCountOrder(st.order, kind, effDir, nkey, rkey, skey, token, n)) { return; }
+            if (kind == 0) { DataTableSortHelper.SortTextIndices(st.order, skey, effDir, token); return; }
         }
 
         List<int> otmp = new List<int>();
@@ -300,7 +313,7 @@ public partial class DataTable {
                 if (mid > n) { mid = n; }
                 int hi = lo + width * 2;
                 if (hi > n) { hi = n; }
-                if (mid < hi) { DataTable.MergeKeyed(kind, dir, st.order, nkey, skey, rkey, lo, mid, hi, otmp, ntmp, stmp, rtmp); }
+                if (mid < hi) { DataTable.MergeKeyed(kind, effDir, st.order, nkey, skey, rkey, lo, mid, hi, otmp, ntmp, stmp, rtmp); }
                 lo = lo + width * 2;
             }
             width = width * 2;

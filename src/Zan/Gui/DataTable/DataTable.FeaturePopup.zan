@@ -14,6 +14,8 @@ public partial class DataTable {
         if (st.openMenu >= 0 && st.openMenu < cols.Count) { kind = 1; }
         if (st.colChooserOpen) { kind = 2; }
         if (st.cfClearOpen) { kind = 3; }
+        if (st.cfEditOpen) { kind = 7; }
+        if (st.cfManageOpen) { kind = 8; }
         if (st.editing && st.edPopOpen) { kind = 4; }
         if (st.chartOpen) { kind = 5; }
         if (st.ExportUiOpen()) { kind = 6; }
@@ -51,13 +53,27 @@ public partial class DataTable {
             }
             if (py < boundT) { py = boundT; }
         } else if (kind == 2) { px = x + viewW - popup.prefW - app.Scale(4); py = y + app.Scale(4); }
-        else if (kind == 3) { px = x + (viewW - popup.prefW) / 2; py = y + (viewH - popup.prefH) / 2; }
+        else if (kind == 3 || kind == 7 || kind == 8) {
+            int margin = app.Scale(4);
+            int cx = 0; int cy = 0; int cw = 0; int ch = 0;
+            app.ContentBounds(out cx, out cy, out cw, out ch);
+            int minX = cw > 0 ? (cx + margin) : (x + margin);
+            int minY = ch > 0 ? (cy + margin) : (y + margin);
+            int maxX = cw > 0 ? (cx + cw - margin - popup.prefW) : (x + viewW - margin - popup.prefW);
+            int maxY = ch > 0 ? (cy + ch - margin - popup.prefH) : (y + viewH - margin - popup.prefH);
+            px = x + (viewW - popup.prefW) / 2;
+            py = y + (viewH - popup.prefH) / 2;
+            if (px > maxX) { px = maxX; }
+            if (py > maxY) { py = maxY; }
+            if (px < minX) { px = minX; }
+            if (py < minY) { py = minY; }
+        }
         else if (kind == 4) {
             Rect rect = DataTable.EditorRect(snapshot.frame, snapshot.body, cols, st);
             if (rect == null) { st.edPopOpen = false; app.overlayHost.Hide(popup); return; }
             px = rect.x; py = rect.y + rect.height;
         }
-        if (app.overlayHost.ActiveRoot() != popup) {
+        if (app.overlayHost.ActiveRoot() != popup || popup.bx != px || popup.by != py) {
             app.overlayHost.ShowAtAnchor(app, owner, popup, px, py);
             if (kind == 4 && snapshot.Current() && app.overlayHost.ActiveRoot() == popup
                 && popup.ChildCount() == 1 && popup.ChildAt(0) is Calendar) {

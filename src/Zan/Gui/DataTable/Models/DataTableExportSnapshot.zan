@@ -21,4 +21,7 @@ public class DataTableExportSnapshot {
     // 为 null 时由 ExportCols 按 c0..c1 动态补齐以兼容历史直接构造快照。
     public List<int> visCols;
     public CellSpanProvider spanProvider;
+    // UI 线程一次性冻结的生效条件格式规则清单（按列优先级排列，已剔除 off/paused 规则）与列统计快照。
+    public List<ColumnCfRule> cfRules;
+    public List<ColumnCfExtents> cfExtents;
 }

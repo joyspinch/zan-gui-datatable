@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Text;
 using Zan.Data.Excel;
 using System.Threading;
 using Zan.Gui;
@@ -161,6 +162,9 @@ public class DataTableXlsx {
             }
         }
 
+        // 原生导出全部 15 类条件格式规则（OpenXML <conditionalFormatting> + <dxfs>）：
+        DataTableXlsx.EmitConditionalFormatting(book, sheet, snap, cols, ecols, headerRows);
+
         DataTableRowSource rs = new DataTableRowSource();
         rs.src = src;
         rs.exportColumns = ecols;
@@ -218,5 +222,516 @@ public class DataTableXlsx {
             return XlsxCell.Num((double)src.CellNum(row, ci));
         }
         return XlsxCell.Str(raw);
+    }
+
+    // ---- 条件格式原生 OpenXML 序列化（<dxfs> + <conditionalFormatting>） ----
+
+    private static string Hex2(int b) {
+        string hex = "0123456789ABCDEF";
+        int v = b & 255;
+        return hex.Substring((v >> 4) & 15, 1) + hex.Substring(v & 15, 1);
+    }
+
+    // DataTable 打包色 (0xAARRGGBB) -> Excel 8 位不透明 ARGB ("FFRRGGBB")；半透明背景色按白底合成以保真浅色高亮。
+    internal static string PackedToOpaqueArgbHex(int packed, bool isBg) {
+        if (packed == 0) { return ""; }
+        int a = (packed >> 24) & 255;
+        int r = (packed >> 16) & 255;
+        int g = (packed >> 8) & 255;
+        int b = packed & 255;
+        if (isBg && a > 0 && a < 255) {
+            r = (r * a + 255 * (255 - a) + 127) / 255;
+            g = (g * a + 255 * (255 - a) + 127) / 255;
+            b = (b * a + 255 * (255 - a) + 127) / 255;
+        }
+        return "FF" + DataTableXlsx.Hex2(r) + DataTableXlsx.Hex2(g) + DataTableXlsx.Hex2(b);
+    }
+
+    internal static string ExcelIconSetName(int iconSet) {
+        if (iconSet == 0 || iconSet == 1) { return "3Arrows"; }
+        if (iconSet == 2) { return "3TrafficLights1"; }
+        if (iconSet == 3) { return "3Flags"; }
+        if (iconSet == 4) { return "3Symbols"; }
+        if (iconSet == 5) { return "4TrafficLights"; }
+        if (iconSet == 6) { return "5Rating"; }
+        return "5Quarters";
+    }
+
+    private static string ExcelStrLit(string s) {
+        string t = s != null ? s : "";
+        return "\"" + t.Replace("\"", "\"\"") + "\"";
+    }
+
+    private static void EmitExprRule(XlsxSheet sheet, string sqref, int dxfId, int prio, bool stop, string formula) {
+        if (formula == null || formula.Length == 0) { return; }
+        StringBuilder sb = new StringBuilder();
+        sb.Append("<conditionalFormatting sqref=\"");
+        sb.Append(Xlsx.EscAttr(sqref));
+        sb.Append("\"><cfRule type=\"expression\"");
+        if (dxfId >= 0) {
+            sb.Append(" dxfId=\"");
+            sb.Append(Convert.ToString(dxfId));
+            sb.Append("\"");
+        }
+        sb.Append(" priority=\"");
+        sb.Append(Convert.ToString(prio));
+        sb.Append("\"");
+        if (stop) { sb.Append(" stopIfTrue=\"1\""); }
+        sb.Append("><formula>");
+        sb.Append(Xlsx.Esc(formula));
+        sb.Append("</formula></cfRule></conditionalFormatting>");
+        sheet.AddConditionalFormattingXml(sb.ToString());
+    }
+
+    private static void EmitCellIsRule(XlsxSheet sheet, string sqref, int dxfId, int prio, bool stop,
+                                       string opName, string f1, string f2) {
+        StringBuilder sb = new StringBuilder();
+        sb.Append("<conditionalFormatting sqref=\"");
+        sb.Append(Xlsx.EscAttr(sqref));
+        sb.Append("\"><cfRule type=\"cellIs\"");
+        if (dxfId >= 0) {
+            sb.Append(" dxfId=\"");
+            sb.Append(Convert.ToString(dxfId));
+            sb.Append("\"");
+        }
+        sb.Append(" priority=\"");
+        sb.Append(Convert.ToString(prio));
+        sb.Append("\" operator=\"");
+        sb.Append(opName);
+        sb.Append("\"");
+        if (stop) { sb.Append(" stopIfTrue=\"1\""); }
+        sb.Append("><formula>");
+        sb.Append(Xlsx.Esc(f1 != null ? f1 : "0"));
+        sb.Append("</formula>");
+        if (f2 != null && f2.Length > 0) {
+            sb.Append("<formula>");
+            sb.Append(Xlsx.Esc(f2));
+            sb.Append("</formula>");
+        }
+        sb.Append("</cfRule></conditionalFormatting>");
+        sheet.AddConditionalFormattingXml(sb.ToString());
+    }
+
+    public static void EmitConditionalFormatting(XlsxBook book, XlsxSheet sheet, DataTableExportSnapshot snap,
+                                                 List<DataColumn> cols, List<int> ecols, int headerRows) {
+        if (book == null || sheet == null || snap == null || cols == null || ecols == null) { return; }
+        if (snap.rows == null || snap.rows.Count <= 0 || ecols.Count <= 0) { return; }
+        List<ColumnCfRule> rules = snap.cfRules;
+        if (rules == null) {
+            rules = new List<ColumnCfRule>();
+            for (int c = 0; c < cols.Count; c = c + 1) {
+                if (cols[c] != null && !cols[c].cfPaused && cols[c].cfMode != 0) {
+                    rules.Add(ColumnCfRule.FromColumn(cols[c], c));
+                }
+            }
+        }
+        if (rules.Count == 0) { return; }
+
+        int[] colToPos = new int[cols.Count];
+        for (int c = 0; c < cols.Count; c = c + 1) { colToPos[c] = -1; }
+        for (int p = 0; p < ecols.Count; p = p + 1) {
+            int cc = ecols[p];
+            if (cc >= 0 && cc < cols.Count) { colToPos[cc] = p; }
+        }
+
+        int firstRow1 = headerRows + 1;
+        int lastRow1 = headerRows + snap.rows.Count;
+        string firstRowStr = Convert.ToString(firstRow1);
+        string lastRowStr = Convert.ToString(lastRow1);
+        string rowSqref = Xlsx.ColRef(0) + firstRowStr + ":" + Xlsx.ColRef(ecols.Count - 1) + lastRowStr;
+        int prio = 1;
+        List<string> x14Entries = new List<string>();
+        int x14Seq = 0;
+
+        for (int ri = 0; ri < rules.Count; ri = ri + 1) {
+            ColumnCfRule r = rules[ri];
+            if (r == null || r.off || r.paused || r.mode == 0) { continue; }
+            int srcCol = r.column;
+            DataColumn dc = (srcCol >= 0 && srcCol < cols.Count) ? cols[srcCol] : null;
+            int exportPos = (srcCol >= 0 && srcCol < colToPos.Length) ? colToPos[srcCol] : -1;
+            bool isRow = r.applyToRow && r.mode >= 3 && r.mode <= 14;
+            if (exportPos < 0 && !(isRow && r.mode == 10)) { continue; }
+
+            string colLetter = exportPos >= 0 ? Xlsx.ColRef(exportPos) : "A";
+            string topLeft = colLetter + firstRowStr;
+            string absTopLeft = "$" + colLetter + firstRowStr;
+            string absColRange = "$" + colLetter + "$" + firstRowStr + ":$" + colLetter + "$" + lastRowStr;
+            string sqref = isRow ? rowSqref : (topLeft + ":" + colLetter + lastRowStr);
+            bool stop = r.stopIfTrue;
+
+            if (r.mode == 1) {
+                int barC = r.color != 0 ? r.color : DataTable.Rgb(46, 106, 219);
+                string hex = DataTableXlsx.PackedToOpaqueArgbHex(barC, false);
+                x14Seq = x14Seq + 1;
+                string x14Id = "{A7B4C901-0000-4000-8000-00000000" + DataTableXlsx.Hex2((x14Seq >> 8) & 255) + DataTableXlsx.Hex2(x14Seq & 255) + "}";
+                StringBuilder sb = new StringBuilder();
+                sb.Append("<conditionalFormatting sqref=\"");
+                sb.Append(Xlsx.EscAttr(sqref));
+                sb.Append("\"><cfRule type=\"dataBar\" priority=\"");
+                sb.Append(Convert.ToString(prio));
+                sb.Append("\"><dataBar");
+                if (r.hideText) { sb.Append(" showValue=\"0\""); }
+                sb.Append("><cfvo type=\"min\"/><cfvo type=\"max\"/><color rgb=\"");
+                sb.Append(hex);
+                sb.Append("\"/></dataBar><extLst><ext uri=\"{B025F937-C7B1-47D3-B67F-A62EFF666E3E}\" xmlns:x14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\"><x14:id>");
+                sb.Append(x14Id);
+                sb.Append("</x14:id></ext></extLst></cfRule></conditionalFormatting>");
+                sheet.AddConditionalFormattingXml(sb.ToString());
+                StringBuilder xsb = new StringBuilder();
+                xsb.Append("<x14:conditionalFormatting xmlns:xm=\"http://schemas.microsoft.com/office/excel/2006/main\"><x14:cfRule type=\"dataBar\" id=\"");
+                xsb.Append(x14Id);
+                xsb.Append("\"><x14:dataBar minLength=\"0\" maxLength=\"100\" gradient=\"");
+                xsb.Append(r.barSolid ? "0" : "1");
+                xsb.Append("\" negativeBarColorSameAsPositive=\"0\" axisPosition=\"automatic\"");
+                if (r.hideText) { xsb.Append(" showValue=\"0\""); }
+                xsb.Append("><x14:cfvo type=\"autoMin\"/><x14:cfvo type=\"autoMax\"/><x14:fillColor rgb=\"");
+                xsb.Append(hex);
+                xsb.Append("\"/><x14:negativeFillColor rgb=\"FFD63E3A\"/><x14:axisColor rgb=\"FF646C7A\"/></x14:dataBar></x14:cfRule><xm:sqref>");
+                xsb.Append(Xlsx.Esc(sqref));
+                xsb.Append("</xm:sqref></x14:conditionalFormatting>");
+                x14Entries.Add(xsb.ToString());
+                prio = prio + 1;
+                continue;
+            }
+
+            if (r.mode == 2) {
+                int lowC = r.color != 0 ? r.color : DataTable.Rgb(248, 105, 107);
+                int highC = r.color2 != 0 ? r.color2 : DataTable.Rgb(99, 190, 123);
+                string lowHex = DataTableXlsx.PackedToOpaqueArgbHex(lowC, false);
+                string highHex = DataTableXlsx.PackedToOpaqueArgbHex(highC, false);
+                StringBuilder sb = new StringBuilder();
+                sb.Append("<conditionalFormatting sqref=\"");
+                sb.Append(Xlsx.EscAttr(sqref));
+                sb.Append("\"><cfRule type=\"colorScale\" priority=\"");
+                sb.Append(Convert.ToString(prio));
+                sb.Append("\"><colorScale>");
+                if (r.color3 != 0) {
+                    string midHex = DataTableXlsx.PackedToOpaqueArgbHex(r.color3, false);
+                    sb.Append("<cfvo type=\"min\"");
+                    sb.Append(r.usePercentile ? "/><cfvo type=\"percentile\" val=\"50\"/>" : "/><cfvo type=\"percent\" val=\"50\"/>");
+                    sb.Append("<cfvo type=\"max\"/><color rgb=\"");
+                    sb.Append(lowHex);
+                    sb.Append("\"/><color rgb=\"");
+                    sb.Append(midHex);
+                    sb.Append("\"/><color rgb=\"");
+                    sb.Append(highHex);
+                    sb.Append("\"/></colorScale></cfRule></conditionalFormatting>");
+                } else {
+                    if (r.usePercentile) {
+                        sb.Append("<cfvo type=\"percentile\" val=\"10\"/><cfvo type=\"percentile\" val=\"90\"");
+                    } else {
+                        sb.Append("<cfvo type=\"min\"/><cfvo type=\"max\"");
+                    }
+                    sb.Append("/><color rgb=\"");
+                    sb.Append(lowHex);
+                    sb.Append("\"/><color rgb=\"");
+                    sb.Append(highHex);
+                    sb.Append("\"/></colorScale></cfRule></conditionalFormatting>");
+                }
+                sheet.AddConditionalFormattingXml(sb.ToString());
+                prio = prio + 1;
+                continue;
+            }
+
+            if (r.mode == 15) {
+                int tiers = DataTable.CfIconTierCount(r.iconSet);
+                string isName = DataTableXlsx.ExcelIconSetName(r.iconSet);
+                StringBuilder sb = new StringBuilder();
+                sb.Append("<conditionalFormatting sqref=\"");
+                sb.Append(Xlsx.EscAttr(sqref));
+                sb.Append("\"><cfRule type=\"iconSet\" priority=\"");
+                sb.Append(Convert.ToString(prio));
+                sb.Append("\"><iconSet iconSet=\"");
+                sb.Append(isName);
+                sb.Append("\"");
+                if (r.rankPct) { sb.Append(" reverse=\"1\""); }
+                if (r.hideText) { sb.Append(" showValue=\"0\""); }
+                sb.Append(">");
+                if (r.hasCustomThresholds) {
+                    sb.Append("<cfvo type=\"percent\" val=\"0\"/>");
+                    sb.Append("<cfvo type=\"num\" val=\"" + Xlsx.RealToText(r.valA) + "\"/>");
+                    sb.Append("<cfvo type=\"num\" val=\"" + Xlsx.RealToText(r.valB) + "\"/>");
+                    if (tiers >= 4) { sb.Append("<cfvo type=\"num\" val=\"" + Xlsx.RealToText(r.valC) + "\"/>"); }
+                    if (tiers >= 5) { sb.Append("<cfvo type=\"num\" val=\"" + Xlsx.RealToText(r.valD) + "\"/>"); }
+                } else {
+                    string tKind = r.usePercentile ? "percentile" : "percent";
+                    if (tiers == 3) {
+                        sb.Append("<cfvo type=\"" + tKind + "\" val=\"0\"/><cfvo type=\"" + tKind + "\" val=\"33\"/><cfvo type=\"" + tKind + "\" val=\"67\"/>");
+                    } else if (tiers == 4) {
+                        sb.Append("<cfvo type=\"" + tKind + "\" val=\"0\"/><cfvo type=\"" + tKind + "\" val=\"25\"/><cfvo type=\"" + tKind + "\" val=\"50\"/><cfvo type=\"" + tKind + "\" val=\"75\"/>");
+                    } else {
+                        sb.Append("<cfvo type=\"" + tKind + "\" val=\"0\"/><cfvo type=\"" + tKind + "\" val=\"20\"/><cfvo type=\"" + tKind + "\" val=\"40\"/><cfvo type=\"" + tKind + "\" val=\"60\"/><cfvo type=\"" + tKind + "\" val=\"80\"/>");
+                    }
+                }
+                sb.Append("</iconSet></cfRule></conditionalFormatting>");
+                sheet.AddConditionalFormattingXml(sb.ToString());
+                prio = prio + 1;
+                continue;
+            }
+
+            int fg = 0;
+            int bg = 0;
+            r.ResolveStyleCached(out fg, out bg);
+            string fgHex = DataTableXlsx.PackedToOpaqueArgbHex(fg, false);
+            string bgHex = DataTableXlsx.PackedToOpaqueArgbHex(bg, true);
+            string borderHex = fgHex.Length > 0 ? fgHex : "FF2E6ADB";
+            int dxfId = book.InternDxfStyled(fgHex, bgHex, r.bold, r.italic, r.strikeout, r.borderMode, borderHex);
+
+            if (r.mode == 10) {
+                FormulaExpr expr = new FormulaExpr(r.text, cols);
+                string excelF = expr.ToExcelFormula(colToPos, firstRow1);
+                if (excelF.Length > 0) {
+                    DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop, excelF);
+                    prio = prio + 1;
+                }
+                continue;
+            }
+
+            if ((r.mode == 3 || r.mode == 4) && r.dynamicAvg) {
+                if (isRow) {
+                    string cmp = r.mode == 3 ? ">" : "<";
+                    DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop,
+                        absTopLeft + cmp + "AVERAGE(" + absColRange + ")");
+                } else {
+                    StringBuilder sb = new StringBuilder();
+                    sb.Append("<conditionalFormatting sqref=\"");
+                    sb.Append(Xlsx.EscAttr(sqref));
+                    sb.Append("\"><cfRule type=\"aboveAverage\"");
+                    if (dxfId >= 0) { sb.Append(" dxfId=\"" + Convert.ToString(dxfId) + "\""); }
+                    sb.Append(" priority=\"" + Convert.ToString(prio) + "\"");
+                    if (r.mode == 4) { sb.Append(" aboveAverage=\"0\""); }
+                    if (stop) { sb.Append(" stopIfTrue=\"1\""); }
+                    sb.Append("/></conditionalFormatting>");
+                    sheet.AddConditionalFormattingXml(sb.ToString());
+                }
+                prio = prio + 1;
+                continue;
+            }
+
+            if (r.mode == 5 || r.mode == 6) {
+                int rk = r.threshold > 0 ? r.threshold : 10;
+                if (isRow) {
+                    int kItems = r.rankPct ? ((snap.rows.Count * rk + 99) / 100) : rk;
+                    if (kItems < 1) { kItems = 1; }
+                    if (kItems > snap.rows.Count) { kItems = snap.rows.Count; }
+                    string fn = r.mode == 5 ? "LARGE(" : "SMALL(";
+                    string op = r.mode == 5 ? ">=" : "<=";
+                    DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop,
+                        "AND(ISNUMBER(" + absTopLeft + ")," + absTopLeft + op + fn + absColRange + "," + Convert.ToString(kItems) + "))");
+                } else {
+                    StringBuilder sb = new StringBuilder();
+                    sb.Append("<conditionalFormatting sqref=\"");
+                    sb.Append(Xlsx.EscAttr(sqref));
+                    sb.Append("\"><cfRule type=\"top10\"");
+                    if (dxfId >= 0) { sb.Append(" dxfId=\"" + Convert.ToString(dxfId) + "\""); }
+                    sb.Append(" priority=\"" + Convert.ToString(prio) + "\"");
+                    if (r.mode == 6) { sb.Append(" bottom=\"1\""); }
+                    if (r.rankPct) { sb.Append(" percent=\"1\""); }
+                    sb.Append(" rank=\"" + Convert.ToString(rk) + "\"");
+                    if (stop) { sb.Append(" stopIfTrue=\"1\""); }
+                    sb.Append("/></conditionalFormatting>");
+                    sheet.AddConditionalFormattingXml(sb.ToString());
+                }
+                prio = prio + 1;
+                continue;
+            }
+
+            if (r.mode == 11 || r.mode == 12) {
+                if (isRow) {
+                    string op = r.mode == 11 ? ">1" : "=1";
+                    DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop,
+                        "COUNTIF(" + absColRange + "," + absTopLeft + ")" + op);
+                } else {
+                    string tp = r.mode == 11 ? "duplicateValues" : "uniqueValues";
+                    StringBuilder sb = new StringBuilder();
+                    sb.Append("<conditionalFormatting sqref=\"");
+                    sb.Append(Xlsx.EscAttr(sqref));
+                    sb.Append("\"><cfRule type=\"" + tp + "\"");
+                    if (dxfId >= 0) { sb.Append(" dxfId=\"" + Convert.ToString(dxfId) + "\""); }
+                    sb.Append(" priority=\"" + Convert.ToString(prio) + "\"");
+                    if (stop) { sb.Append(" stopIfTrue=\"1\""); }
+                    sb.Append("/></conditionalFormatting>");
+                    sheet.AddConditionalFormattingXml(sb.ToString());
+                }
+                prio = prio + 1;
+                continue;
+            }
+
+            if (r.mode == 13) {
+                string f = r.rankPct ? ("LEN(TRIM(" + (isRow ? absTopLeft : topLeft) + "))>0")
+                                     : ("LEN(TRIM(" + (isRow ? absTopLeft : topLeft) + "))=0");
+                if (isRow) {
+                    DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop, f);
+                } else {
+                    string tp = r.rankPct ? "notContainsBlanks" : "containsBlanks";
+                    StringBuilder sb = new StringBuilder();
+                    sb.Append("<conditionalFormatting sqref=\"");
+                    sb.Append(Xlsx.EscAttr(sqref));
+                    sb.Append("\"><cfRule type=\"" + tp + "\"");
+                    if (dxfId >= 0) { sb.Append(" dxfId=\"" + Convert.ToString(dxfId) + "\""); }
+                    sb.Append(" priority=\"" + Convert.ToString(prio) + "\"");
+                    if (stop) { sb.Append(" stopIfTrue=\"1\""); }
+                    sb.Append("><formula>" + Xlsx.Esc(f) + "</formula></cfRule></conditionalFormatting>");
+                    sheet.AddConditionalFormattingXml(sb.ToString());
+                }
+                prio = prio + 1;
+                continue;
+            }
+
+            if (r.mode == 9) {
+                string needle = r.text != null ? r.text : "";
+                if (needle.Length == 0) { continue; }
+                string qNeedle = DataTableXlsx.ExcelStrLit(needle);
+                string refCell = isRow ? absTopLeft : topLeft;
+                string f = "NOT(ISERROR(SEARCH(" + qNeedle + "," + refCell + ")))";
+                string tp = "containsText";
+                string opAttr = "containsText";
+                if (r.textOp == 1) {
+                    tp = "notContainsText";
+                    opAttr = "notContains";
+                    f = "ISERROR(SEARCH(" + qNeedle + "," + refCell + "))";
+                } else if (r.textOp == 2) {
+                    tp = "beginsWith";
+                    opAttr = "beginsWith";
+                    f = "LEFT(" + refCell + ",LEN(" + qNeedle + "))=" + qNeedle;
+                } else if (r.textOp == 3) {
+                    tp = "endsWith";
+                    opAttr = "endsWith";
+                    f = "RIGHT(" + refCell + ",LEN(" + qNeedle + "))=" + qNeedle;
+                }
+                if (isRow) {
+                    DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop, f);
+                } else {
+                    StringBuilder sb = new StringBuilder();
+                    sb.Append("<conditionalFormatting sqref=\"");
+                    sb.Append(Xlsx.EscAttr(sqref));
+                    sb.Append("\"><cfRule type=\"" + tp + "\"");
+                    if (dxfId >= 0) { sb.Append(" dxfId=\"" + Convert.ToString(dxfId) + "\""); }
+                    sb.Append(" priority=\"" + Convert.ToString(prio) + "\" operator=\"" + opAttr + "\" text=\"");
+                    sb.Append(Xlsx.EscAttr(needle));
+                    sb.Append("\"");
+                    if (stop) { sb.Append(" stopIfTrue=\"1\""); }
+                    sb.Append("><formula>" + Xlsx.Esc(f) + "</formula></cfRule></conditionalFormatting>");
+                    sheet.AddConditionalFormattingXml(sb.ToString());
+                }
+                prio = prio + 1;
+                continue;
+            }
+
+            if (r.mode == 14) {
+                int preset = r.threshold >= 1 && r.threshold <= 11 ? r.threshold : 1;
+                List<int> dr = DataTable.PresetRange(preset, DataTable.Today());
+                int noDate = DataTable.NoDate();
+                bool hasLo = dr[0] != noDate;
+                bool hasHi = dr[1] != noDate;
+                string sLo = hasLo ? Convert.ToString((long)dr[0] + 25569L) : "";
+                string sHi = hasHi ? Convert.ToString((long)dr[1] + 25569L) : "";
+                if (hasLo && hasHi) {
+                    if (isRow) {
+                        DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop,
+                            "AND(" + absTopLeft + ">=" + sLo + "," + absTopLeft + "<=" + sHi + ")");
+                    } else {
+                        DataTableXlsx.EmitCellIsRule(sheet, sqref, dxfId, prio, stop, "between", sLo, sHi);
+                    }
+                } else if (hasLo) {
+                    if (isRow) { DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop, absTopLeft + ">=" + sLo); }
+                    else { DataTableXlsx.EmitCellIsRule(sheet, sqref, dxfId, prio, stop, "greaterThanOrEqual", sLo, ""); }
+                } else if (hasHi) {
+                    if (isRow) { DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop, absTopLeft + "<=" + sHi); }
+                    else { DataTableXlsx.EmitCellIsRule(sheet, sqref, dxfId, prio, stop, "lessThanOrEqual", sHi, ""); }
+                }
+                prio = prio + 1;
+                continue;
+            }
+
+            // mode 3 / 4 / 7 / 8（支持数值、日期序列值、文本等式与整行公式）
+            if (dc != null && dc.isDate && (r.mode == 3 || r.mode == 4 || r.mode == 7 || r.mode == 8)) {
+                int dA = (r.text != null && r.text.Length > 0)
+                    ? DataTable.ParseDate(r.text, dc.dateOrder)
+                    : (int)(r.hasReal ? r.valA : (double)r.threshold);
+                if (dA == DataTable.NoDate()) { continue; }
+                string sA = Convert.ToString((long)dA + 25569L);
+                if (r.mode == 3 || r.mode == 4) {
+                    string op = r.mode == 3 ? "greaterThan" : "lessThan";
+                    string sym = r.mode == 3 ? ">" : "<";
+                    if (isRow) { DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop, absTopLeft + sym + sA); }
+                    else { DataTableXlsx.EmitCellIsRule(sheet, sqref, dxfId, prio, stop, op, sA, ""); }
+                } else if (r.mode == 8) {
+                    string op = r.rankPct ? "notEqual" : "equal";
+                    string sym = r.rankPct ? "<>" : "=";
+                    if (isRow) { DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop, absTopLeft + sym + sA); }
+                    else { DataTableXlsx.EmitCellIsRule(sheet, sqref, dxfId, prio, stop, op, sA, ""); }
+                } else {
+                    int dB = (int)r.valB;
+                    if (dB == DataTable.NoDate() || dB == 0) { dB = dA; }
+                    int loD = dA <= dB ? dA : dB;
+                    int hiD = dA <= dB ? dB : dA;
+                    string sLo = Convert.ToString((long)loD + 25569L);
+                    string sHi = Convert.ToString((long)hiD + 25569L);
+                    if (isRow) {
+                        string inExpr = "AND(" + absTopLeft + ">=" + sLo + "," + absTopLeft + "<=" + sHi + ")";
+                        DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop, r.rankPct ? ("NOT(" + inExpr + ")") : inExpr);
+                    } else {
+                        DataTableXlsx.EmitCellIsRule(sheet, sqref, dxfId, prio, stop, r.rankPct ? "notBetween" : "between", sLo, sHi);
+                    }
+                }
+                prio = prio + 1;
+                continue;
+            }
+
+            if (r.mode == 8) {
+                string target = r.text != null ? r.text : "";
+                double numT = r.valA;
+                bool isNumT = target.Length > 0 ? TableValue.TryNumber(target, out numT) : r.hasReal;
+                string fLit = (isNumT && (dc == null || dc.numeric))
+                    ? Xlsx.RealToText(numT)
+                    : DataTableXlsx.ExcelStrLit(target.Length > 0 ? target : Convert.ToString(r.threshold));
+                if (isRow) {
+                    DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop, absTopLeft + (r.rankPct ? "<>" : "=") + fLit);
+                } else {
+                    DataTableXlsx.EmitCellIsRule(sheet, sqref, dxfId, prio, stop, r.rankPct ? "notEqual" : "equal", fLit, "");
+                }
+                prio = prio + 1;
+                continue;
+            }
+
+            if (r.mode == 7) {
+                double a = r.hasReal ? r.valA : (double)r.threshold;
+                double b = r.valB;
+                double lo = a <= b ? a : b;
+                double hi = a <= b ? b : a;
+                string sLo = Xlsx.RealToText(lo);
+                string sHi = Xlsx.RealToText(hi);
+                if (isRow) {
+                    string inExpr = "AND(" + absTopLeft + ">=" + sLo + "," + absTopLeft + "<=" + sHi + ")";
+                    DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop, r.rankPct ? ("NOT(" + inExpr + ")") : inExpr);
+                } else {
+                    DataTableXlsx.EmitCellIsRule(sheet, sqref, dxfId, prio, stop, r.rankPct ? "notBetween" : "between", sLo, sHi);
+                }
+                prio = prio + 1;
+                continue;
+            }
+
+            if (r.mode == 3 || r.mode == 4) {
+                double bound = r.hasReal ? r.valA : (double)r.threshold;
+                string sBound = Xlsx.RealToText(bound);
+                if (isRow) {
+                    DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop, absTopLeft + (r.mode == 3 ? ">" : "<") + sBound);
+                } else {
+                    DataTableXlsx.EmitCellIsRule(sheet, sqref, dxfId, prio, stop, r.mode == 3 ? "greaterThan" : "lessThan", sBound, "");
+                }
+                prio = prio + 1;
+            }
+        }
+
+        if (x14Entries.Count > 0) {
+            StringBuilder esb = new StringBuilder();
+            esb.Append("<ext uri=\"{78C0D931-6437-407d-A8EE-F0AAD7539E65}\" xmlns:x14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\"><x14:conditionalFormattings>");
+            for (int xi = 0; xi < x14Entries.Count; xi = xi + 1) {
+                esb.Append(x14Entries[xi]);
+            }
+            esb.Append("</x14:conditionalFormattings></ext>");
+            sheet.AddExtXml(esb.ToString());
+        }
     }
 }

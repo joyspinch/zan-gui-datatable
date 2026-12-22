@@ -98,6 +98,10 @@ public partial class DataTable {
             if (s.Length > 0) { s = s + " "; }
             s = s + (f.batchKeep ? DataTable.T("keep", "保留") : DataTable.T("drop", "排除")) + " " + Convert.ToString(f.batchTerms.Count);
         }
+        if (f.cfMatchOnly) {
+            if (s.Length > 0) { s = s + " "; }
+            s = s + DataTable.T("CF matched", "命中条件格式");
+        }
         return s;
     }
 

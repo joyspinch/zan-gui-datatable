@@ -275,7 +275,7 @@ public partial class DataTable {
         }
 
         if (st.showSelectionSummary && !st.editing && (DataTable.HasRange(st) || DataTable.HasMulti(st))
-        && !st.ExportUiOpen() && !st.chartOpen && !st.cfClearOpen) {
+        && !st.ExportUiOpen() && !st.chartOpen && !st.CfDialogOpen()) {
             if (selection == null) { selection = new SelectionStatistics(false, true); }
             selection.Read(st, cols, src);
             if (!DataTableVisualTree.IsCurrentRender(st)) { return; }

@@ -261,15 +261,31 @@ public partial class DataTable {
         StyleBox sCell = styles != null ? styles.cellBox : Style.Part(app, "datatable", "cell", "", "", "",
         Style.SNormal());
 
-        // ---- 条件格式（仅纯文本/数值单元格）----
+        // ---- 条件格式（支持主规则 + 单列多规则叠加：色阶/高亮/公式/数据条/图标集/字体装饰/边线）----
         int cfText = sCell.FgOr(0);
         if (fgOverride != 0) { cfText = fgOverride; }
-        if (col.cfMode != 0 && col.cellType == 0 && (!col.numeric || TableValue.IsNumber(val))) {
+        bool cfBold = false;
+        bool cfItalic = false;
+        bool cfStrike = false;
+        bool cfHit = false;
+        int cellBgRef = sCell.BgOr(t.bgPrimary);
+        bool isDarkTheme = cellBgRef != 0 && DataTable.ColorLuminance(cellBgRef) < 120;
+        bool hasExtraCf = st != null && cc >= 0 && st.cfExtraRules != null && st.cfExtraRules.Count > 0;
+        if (((!col.cfPaused && col.cfMode != 0) || hasExtraCf) && !col.isBool
+            && (col.cellType <= 2 || col.cellType == 4 || col.cellType == 6)) {
             int updatedCfText = cfText;
+            int nextCx = cx;
+            int nextCw = cw;
             bool done = DataTable.DrawCellConditionalFormat(app, col, val, cx, cy, cw, rowH, cfLo, cfHi,
-                rowIdx, cc, st, fs, pad, innerW, styles, cfText, out updatedCfText);
+                rowIdx, cc, st, src, fs, pad, innerW, styles, isDarkTheme, cfText,
+                out updatedCfText, out nextCx, out nextCw, out cfBold, out cfItalic, out cfStrike, out cfHit);
             cfText = updatedCfText;
             if (done) { return; }
+            if (nextCx != cx || nextCw != cw) {
+                cx = nextCx;
+                cw = nextCw;
+                innerW = cw - pad * 2;
+            }
         }
 
         if (col.isBool) {
@@ -285,15 +301,15 @@ public partial class DataTable {
             return;
         }
         if (col.cellType == 2) {
-            DataTable.DrawCellTag(app, col, val, cx, cy, cw, rowH, pad, innerW, styles);
+            DataTable.DrawCellTag(app, col, val, cx, cy, cw, rowH, pad, innerW, cfHit ? cfText : 0, styles);
             return;
         }
         if (col.cellType == 4) {
-            DataTable.DrawCellStatusDot(app, col, val, cx, cy, cw, rowH, fs, pad, cfText, styles);
+            DataTable.DrawCellStatusDot(app, col, val, cx, cy, cw, rowH, fs, pad, cfText, cfBold, cfItalic, cfStrike, styles);
             return;
         }
         if (col.cellType == 6) {
-            DataTable.DrawCellIcon(app, val, cx, cy, cw, rowH, fgOverride, cfText, styles);
+            DataTable.DrawCellIcon(app, val, cx, cy, cw, rowH, cfHit ? cfText : fgOverride, cfText, styles);
             return;
         }
         if (col.cellType == 8) {
@@ -306,7 +322,7 @@ public partial class DataTable {
         }
 
         int color = cfText;
-        if (col.cellType == 1 && fgOverride == 0) {
+        if (col.cellType == 1 && fgOverride == 0 && !cfHit) {
             color = (styles != null ? styles.cellLink : Style.Part(app, "datatable", "cell", "", "link", "",
             Style.SNormal())).FgOr(0);
         }
@@ -324,84 +340,516 @@ public partial class DataTable {
         string shown = DataTable.Truncate(full, fs, innerW);
         int tx = cx + pad;
         if (col.align == 1 || col.align == 2) {
-            int tw = Canvas.MeasureText(shown, fs);
+            int tw = (cfBold || cfItalic)
+                ? Canvas.MeasureTextStyled(shown, fs, "", cfBold, cfItalic)
+                : Canvas.MeasureText(shown, fs);
             if (col.align == 1) { tx = cx + (cw - tw) / 2; }
             else { tx = cx + cw - pad - tw; }
         }
         int ty = Canvas.CenterTextY(cy, rowH, fs);
         DataTable.DrawCellFindHighlights(app, col, shown, tx, ty, fs, rowIdx, cc, st, styles);
-        c.DrawText(tx, ty, shown, color, fs);
+        DataTable.DrawStyledCellText(c, tx, ty, shown, color, fs, cfBold, cfItalic, cfStrike);
     }
 
-    // 条件格式绘制（数据条/色阶/阈值/Top-Bottom）；返回 true 表示已完成整格绘制（如数据条）。
+    internal static void DrawStyledCellText(Canvas c, int tx, int ty, string text, int color, int fs,
+    bool bold, bool italic, bool strikeout) {
+        if (text == null || text.Length == 0) { return; }
+        if (bold || italic) {
+            c.DrawTextStyled(tx, ty, text, color, fs, "", bold, italic);
+        } else {
+            c.DrawText(tx, ty, text, color, fs);
+        }
+        if (strikeout) {
+            int tw = (bold || italic)
+                ? Canvas.MeasureTextStyled(text, fs, "", bold, italic)
+                : Canvas.MeasureText(text, fs);
+            if (tw > 0) {
+                int sy = ty + Canvas.FontHeight(fs) / 2;
+                c.FillRect(tx, sy, tw, 1, color);
+            }
+        }
+    }
+
+    internal static void PaintCfCellBorder(App app, Canvas c, int cx, int cy, int cw, int rowH, int borderMode, int color) {
+        if (borderMode <= 0 || color == 0 || cw <= 2 || rowH <= 2) { return; }
+        if (borderMode == 1) {
+            int bw = app.Scale(3);
+            if (bw < 2) { bw = 2; }
+            c.FillRect(cx, cy, bw, rowH, color);
+        } else if (borderMode == 2) {
+            int bCol = DataTable.ColorAlpha(color, 196);
+            c.FillRect(cx, cy, cw, 1, bCol);
+            c.FillRect(cx, cy + rowH - 1, cw, 1, bCol);
+            c.FillRect(cx, cy, 1, rowH, bCol);
+            c.FillRect(cx + cw - 1, cy, 1, rowH, bCol);
+        }
+    }
+
+    internal static int CfScaleFillColor(int lowC, int midC, int highC, double v, double cfLo, double cfHi,
+    bool usePercentile, ColumnCfExtents ext) {
+        if (usePercentile && ext != null && ext.hasQuantiles) {
+            if (midC != 0) {
+                double p50 = ext.p50Real;
+                if (v <= p50) {
+                    double sLo = p50 - cfLo;
+                    int posLo = sLo > 1.0e-12 ? (int)((v - cfLo) * 500.0 / sLo) : 500;
+                    if (posLo < 0) { posLo = 0; }
+                    if (posLo > 500) { posLo = 500; }
+                    return DataTable.LerpColor(lowC, midC, posLo, 500);
+                }
+                double sHi = cfHi - p50;
+                int posHi = sHi > 1.0e-12 ? (int)((v - p50) * 500.0 / sHi) : 500;
+                if (posHi < 0) { posHi = 0; }
+                if (posHi > 500) { posHi = 500; }
+                return DataTable.LerpColor(midC, highC, posHi, 500);
+            }
+            double k0 = cfLo;
+            double k1 = ext.p20Real;
+            double k2 = ext.p40Real;
+            double k3 = ext.p60Real;
+            double k4 = ext.p80Real;
+            double k5 = cfHi;
+            int qPos = 0;
+            if (v <= k0) { qPos = 0; }
+            else if (v >= k5) { qPos = 1000; }
+            else if (v <= k1) { qPos = k1 > k0 + 1.0e-12 ? (int)((v - k0) * 200.0 / (k1 - k0)) : 200; }
+            else if (v <= k2) { qPos = 200 + (k2 > k1 + 1.0e-12 ? (int)((v - k1) * 200.0 / (k2 - k1)) : 200); }
+            else if (v <= k3) { qPos = 400 + (k3 > k2 + 1.0e-12 ? (int)((v - k2) * 200.0 / (k3 - k2)) : 200); }
+            else if (v <= k4) { qPos = 600 + (k4 > k3 + 1.0e-12 ? (int)((v - k3) * 200.0 / (k4 - k3)) : 200); }
+            else { qPos = 800 + (k5 > k4 + 1.0e-12 ? (int)((v - k4) * 200.0 / (k5 - k4)) : 200); }
+            if (qPos < 0) { qPos = 0; }
+            if (qPos > 1000) { qPos = 1000; }
+            return DataTable.LerpColor(lowC, highC, qPos, 1000);
+        }
+        double cspan = cfHi - cfLo;
+        if (cspan <= 0.0) { cspan = 1.0; }
+        int pos = (int)((v - cfLo) * 1000.0 / cspan);
+        if (pos < 0) { pos = 0; }
+        if (pos > 1000) { pos = 1000; }
+        if (midC != 0) {
+            if (pos <= 500) { return DataTable.LerpColor(lowC, midC, pos, 500); }
+            return DataTable.LerpColor(midC, highC, pos - 500, 500);
+        }
+        return DataTable.LerpColor(lowC, highC, pos, 1000);
+    }
+
+    private static void PaintCfScaleExt(Canvas c, int lowC, int midC, int highC, double v, double cfLo, double cfHi,
+    bool usePercentile, ColumnCfExtents ext, int cx, int cy, int cw, int rowH) {
+        int fill = DataTable.CfScaleFillColor(lowC, midC, highC, v, cfLo, cfHi, usePercentile, ext);
+        c.FillRect(cx, cy, cw, rowH, fill);
+    }
+
+    internal static void PaintCfIconGraphic(App app, Canvas c, int iconKind, int tier, int x, int y, int sz) {
+        string glyph = "";
+        int icoCol = 0;
+        DataTable.CfResolveIconByTier(iconKind, tier, out glyph, out icoCol);
+        if (iconKind == 6) {
+            int muted = DataTable.ColorAlpha(DataTable.Rgb(140, 150, 166), 72);
+            int gap = sz >= 14 ? 1 : 0;
+            int barW = (sz - gap * 4) / 5;
+            if (barW < 1) { barW = 1; }
+            int totalW = barW * 5 + gap * 4;
+            int startX = x + (sz - totalW) / 2;
+            int bottomY = y + sz - 1;
+            for (int b = 0; b < 5; b = b + 1) {
+                int bh = (sz * (b + 2)) / 6;
+                if (bh < 2) { bh = 2; }
+                if (bh > sz) { bh = sz; }
+                int colBar = b <= tier ? icoCol : muted;
+                c.FillRect(startX + b * (barW + gap), bottomY - bh, barW, bh, colBar);
+            }
+            return;
+        }
+        if (iconKind == 7) {
+            int rad = sz / 2 - 1;
+            if (rad < 3) { rad = 3; }
+            int cxMid = x + sz / 2;
+            int cyMid = y + sz / 2;
+            if (tier >= 4) {
+                c.FillCircle(cxMid, cyMid, rad, icoCol);
+            } else {
+                int ringCol = tier <= 0 ? DataTable.ColorAlpha(DataTable.Rgb(140, 150, 166), 170) : icoCol;
+                c.DrawCircle(cxMid, cyMid, rad, ringCol, 1);
+                if (tier == 1) { c.FillSector(cxMid, cyMid, 0, rad, -90, 0, icoCol); }
+                else if (tier == 2) { c.FillSector(cxMid, cyMid, 0, rad, -90, 90, icoCol); }
+                else if (tier == 3) { c.FillSector(cxMid, cyMid, 0, rad, -90, 180, icoCol); }
+            }
+            return;
+        }
+        c.DrawGlyph(glyph, x, y, sz, icoCol);
+    }
+
+    internal static void PaintCfDataBarSegment(App app, Canvas c, int bx, int by, int bw, int bh,
+    int baseColor, bool solid, bool growsLeft, bool defaultAccent) {
+        if (bw <= 0 || bh <= 0) { return; }
+        int rad = Math.Min(app.Scale(2), bh / 2);
+        if (solid) {
+            int solidTint = DataTable.ColorAlpha(baseColor, defaultAccent ? 156 : 172);
+            if (bw < rad * 2) { c.FillRect(bx, by, bw, bh, solidTint); }
+            else { c.FillRoundRect(bx, by, bw, bh, rad, solidTint); }
+            return;
+        }
+        int lightTint = DataTable.ColorAlpha(baseColor, defaultAccent ? 76 : 86);
+        int strongTint = DataTable.ColorAlpha(baseColor, defaultAccent ? 184 : 202);
+        int fromCol = growsLeft ? strongTint : lightTint;
+        int toCol = growsLeft ? lightTint : strongTint;
+        int useRad = bw < rad * 2 ? 0 : rad;
+        int mask = useRad > 0 ? 15 : 0;
+        c.FillGradMask(bx, by, bw, bh, useRad, mask, 1, fromCol, 0, toCol);
+        if (bw >= 3) {
+            int capCol = DataTable.ColorAlpha(baseColor, 224);
+            int capX = growsLeft ? bx : (bx + bw - 1);
+            int capPad = useRad > 1 ? 1 : 0;
+            if (bh > capPad * 2) {
+                c.FillRect(capX, by + capPad, 1, bh - capPad * 2, capCol);
+            }
+        }
+    }
+
+    internal static int DrawSummaryCellWithCf(App app, Canvas c, DataTableState st, DataColumn col, int colIdx,
+    string displayText, double realVal, int x, int y, int w, int h, int pad, int fs, int defaultFg) {
+        if (col == null || w <= pad * 2) { return x + w; }
+        bool hasPrimaryGrp = !col.cfPaused && col.cfApplyGroup && col.cfMode != 0;
+        bool hasExtraGrp = false;
+        if (st != null && st.cfExtraRules != null) {
+            for (int i = 0; i < st.cfExtraRules.Count; i = i + 1) {
+                ColumnCfRule er = st.cfExtraRules[i];
+                if (er != null && !er.off && !er.paused && er.applyToGroup && er.mode != 0 && er.column == colIdx) {
+                    hasExtraGrp = true;
+                    break;
+                }
+            }
+        }
+        if (!hasPrimaryGrp && !hasExtraGrp) {
+            return DataTable.DrawSummaryText(c, displayText, col.align, x, y, w, h, pad, fs, defaultFg);
+        }
+
+        ColumnCfExtents ext = (st != null && st.cfExtents != null && colIdx >= 0 && colIdx < st.cfExtents.Count)
+            ? st.cfExtents[colIdx] : null;
+        double cfLo = ext != null ? ext.minReal : 0.0;
+        double cfHi = ext != null ? ext.maxReal : 100.0;
+        string rawNum = Convert.ToString(realVal);
+        int fgText = defaultFg;
+        bool isDarkTheme = app != null && app.theme != null && app.theme.bgPrimary != 0
+            && DataTable.ColorLuminance(app.theme.bgPrimary) < 120;
+        bool hasIcon = false;
+        int iconKind = 0;
+        int iconTier = 0;
+        bool iconOnly = false;
+        bool stopped = false;
+
+        if (hasPrimaryGrp) {
+            int m0 = col.cfMode;
+            if (m0 == 2) {
+                int fillCol = DataTable.CfScaleFillColor(col.cfColor, col.cfColor3, col.cfColor2, realVal, cfLo, cfHi,
+                    col.cfUsePercentile, ext);
+                c.FillRect(x, y, w, h, fillCol);
+                fgText = DataTable.CfContrastText(fillCol, fgText);
+                if (col.cfStopIfTrue) { stopped = true; }
+            } else if (m0 == 15) {
+                hasIcon = true;
+                iconKind = col.cfIconSet;
+                iconOnly = col.cfHideText;
+                iconTier = DataTable.CfResolveIconTier(col.cfIconSet, col.cfRankPct, realVal, cfLo, cfHi,
+                    col.cfUsePercentile, ext, col.cfCustomThresholds, col.cfValA, col.cfValB, col.cfValC, col.cfValD);
+                if (col.cfStopIfTrue) { stopped = true; }
+            } else if (m0 == 3 || m0 == 4 || m0 == 7 || m0 == 8 || m0 == 9 || m0 == 13) {
+                string probe = m0 == 9 ? displayText : rawNum;
+                if (DataTable.CfRuleMatches(st, col, colIdx, -1, probe,
+                    m0, col.cfThreshold, col.cfValA, col.cfValB, col.cfHasReal,
+                    col.cfText, col.cfTextOp, col.cfRankPct, col.cfDynamicAvg)) {
+                    int fg = 0; int bg = 0;
+                    DataTable.CfResolveStyleAdaptive(col.cfStylePreset, col.cfColor, col.cfBgColor, isDarkTheme, out fg, out bg);
+                    if (bg != 0) { c.FillRect(x, y, w, h, bg); }
+                    if (fg != 0) { fgText = fg; }
+                    if (col.cfBorderMode > 0) {
+                        DataTable.PaintCfCellBorder(app, c, x, y, w, h, col.cfBorderMode, fg != 0 ? fg : fgText);
+                    }
+                    if (col.cfStopIfTrue) { stopped = true; }
+                }
+            }
+        }
+
+        if (!stopped && hasExtraGrp && st != null && st.cfExtraRules != null) {
+            for (int ei = 0; ei < st.cfExtraRules.Count; ei = ei + 1) {
+                ColumnCfRule er = st.cfExtraRules[ei];
+                if (er == null || er.off || er.paused || !er.applyToGroup || er.mode == 0 || er.column != colIdx) { continue; }
+                if (er.mode == 2) {
+                    int fillCol = DataTable.CfScaleFillColor(er.color, er.color3, er.color2, realVal, cfLo, cfHi,
+                        er.usePercentile, ext);
+                    c.FillRect(x, y, w, h, fillCol);
+                    fgText = DataTable.CfContrastText(fillCol, fgText);
+                    if (er.stopIfTrue) { break; }
+                } else if (er.mode == 15) {
+                    hasIcon = true;
+                    iconKind = er.iconSet;
+                    iconOnly = er.hideText;
+                    iconTier = DataTable.CfResolveIconTier(er.iconSet, er.rankPct, realVal, cfLo, cfHi,
+                        er.usePercentile, ext, er.hasCustomThresholds, er.valA, er.valB, er.valC, er.valD);
+                    if (er.stopIfTrue) { break; }
+                } else if (er.mode == 3 || er.mode == 4 || er.mode == 7 || er.mode == 8 || er.mode == 9 || er.mode == 13) {
+                    string probe = er.mode == 9 ? displayText : rawNum;
+                    int fg = 0; int bg = 0;
+                    if (DataTable.CfEvaluateRuleObject(st, col, colIdx, -1, probe, er, out fg, out bg)) {
+                        if (isDarkTheme) {
+                            DataTable.CfResolveStyleAdaptive(er.stylePreset, er.color, er.bgColor, true, out fg, out bg);
+                        }
+                        if (bg != 0) { c.FillRect(x, y, w, h, bg); }
+                        if (fg != 0) { fgText = fg; }
+                        if (er.borderMode > 0) {
+                            DataTable.PaintCfCellBorder(app, c, x, y, w, h, er.borderMode, fg != 0 ? fg : fgText);
+                        }
+                        if (er.stopIfTrue) { break; }
+                    }
+                }
+            }
+        }
+
+        int txBox = x;
+        int twBox = w;
+        int leftEdge = x + w;
+        if (hasIcon && w - pad * 2 >= app.Scale(16)) {
+            int icoSz = app.Scale(13);
+            int iy = y + (h - icoSz) / 2;
+            if (iconOnly || displayText.Length == 0) {
+                int ix = x + (w - icoSz) / 2;
+                DataTable.PaintCfIconGraphic(app, c, iconKind, iconTier, ix, iy, icoSz);
+                return ix;
+            }
+            int ix2 = x + pad;
+            DataTable.PaintCfIconGraphic(app, c, iconKind, iconTier, ix2, iy, icoSz);
+            int step = icoSz + app.Scale(4);
+            txBox = x + step;
+            twBox = w - step;
+            leftEdge = ix2;
+        }
+        int textLeft = DataTable.DrawSummaryText(c, displayText, col.align, txBox, y, twBox, h, pad, fs, fgText);
+        return textLeft < leftEdge ? textLeft : leftEdge;
+    }
+
     private static bool DrawCellConditionalFormat(App app, DataColumn col, string val, int cx, int cy, int cw, int rowH,
-    double cfLo, double cfHi, int rowIdx, int cc, DataTableState st, int fs, int pad, int innerW, DataTableStyleSnapshot styles, int cfTextIn, out int cfTextOut) {
+    double cfLo, double cfHi, int rowIdx, int cc, DataTableState st, DataSource src, int fs, int pad, int innerW,
+    DataTableStyleSnapshot styles, bool isDarkTheme, int cfTextIn,
+    out int cfTextOut, out int cxOut, out int cwOut,
+    out bool boldOut, out bool italicOut, out bool strikeOut, out bool hitOut) {
         Canvas c = app.canvas;
         int cfText = cfTextIn;
-        double v = DataTable.ParseReal(val);
-        if (col.cfMode == 1) {
-            double span = cfHi - cfLo;
-            if (span <= 0.0) { span = 1.0; }
-            int frac = (int)((v - cfLo) * 100.0 / span);
-            if (frac < 0) { frac = 0; }
-            if (frac > 100) { frac = 100; }
-            // Keep the same scale down the column. A long value takes priority over the bar.
-            string sb = Ellipsis.Fit(DataTable.FormatCell(col, val), innerW, fs, "…", false);
-            int twb = Canvas.MeasureText(sb, fs);
-            if (twb <= 0 || twb > innerW) { cfTextOut = cfText; return true; }
-            int gap = app.Scale(6);
-            int trackW = (innerW - gap) / 2;
-            int barH = Math.Min(app.Scale(8), rowH - app.Scale(4));
-            int barW = frac * trackW / 100;
-            if (barW > 0 && barH > 0 && trackW + gap + twb <= innerW) {
-                int barY = cy + (rowH - barH) / 2;
-                int barColor = col.cfColor;
-                if (barColor == 0) {
-                    StyleBox accent = styles != null ? styles.accent : Style.Part(app, "datatable", "accent", "", "", "", Style.SNormal());
-                    barColor = accent.BgOr(app.theme.primary);
-                }
-                int tint = DataTable.ColorAlpha(barColor, col.cfColor == 0 ? 144 : 160);
-                int rad = Math.Min(app.Scale(2), barH / 2);
-                if (barW < rad * 2) { c.FillRect(cx + pad, barY, barW, barH, tint); }
-                else { c.FillRoundRect(cx + pad, barY, barW, barH, rad, tint); }
+        cxOut = cx;
+        cwOut = cw;
+        boldOut = false;
+        italicOut = false;
+        strikeOut = false;
+        hitOut = false;
+        int borderMode = 0;
+        int borderColor = 0;
+        double numVal = 0.0;
+        bool isNum = false;
+        if (src != null && rowIdx >= 0 && cc >= 0 && col.numeric && col.formula.Length == 0 && !TableValue.Mixed(col, src)) {
+            if (!TableValue.Blank(val)) {
+                numVal = col.decimals > 0 ? src.CellReal(rowIdx, cc) : (double)src.CellNum(rowIdx, cc);
+                isNum = true;
             }
-            int tyb = Canvas.CenterTextY(cy, rowH, fs);
-            c.DrawText(cx + cw - pad - twb, tyb, sb, cfText, fs);
+        } else {
+            isNum = TableValue.TryNumber(val, out numVal);
+        }
+
+        ColumnCfExtents ext = (st != null && st.cfExtents != null && cc >= 0 && cc < st.cfExtents.Count)
+            ? st.cfExtents[cc] : null;
+        List<DataColumn> cols = st != null ? st.activeColumns : null;
+        List<ColumnCfRule> pRules = st != null ? st.ExistingRules : null;
+        ColumnCfRule pr = (pRules != null && cc >= 0 && cc < pRules.Count && pRules[cc].mode != 0 && !pRules[cc].off)
+            ? pRules[cc] : null;
+
+        bool hasBar = false;
+        int barColorCfg = 0;
+        int barNegColorCfg = 0;
+        bool barSolid = false;
+        bool barHideText = false;
+
+        bool hasIcon = false;
+        int iconKind = 0;
+        int iconTier = 0;
+        bool iconHideText = false;
+        bool stopped = false;
+
+        int m0 = col.cfPaused ? 0 : col.cfMode;
+        if (m0 == 1 && col.cellType == 0 && (!col.numeric || isNum)) {
+            hasBar = true;
+            barColorCfg = col.cfColor;
+            barNegColorCfg = col.cfColor2;
+            barSolid = col.cfBarSolid;
+            barHideText = col.cfHideText;
+            if (col.cfStopIfTrue) { stopped = true; }
+        } else if (m0 == 2 && isNum) {
+            int fillCol = DataTable.CfScaleFillColor(col.cfColor, col.cfColor3, col.cfColor2, numVal, cfLo, cfHi, col.cfUsePercentile, ext);
+            c.FillRect(cx, cy, cw, rowH, fillCol);
+            cfText = DataTable.CfContrastText(fillCol, cfText);
+            hitOut = true;
+            if (col.cfStopIfTrue) { stopped = true; }
+        } else if (m0 == 15 && col.cellType == 0 && isNum) {
+            hasIcon = true;
+            iconKind = col.cfIconSet;
+            iconHideText = col.cfHideText;
+            iconTier = DataTable.CfResolveIconTier(col.cfIconSet, col.cfRankPct, numVal, cfLo, cfHi,
+                col.cfUsePercentile, ext, col.cfCustomThresholds, col.cfValA, col.cfValB, col.cfValC, col.cfValD);
+            if (col.cfStopIfTrue) { stopped = true; }
+        } else if (m0 >= 3 && m0 <= 14) {
+            if (DataTable.CfRuleMatchesFast(st, cols, src, col, cc, rowIdx, val, pr,
+                m0, col.cfThreshold, col.cfValA, col.cfValB, col.cfHasReal,
+                col.cfText, col.cfTextOp, col.cfRankPct, col.cfDynamicAvg)) {
+                int fg = 0; int bg = 0;
+                if (isDarkTheme) {
+                    DataTable.CfResolveStyleAdaptive(col.cfStylePreset, col.cfColor, col.cfBgColor, true, out fg, out bg);
+                } else if (pr != null) {
+                    pr.ResolveStyleCached(out fg, out bg);
+                } else {
+                    DataTable.CfResolveStyle(col.cfStylePreset, col.cfColor, col.cfBgColor, out fg, out bg);
+                }
+                if (bg != 0) { c.FillRect(cx, cy, cw, rowH, bg); }
+                if (fg != 0) { cfText = fg; }
+                if (col.cfBold) { boldOut = true; }
+                if (col.cfItalic) { italicOut = true; }
+                if (col.cfStrikeout) { strikeOut = true; }
+                if (col.cfBorderMode > 0) { borderMode = col.cfBorderMode; borderColor = fg != 0 ? fg : cfText; }
+                hitOut = true;
+                if (col.cfStopIfTrue) { stopped = true; }
+            }
+        }
+
+        if (!stopped && st != null && cc >= 0 && st.cfExtraRules != null) {
+            for (int ei = 0; ei < st.cfExtraRules.Count; ei = ei + 1) {
+                ColumnCfRule er = st.cfExtraRules[ei];
+                if (er == null || er.off || er.paused || er.mode == 0 || er.column != cc) { continue; }
+                if (er.mode == 1 && col.cellType == 0 && (!col.numeric || isNum)) {
+                    hasBar = true;
+                    barColorCfg = er.color;
+                    barNegColorCfg = er.color2;
+                    barSolid = er.barSolid;
+                    barHideText = er.hideText;
+                    if (er.stopIfTrue) { break; }
+                } else if (er.mode == 2 && isNum) {
+                    int fillCol = DataTable.CfScaleFillColor(er.color, er.color3, er.color2, numVal, cfLo, cfHi, er.usePercentile, ext);
+                    c.FillRect(cx, cy, cw, rowH, fillCol);
+                    cfText = DataTable.CfContrastText(fillCol, cfText);
+                    hitOut = true;
+                    if (er.stopIfTrue) { break; }
+                } else if (er.mode == 15 && col.cellType == 0 && isNum) {
+                    hasIcon = true;
+                    iconKind = er.iconSet;
+                    iconHideText = er.hideText;
+                    iconTier = DataTable.CfResolveIconTier(er.iconSet, er.rankPct, numVal, cfLo, cfHi,
+                        er.usePercentile, ext, er.hasCustomThresholds, er.valA, er.valB, er.valC, er.valD);
+                    if (er.stopIfTrue) { break; }
+                } else if (er.mode >= 3 && er.mode <= 14) {
+                    int fg = 0; int bg = 0;
+                    if (DataTable.CfEvaluateRuleContext(st, cols, src, col, cc, rowIdx, val, er, out fg, out bg)) {
+                        if (isDarkTheme) {
+                            DataTable.CfResolveStyleAdaptive(er.stylePreset, er.color, er.bgColor, true, out fg, out bg);
+                        }
+                        if (bg != 0) { c.FillRect(cx, cy, cw, rowH, bg); }
+                        if (fg != 0) { cfText = fg; }
+                        if (er.bold) { boldOut = true; }
+                        if (er.italic) { italicOut = true; }
+                        if (er.strikeout) { strikeOut = true; }
+                        if (er.borderMode > 0) { borderMode = er.borderMode; borderColor = fg != 0 ? fg : cfText; }
+                        hitOut = true;
+                        if (er.stopIfTrue) { break; }
+                    }
+                }
+            }
+        }
+
+        if (borderMode > 0) {
+            DataTable.PaintCfCellBorder(app, c, cx, cy, cw, rowH, borderMode, borderColor != 0 ? borderColor : cfText);
+        }
+
+        if (hasIcon && innerW >= app.Scale(16)) {
+            int icoSz = app.Scale(14);
+            int icoY = cy + (rowH - icoSz) / 2;
+            if (iconHideText && !hasBar) {
+                int icoXCenter = cxOut + (cwOut - icoSz) / 2;
+                DataTable.PaintCfIconGraphic(app, c, iconKind, iconTier, icoXCenter, icoY, icoSz);
+                cfTextOut = cfText;
+                return true;
+            }
+            if (innerW >= app.Scale(24)) {
+                int step = icoSz + app.Scale(4);
+                DataTable.PaintCfIconGraphic(app, c, iconKind, iconTier, cxOut + pad, icoY, icoSz);
+                cxOut = cxOut + step;
+                cwOut = cwOut - step;
+                innerW = cwOut - pad * 2;
+            }
+        }
+
+        if (hasBar) {
+            double v = isNum ? numVal : DataTable.ParseReal(val);
+            string sb = "";
+            int twb = 0;
+            if (!barHideText) {
+                sb = Ellipsis.Fit(DataTable.FormatCell(col, val), innerW, fs, "…", false);
+                twb = Canvas.MeasureText(sb, fs);
+                if (twb <= 0 || twb > innerW) { cfTextOut = cfText; return true; }
+            }
+            int gap = app.Scale(6);
+            int trackW = barHideText ? innerW : ((innerW - gap) / 2);
+            int barH = Math.Min(app.Scale(8), rowH - app.Scale(4));
+            bool canFitBar = barHideText ? (trackW > 0 && barH > 0) : (trackW > 0 && barH > 0 && trackW + gap + twb <= innerW);
+            if (canFitBar) {
+                int trackX = cxOut + pad;
+                int barY = cy + (rowH - barH) / 2;
+                int posColor = barColorCfg;
+                if (posColor == 0) {
+                    StyleBox accent = styles != null ? styles.accent : Style.Part(app, "datatable", "accent", "", "", "", Style.SNormal());
+                    posColor = accent.BgOr(app.theme.primary);
+                }
+                int negColor = barNegColorCfg != 0 ? barNegColorCfg : DataTable.Rgb(224, 72, 68);
+
+                if (cfLo < 0.0) {
+                    double loAxis = cfLo;
+                    double hiAxis = cfHi > 0.0 ? cfHi : 0.0;
+                    double axisSpan = hiAxis - loAxis;
+                    if (axisSpan <= 1.0e-12) { axisSpan = 1.0; }
+                    int zeroOff = (int)((0.0 - loAxis) * (double)trackW / axisSpan);
+                    if (zeroOff < 0) { zeroOff = 0; }
+                    if (zeroOff > trackW) { zeroOff = trackW; }
+                    int zeroX = trackX + zeroOff;
+                    int axisH = Math.Max(barH + app.Scale(4), rowH - app.Scale(6));
+                    int axisY = cy + (rowH - axisH) / 2;
+                    c.FillRect(zeroX, axisY, 1, axisH, DataTable.ColorAlpha(cfText, 110));
+
+                    if (v > 0.0 && hiAxis > 1.0e-12 && trackW > zeroOff) {
+                        int posW = (int)(v * (double)(trackW - zeroOff) / hiAxis);
+                        if (posW < 1) { posW = 1; }
+                        if (posW > trackW - zeroOff) { posW = trackW - zeroOff; }
+                        DataTable.PaintCfDataBarSegment(app, c, zeroX + 1, barY, Math.Max(1, posW - 1), barH,
+                            posColor, barSolid, false, barColorCfg == 0);
+                    } else if (v < 0.0 && loAxis < -1.0e-12 && zeroOff > 0) {
+                        int negW = (int)((0.0 - v) * (double)zeroOff / (0.0 - loAxis));
+                        if (negW < 1) { negW = 1; }
+                        if (negW > zeroOff) { negW = zeroOff; }
+                        DataTable.PaintCfDataBarSegment(app, c, zeroX - negW, barY, negW, barH,
+                            negColor, barSolid, true, false);
+                    }
+                } else {
+                    double span = cfHi - cfLo;
+                    if (span <= 0.0) { span = 1.0; }
+                    int frac = (int)((v - cfLo) * 100.0 / span);
+                    if (frac < 0) { frac = 0; }
+                    if (frac > 100) { frac = 100; }
+                    int barW = frac * trackW / 100;
+                    if (barW > 0) {
+                        DataTable.PaintCfDataBarSegment(app, c, trackX, barY, barW, barH,
+                            posColor, barSolid, false, barColorCfg == 0);
+                    }
+                }
+            }
+            if (!barHideText) {
+                int tyb = Canvas.CenterTextY(cy, rowH, fs);
+                DataTable.DrawCellFindHighlights(app, col, sb, cxOut + cwOut - pad - twb, tyb, fs, rowIdx, cc, st, styles);
+                DataTable.DrawStyledCellText(c, cxOut + cwOut - pad - twb, tyb, sb, cfText, fs, boldOut, italicOut, strikeOut);
+            }
             cfTextOut = cfText;
             return true;
-        }
-        if (col.cfMode == 2) {
-            double cspan = cfHi - cfLo;
-            if (cspan <= 0.0) { cspan = 1.0; }
-            int pos = (int)((v - cfLo) * 1000.0 / cspan);
-            if (pos < 0) { pos = 0; }
-            if (pos > 1000) { pos = 1000; }
-            c.FillRect(cx, cy, cw, rowH, DataTable.LerpColor(col.cfColor, col.cfColor2, pos, 1000));
-        } else if (col.cfMode == 3 && v > (double)col.cfThreshold) {
-            c.FillRect(cx, cy, cw, rowH, DataTable.ColorAlpha(col.cfColor, 38));
-            cfText = col.cfColor;
-        } else if (col.cfMode == 4 && v < (double)col.cfThreshold) {
-            c.FillRect(cx, cy, cw, rowH, DataTable.ColorAlpha(col.cfColor, 38));
-            cfText = col.cfColor;
-        } else if ((col.cfMode == 5 || col.cfMode == 6) && st != null
-        && rowIdx >= 0 && cc >= 0 && st.cfRankOffsets != null
-        && cc < st.cfRankOffsets.Count && st.cfRankOffsets[cc] >= 0) {
-            int opos = DataTable.CfOrderPos(st, rowIdx);
-            int rankOff = st.cfRankOffsets[cc];
-            if (opos >= 0 && rankOff + opos < st.cfRank.Count) {
-                int rank = st.cfRank[rankOff + opos];
-                int n = st.order.Count;
-                int limit = col.cfThreshold;
-                if (col.cfRankPct) {
-                    limit = (n * col.cfThreshold + 99) / 100;
-                    if (limit < 1) { limit = 1; }
-                }
-                bool hitTop = col.cfMode == 5 ? rank < limit : (rank >= n - limit && limit <= n);
-                if (hitTop) {
-                    c.FillRect(cx, cy, cw, rowH, DataTable.ColorAlpha(col.cfColor, 38));
-                    cfText = col.cfColor;
-                }
-            }
         }
         cfTextOut = cfText;
         return false;
@@ -521,7 +969,7 @@ public partial class DataTable {
 
     // 标签/多选胶囊单元格（cellType 2）。
     private static void DrawCellTag(App app, DataColumn col, string val, int cx, int cy, int cw, int rowH,
-    int pad, int innerW, DataTableStyleSnapshot styles) {
+    int pad, int innerW, int cfTint, DataTableStyleSnapshot styles) {
         if (val.Length == 0) { return; }
         Canvas c = app.canvas;
         Theme t = app.theme;
@@ -539,7 +987,7 @@ public partial class DataTable {
             for (int ti = 0; ti < toks.Count; ti = ti + 1) {
                 int rem = toks.Count - ti;
                 string tok = toks[ti];
-                int ccol = DataTable.ChoiceTint(app, col, tok, styles);
+                int ccol = cfTint != 0 ? cfTint : DataTable.ChoiceTint(app, col, tok, styles);
                 int tc = ccol != 0 ? ccol : (styles != null ? styles.TagTypeColor(col.tagType) : DataTable.TypeColor(app, col.tagType));
                 int bg = ccol != 0 ? DataTable.ColorAlpha(ccol, 38) : tagS.BgOr(0);
                 int bdr = ccol != 0 ? DataTable.ColorAlpha(ccol, 110) : tc;
@@ -570,7 +1018,7 @@ public partial class DataTable {
             }
             return;
         }
-        int customCol = DataTable.ChoiceTint(app, col, val, styles);
+        int customCol = cfTint != 0 ? cfTint : DataTable.ChoiceTint(app, col, val, styles);
         int tcSingle = customCol != 0 ? customCol : (styles != null ? styles.TagTypeColor(col.tagType) : DataTable.TypeColor(app, col.tagType));
         int bgSingle = customCol != 0 ? DataTable.ColorAlpha(customCol, 38) : tagS.BgOr(0);
         int bdrSingle = customCol != 0 ? DataTable.ColorAlpha(customCol, 110) : tcSingle;
@@ -596,7 +1044,7 @@ public partial class DataTable {
     }
 
     private static void DrawCellStatusDot(App app, DataColumn col, string val, int cx, int cy, int cw, int rowH,
-    int fs, int pad, int cfText, DataTableStyleSnapshot styles) {
+    int fs, int pad, int cfText, bool cfBold, bool cfItalic, bool cfStrike, DataTableStyleSnapshot styles) {
         Canvas c = app.canvas;
         int dotR = app.Scale(4);
         bool isOff = val == "0" || val == "" || val == "Offline" || val == "Idle" || val == "Inactive" || val == "Closed";
@@ -617,7 +1065,7 @@ public partial class DataTable {
         if (col.align == 2) { cxc = cx + cw - pad - Canvas.MeasureText(label, fs) - lead + dotR; }
         c.FillCircle(cxc, cy + rowH / 2, dotR, dotColor);
         int txtY = Canvas.CenterTextY(cy, rowH, fs);
-        c.DrawText(cxc + dotR + app.Scale(4), txtY, label, cfText, fs);
+        DataTable.DrawStyledCellText(c, cxc + dotR + app.Scale(4), txtY, label, cfText, fs, cfBold, cfItalic, cfStrike);
     }
 
     // 图标单元格（cellType 6）：单元格值即 tabler 图标名，居中绘制。

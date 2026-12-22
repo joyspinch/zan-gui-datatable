@@ -6,12 +6,21 @@ using System;
 namespace Zan.Gui.DataTable;
 
 // 条件格式清除项实体（消除 cfClearCols/cfClearSel 平行列表反模式）。
+// extraIndex < 0 表示该列主规则，>= 0 表示 st.cfExtraRules 中的叠加规则下标。
 public class CfClearItem {
     public int column;
     public bool selected;
+    public int extraIndex;
 
     public CfClearItem(int column, bool selected) {
         this.column = column;
         this.selected = selected;
+        this.extraIndex = -1;
+    }
+
+    public CfClearItem(int column, bool selected, int extraIndex) {
+        this.column = column;
+        this.selected = selected;
+        this.extraIndex = extraIndex;
     }
 }

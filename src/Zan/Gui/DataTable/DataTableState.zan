@@ -162,9 +162,33 @@ public class DataTableState {
         set { this.columnRules = value; this.pendingRuleCount = 0; }
     }
 
+    // 单列多规则叠加集合（每项由 rule.column 指定所属列，按顺序在主规则之后叠加渲染）
+    public List<ColumnCfRule> cfExtraRules;
+    // 唯一值 / 重复值规则（mode 11/12）的按列频次字典缓存（无此类规则的列槽位为 null）
+    internal List<Dict<string, int>> cfValueCounts;
+    // 当前表是否存在 applyToRow 整行染色规则（无则行渲染 O(1) 跳过）
+    internal bool cfAnyRowRule;
+    // 动态列重绑快照：记录上次 EnsureColumnSlots 的各列 field，列增删重排时按 field 稳定迁移规则
+    internal List<string> cfLastFields;
+    // 虚拟源条件格式动态采样基点与服务端权威聚合缓存（不持有 QueryResult 引用）
+    internal int cfSampleOriginRow;
+    internal List<int> cfRemoteAggMask;
+    internal List<double> cfRemoteMinR;
+    internal List<double> cfRemoteMaxR;
+    internal List<double> cfRemoteAvgR;
+
     internal void ClearRuleSlots() {
         this.pendingRuleCount = 0;
         if (this.columnRules != null) { this.columnRules.Clear(); }
+        if (this.cfExtraRules != null) { this.cfExtraRules.Clear(); }
+        if (this.cfValueCounts != null) { this.cfValueCounts.Clear(); }
+        if (this.cfLastFields != null) { this.cfLastFields.Clear(); }
+        this.cfAnyRowRule = false;
+        this.cfClearOpen = false;
+        this.cfEditOpen = false;
+        this.cfManageOpen = false;
+        if (this.cfUndoStack != null) { this.cfUndoStack.Clear(); }
+        if (this.cfRedoStack != null) { this.cfRedoStack.Clear(); }
     }
 
     internal List<ColumnCfRule> EnsureRuleSlots(int count) {
@@ -176,10 +200,32 @@ public class DataTableState {
         return this.columnRules;
     }
 
-    // ---- 清除条件格式规则弹窗 ----
-    bool cfClearOpen;  // 弹窗打开中
-    List<CfClearItem> cfClearItems;  // 强类型清除选择项实体（替代旧 cfClearCols/cfClearSel 平行列表）
+    // ---- 条件格式弹窗状态（清除 / 参数化规则编辑器 / 规则管理器） ----
+    internal weak List<DataColumn> activeColumns;  // 当前绑定的列引用（供单元格渲染期公式规则求值，弱引用零环）
+    bool cfClearOpen;  // 清除规则弹窗打开中
+    List<CfClearItem> cfClearItems;  // 强类型清除选择项实体
     int cfClearScroll;  // 规则多到超出弹窗高度时的滚动
+    bool cfEditOpen;  // 新建/编辑条件格式规则弹窗
+    bool cfManageOpen;  // 管理条件格式规则弹窗
+    internal int cfManageFilterCol;  // 管理器列筛选：-1 全部列，>=0 仅当前列
+    internal List<CfHistoryEntry> cfUndoStack;  // 条件格式撤销栈（上限 32）
+    internal List<CfHistoryEntry> cfRedoStack;  // 条件格式重做栈
+    internal bool cfUndoRestoring;  // 撤销/重做恢复期间抑制二次入栈
+    bool cfEditFromManager;  // 编辑弹窗由管理器唤起（关闭后返回管理器）
+    int cfDraftCol;  // 正在编辑规则的目标列索引
+    int cfDraftExtraIdx;  // -1 编辑主规则槽，-2 新增叠加规则，>=0 编辑 cfExtraRules[idx]
+    ColumnCfRule cfDraftRule;  // 编辑中的规则草稿
+    string cfDraftTextA;  // 主参数输入文本缓冲
+    string cfDraftTextB;  // 第二参数（区间上界）输入文本缓冲
+    string cfDraftTextC;  // 第三阈值（4/5 档图标自定义阈值）
+    string cfDraftTextD;  // 第四阈值（5 档图标自定义阈值）
+    string cfDraftError;  // 输入校验提示（"" 为合法）
+    internal bool cfCalOpen;  // 规则编辑器内嵌日历子页开关
+    internal int cfCalTarget; // 0 写回 cfDraftTextA，1 写回 cfDraftTextB
+
+    public bool CfDialogOpen() {
+        return this.cfClearOpen || this.cfEditOpen || this.cfManageOpen;
+    }
 
     // ---- 分页 ----
     bool paged;
@@ -462,6 +508,7 @@ public class DataTableState {
     UiEvent BandToggled;  // 表头带被折叠或展开
     UiEvent AddColumn;  // 点击表头尾部新增列按钮
     UiEvent ChoiceCreated;  // 单元格下拉/多选编辑器中快速新增选项（读取 CreatedChoiceCol/CreatedChoiceText）
+    UiEvent CfChanged;  // 条件格式规则变更（新增/修改/删除/清除/启停/重排/撤销重做）
     int hitRow;  // 最近一次行/单元格交互的数据行索引
     int hitOrder;  // 该行（排序/过滤后）的顺序位置
     int hitCol;  // 最近一次表头/单元格交互的列索引
@@ -736,9 +783,35 @@ public class DataTableState {
         this.cfRank = new List<int>();
         this.cfRankOffsets = new List<int>();
         this.cfOrderPos = null;
+        this.cfExtraRules = new List<ColumnCfRule>();
+        this.cfValueCounts = new List<Dict<string, int>>();
+        this.cfAnyRowRule = false;
+        this.cfLastFields = new List<string>();
+        this.cfSampleOriginRow = -999999;
+        this.cfRemoteAggMask = new List<int>();
+        this.cfRemoteMinR = new List<double>();
+        this.cfRemoteMaxR = new List<double>();
+        this.cfRemoteAvgR = new List<double>();
         this.cfClearOpen = false;
         this.cfClearItems = new List<CfClearItem>();
         this.cfClearScroll = 0;
+        this.cfEditOpen = false;
+        this.cfManageOpen = false;
+        this.cfManageFilterCol = -1;
+        this.cfUndoStack = new List<CfHistoryEntry>();
+        this.cfRedoStack = new List<CfHistoryEntry>();
+        this.cfUndoRestoring = false;
+        this.cfEditFromManager = false;
+        this.cfDraftCol = -1;
+        this.cfDraftExtraIdx = -1;
+        this.cfDraftRule = null;
+        this.cfDraftTextA = "";
+        this.cfDraftTextB = "";
+        this.cfDraftTextC = "";
+        this.cfDraftTextD = "";
+        this.cfDraftError = "";
+        this.cfCalOpen = false;
+        this.cfCalTarget = 0;
         this.paged = false;
         this.pageModel = 1;
         this.pageRows = 0;
@@ -859,6 +932,7 @@ public class DataTableState {
         this.BandToggled = new UiEvent();
         this.AddColumn = new UiEvent();
         this.ChoiceCreated = new UiEvent();
+        this.CfChanged = new UiEvent();
         this.groupCols = new List<int>();
         this.collapsedKeys = new List<string>();
         this.treeAdapter = null;

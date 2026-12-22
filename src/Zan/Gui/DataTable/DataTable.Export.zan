@@ -154,7 +154,46 @@ public partial class DataTable {
     public static DataTableExportSnapshot ExportSnapshot(DataTableState st, List<DataColumn> cols,
                                                   DataSource src, bool selectionOnly) {
         if (cols == null || cols.Count <= 0) { return null; }
-        return DataTable.ExportSnapshot(st, cols.Count, src, selectionOnly);
+        DataTableExportSnapshot snap = DataTable.ExportSnapshot(st, cols.Count, src, selectionOnly);
+        if (snap != null) {
+            DataTable.FreezeExportCfSnapshot(snap, st, cols, cols.Count);
+        }
+        return snap;
+    }
+
+    internal static void FreezeExportCfSnapshot(DataTableExportSnapshot snap, DataTableState st,
+                                                List<DataColumn> cols, int colCount) {
+        if (snap == null) { return; }
+        List<DataColumn> effCols = cols;
+        if (effCols == null && st != null) { effCols = st.activeColumns; }
+        List<ColumnCfRule> frozenRules = new List<ColumnCfRule>();
+        int nCols = effCols != null ? effCols.Count : colCount;
+        for (int c = 0; c < nCols; c = c + 1) {
+            DataColumn dc = (effCols != null && c < effCols.Count) ? effCols[c] : null;
+            ColumnCfRule pr = DataTable.CfEffectiveRule(st, dc, c);
+            if (pr != null && !pr.off && !pr.paused && pr.mode != 0) {
+                pr.column = c;
+                frozenRules.Add(pr);
+            }
+            if (st != null && st.cfExtraRules != null) {
+                for (int ei = 0; ei < st.cfExtraRules.Count; ei = ei + 1) {
+                    ColumnCfRule er = st.cfExtraRules[ei];
+                    if (er != null && !er.off && !er.paused && er.mode != 0 && er.column == c) {
+                        ColumnCfRule copy = er.Clone();
+                        copy.column = c;
+                        frozenRules.Add(copy);
+                    }
+                }
+            }
+        }
+        snap.cfRules = frozenRules;
+        List<ColumnCfExtents> frozenExt = new List<ColumnCfExtents>();
+        if (st != null && st.cfExtents != null) {
+            for (int c = 0; c < st.cfExtents.Count; c = c + 1) {
+                frozenExt.Add(st.cfExtents[c]);
+            }
+        }
+        snap.cfExtents = frozenExt;
     }
 
     // 在调用线程（通常是 UI 线程）冻结导出行集：列区间、视觉列序与行序一次
@@ -221,6 +260,7 @@ public partial class DataTable {
         snap.c1 = c1;
         snap.visCols = visCols;
         snap.spanProvider = st.spanProvider;
+        DataTable.FreezeExportCfSnapshot(snap, st, null, colCount);
         return snap;
     }
 

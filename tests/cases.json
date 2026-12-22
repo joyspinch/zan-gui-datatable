@@ -13,6 +13,33 @@
     "out": "tests/conformance/gui_datatable_a11y.out",
     "src": "tests/gui/datatable_a11y_test.zan"
   },
+  "conformance_gui_datatable_cf": {
+    "arc": true,
+    "env": {
+      "ZAN_RT_HARD": "1"
+    },
+    "flags": [
+      "@root/src/Zan/Gui/DataTable/DataTable.zan",
+      "-g"
+    ],
+    "out": "tests/conformance/gui_datatable_cf.out",
+    "src": "tests/gui/datatable_cf_test.zan"
+  },
+  "conformance_gui_datatable_cf_upgrade": {
+    "arc": true,
+    "env": {
+      "ZAN_RT_HARD": "1"
+    },
+    "flags": [
+      "@root/src/Zan/Gui/DataTable/DataTable.zan",
+      "-g",
+      "--strict-runtime",
+      "--check-leaks",
+      "--arc-guard"
+    ],
+    "out": "tests/conformance/gui_datatable_cf_upgrade.out",
+    "src": "tests/gui/datatable_cf_upgrade_test.zan"
+  },
   "conformance_gui_datatable_colchooser": {
     "flags": [
       "@root/src/Zan/Gui/DataTable/DataTable.zan"

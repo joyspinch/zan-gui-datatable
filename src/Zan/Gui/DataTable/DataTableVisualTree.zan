@@ -89,6 +89,7 @@ internal partial class DataTableVisualTree {
         || st.pivotView || st.transposeView || st.ShowingPreview || st.dispDirty || st.detail != null
         || st.chartOpen || st.findOpen || (st.showSummary && !refreshGroupSummary)
         || ((st.showSelectionSummary || st.showStatusBar) && (DataTable.HasRange(st) || DataTable.HasMulti(st)))
+        || !DataTable.CfAllowsCellClip(st, cols)
         || !DataTable.CanClipTextRows(st, this.frame)) { return false; }
         for (Control node = this.owner; node != null; node = node.parent) {
             if (!node.visible) { return true; }

@@ -115,6 +115,9 @@ public partial class DataTable {
         if (st.cfExtents != null) {
             while (st.cfExtents.Count > n) { st.cfExtents.RemoveAt(st.cfExtents.Count - 1); }
         }
+        if (st.cfValueCounts != null) {
+            while (st.cfValueCounts.Count > n) { st.cfValueCounts.RemoveAt(st.cfValueCounts.Count - 1); }
+        }
         for (int k = st.colOrder.Count - 1; k >= 0; k = k - 1) {
             if (st.colOrder[k] >= n) { st.colOrder.RemoveAt(k); }
         }
@@ -556,10 +559,7 @@ public partial class DataTable {
         r.deriveOp = c.deriveOp;
         r.deriveA = c.deriveA;
         r.deriveB = c.deriveB;
-        r.cfMode = c.cfMode;
-        r.cfColor = c.cfColor;
-        r.cfColor2 = c.cfColor2;
-        r.cfThreshold = c.cfThreshold;
+        ColumnCfRule.FromColumn(c).ApplyToColumn(r);
         r.fmt = c.fmt;
         r.grouped = c.grouped;
         r.prefix = c.prefix;

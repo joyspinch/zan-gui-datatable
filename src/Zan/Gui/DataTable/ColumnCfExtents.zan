@@ -5,18 +5,35 @@ using System;
 
 namespace Zan.Gui.DataTable;
 
-// 列条件格式范围与极值统计实体（消除 cfMin/cfMax 与 cfMinR/cfMaxR 平行列表反模式）。
+// 列条件格式范围、均值、极值与抗极值分位数统计实体。
 public class ColumnCfExtents {
     public int min;
     public int max;
     public double minReal;
     public double maxReal;
+    public double avgReal;
+    public bool hasValues;
+
+    // 抗极值分位点（供 usePercentile=true 的双/三色色阶与 3/4/5 档图标集 O(1) 查表）
+    public double p20Real;
+    public double p25Real;
+    public double p33Real;
+    public double p40Real;
+    public double p50Real;
+    public double p60Real;
+    public double p67Real;
+    public double p75Real;
+    public double p80Real;
+    public bool hasQuantiles;
 
     public ColumnCfExtents() {
         this.min = 0;
         this.max = 0;
         this.minReal = 0.0;
         this.maxReal = 0.0;
+        this.avgReal = 0.0;
+        this.hasValues = false;
+        this.InitLinearQuantiles();
     }
 
     public ColumnCfExtents(int min, int max, double minReal, double maxReal) {
@@ -24,5 +41,61 @@ public class ColumnCfExtents {
         this.max = max;
         this.minReal = minReal;
         this.maxReal = maxReal;
+        this.avgReal = (minReal + maxReal) * 0.5;
+        this.hasValues = false;
+        this.InitLinearQuantiles();
+    }
+
+    public ColumnCfExtents(int min, int max, double minReal, double maxReal, double avgReal, bool hasValues) {
+        this.min = min;
+        this.max = max;
+        this.minReal = minReal;
+        this.maxReal = maxReal;
+        this.avgReal = avgReal;
+        this.hasValues = hasValues;
+        this.InitLinearQuantiles();
+    }
+
+    private void InitLinearQuantiles() {
+        double span = this.maxReal - this.minReal;
+        this.p20Real = this.minReal + span * 0.20;
+        this.p25Real = this.minReal + span * 0.25;
+        this.p33Real = this.minReal + span / 3.0;
+        this.p40Real = this.minReal + span * 0.40;
+        this.p50Real = this.minReal + span * 0.50;
+        this.p60Real = this.minReal + span * 0.60;
+        this.p67Real = this.minReal + span * 2.0 / 3.0;
+        this.p75Real = this.minReal + span * 0.75;
+        this.p80Real = this.minReal + span * 0.80;
+        this.hasQuantiles = false;
+    }
+
+    private static double QuantileSorted(List<double> sortedAsc, double q) {
+        int m = sortedAsc.Count;
+        if (m <= 0) { return 0.0; }
+        if (m == 1) { return sortedAsc[0]; }
+        double pos = q * (double)(m - 1);
+        if (pos <= 0.0) { return sortedAsc[0]; }
+        int lo = (int)pos;
+        if (lo >= m - 1) { return sortedAsc[m - 1]; }
+        double frac = pos - (double)lo;
+        return sortedAsc[lo] + (sortedAsc[lo + 1] - sortedAsc[lo]) * frac;
+    }
+
+    public void PopulateQuantiles(List<double> sortedAsc) {
+        if (sortedAsc == null || sortedAsc.Count == 0) {
+            this.InitLinearQuantiles();
+            return;
+        }
+        this.p20Real = ColumnCfExtents.QuantileSorted(sortedAsc, 0.20);
+        this.p25Real = ColumnCfExtents.QuantileSorted(sortedAsc, 0.25);
+        this.p33Real = ColumnCfExtents.QuantileSorted(sortedAsc, 1.0 / 3.0);
+        this.p40Real = ColumnCfExtents.QuantileSorted(sortedAsc, 0.40);
+        this.p50Real = ColumnCfExtents.QuantileSorted(sortedAsc, 0.50);
+        this.p60Real = ColumnCfExtents.QuantileSorted(sortedAsc, 0.60);
+        this.p67Real = ColumnCfExtents.QuantileSorted(sortedAsc, 2.0 / 3.0);
+        this.p75Real = ColumnCfExtents.QuantileSorted(sortedAsc, 0.75);
+        this.p80Real = ColumnCfExtents.QuantileSorted(sortedAsc, 0.80);
+        this.hasQuantiles = true;
     }
 }

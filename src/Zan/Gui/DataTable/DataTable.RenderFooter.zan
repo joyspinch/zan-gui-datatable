@@ -106,13 +106,16 @@ public partial class DataTable {
                     c.FillRect(sx, sumY + 1, cw, summaryH - 1, ss.headerHover.BgOr(0));
                 }
                 string stxt = "";
+                double sReal = 0.0;
                 if (st.aggregates != null && sc < st.aggregates.Count) {
                     stxt = st.aggregates[sc].summaryText;
-                } else if (sc < st.summaryText.Count) {
-                    stxt = st.summaryText[sc];
+                    sReal = st.aggregates[sc].realValue;
+                } else {
+                    if (sc < st.summaryText.Count) { stxt = st.summaryText[sc]; }
+                    if (sc < st.aggReal.Count) { sReal = st.aggReal[sc]; }
                 }
-                DataTable.DrawSummaryText(c, stxt, cols[sc].align, sx, sumY, cw, summaryH,
-                t.paddingMedium, fs, sCellBox.FgOr(0));
+                DataTable.DrawSummaryCellWithCf(app, c, st, cols[sc], sc, stxt, sReal,
+                    sx, sumY, cw, summaryH, t.paddingMedium, fs, sCellBox.FgOr(0));
             }
             if (sBand >= 0) { c.PopClip(); }
         }

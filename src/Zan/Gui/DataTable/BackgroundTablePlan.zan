@@ -18,14 +18,18 @@ internal class BackgroundTablePlan {
     internal BackgroundTablePlan(DataTableState state, List<DataColumn> cols, string dataset, int revision) {
         this.query = new QueryDescriptor(dataset, 0, revision, 0, QueryCapabilities.Page + QueryCapabilities.Sort
             + QueryCapabilities.Group + QueryCapabilities.Filter + QueryCapabilities.Aggregate);
+        bool anyCfFilter = false;
         for (int c = 0; c < cols.Count; c = c + 1) {
             DataColumn original = cols[c];
             DataColumn column = new DataColumn("", 0);
             column.field = original.field;
+            column.title = original.title;
             column.MixedValues = original.MixedValues;
             column.numeric = original.numeric; column.decimals = original.decimals;
             column.isDate = original.isDate; column.dateOrder = original.dateOrder; column.dateGroup = original.dateGroup;
             column.isBool = original.isBool; column.boolTrue = original.boolTrue; column.boolFalse = original.boolFalse;
+            column.fmt = original.fmt; column.grouped = original.grouped; column.prefix = original.prefix; column.suffix = original.suffix;
+            ColumnCfRule.FromColumn(original).ApplyToColumn(column);
             this.columns.Add(column);
             ColFilter filter = new ColFilter();
             JsonValue saved = DataTable.FilterToJson(state.filters[c]);
@@ -34,6 +38,7 @@ internal class BackgroundTablePlan {
                 this.filtered.Add(c);
                 if (filter.NeedsSetPass()) { this.ranked.Add(c); }
                 if (filter.datePreset != 0) { this.today = DataTable.Today(); }
+                if (filter.cfMatchOnly) { anyCfFilter = true; }
             }
             this.work.filters.Add(filter);
             string text = state.showFilterRow ? state.filterRowText[c] : "";
@@ -45,6 +50,11 @@ internal class BackgroundTablePlan {
             if (original.formula.Length > 0 && (saved != null || text.Length > 0 || mode > 0
                 || state.groupCols.Contains(c) || DataTable.SortIndexOf(state, c) >= 0 || BackgroundTablePlan.UsesField(state.filterTree, original.field))) {
                 this.error = "background queries require materialized formula values";
+            }
+        }
+        if (anyCfFilter && state.cfExtraRules != null) {
+            for (int ei = 0; ei < state.cfExtraRules.Count; ei = ei + 1) {
+                this.work.cfExtraRules.Add(state.cfExtraRules[ei].Clone());
             }
         }
         foreach (SortKey key in state.sortKeys) {

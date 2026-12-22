@@ -162,11 +162,12 @@ public partial class DataTable {
         List<ColumnCfRule> rules = st.ExistingRules;
         if (rules != null) {
             for (int i = 0; i < rules.Count; i = i + 1) {
-                rules[i].mode = 0;
-                rules[i].rankPct = false;
-                rules[i].off = false;
+                rules[i].Reset();
             }
         }
+        if (st.cfExtraRules != null) { st.cfExtraRules.Clear(); }
+        if (st.cfValueCounts != null) { st.cfValueCounts.Clear(); }
+        st.cfAnyRowRule = false;
         if (cols != null) {
             for (int i = 0; i < st.colWidths.Count && i < cols.Count; i = i + 1) {
                 st.colWidths[i] = st.DefaultColumnWidth(cols[i].width);
@@ -720,6 +721,7 @@ public partial class DataTable {
             ColFilter f = st.filters[i];
             if (f.Active()) {
                 if (!DataTable.CellPassesCol(f, cols[i], DataTable.CellTextRouted(cols, src, row, i), today)) { return false; }
+                if (f.cfMatchOnly && !DataTable.CfColumnMatchesRow(st, cols, src, row, i)) { return false; }
             }
         }
         return true;

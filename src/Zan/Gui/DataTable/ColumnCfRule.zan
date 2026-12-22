@@ -5,22 +5,314 @@ using System;
 
 namespace Zan.Gui.DataTable;
 
-// DataTable 列级条件格式规则实体（消除 menuCfMode/menuCfColor 等平行列表反模式）。
+// DataTable 列级条件格式规则实体。
+// mode 编码：
+//   0 无
+//   1 数据条 (DataBar；barSolid 控制纯色/水平渐变，hideText=true 仅显示数据条，自动正负双轴零基线)
+//   2 色阶 (ColorScale；color3 != 0 时为低->中->高三色色阶；usePercentile=true 用 P50/分位抗极值插值)
+//   3 大于 (GreaterThan；dynamicAvg=true 时动态比较当前过滤集列均值)
+//   4 小于 (LessThan；dynamicAvg=true 时动态比较当前过滤集列均值)
+//   5 前 N 项 / 前 N% (TopRules；rankPct=true 为百分比)
+//   6 后 N 项 / 后 N% (BottomRules；rankPct=true 为百分比)
+//   7 介于 / 不介于 (Between；valA..valB，rankPct=true 为不介于)
+//   8 等于 / 不等于 (EqualTo；rankPct=true 为不等于，自适应数值/日期/文本)
+//   9 文本规则 (TextMatch；textOp: 0 包含, 1 不包含, 2 开头是, 3 结尾是)
+//  10 跨列公式规则 (Formula；text 存布尔/算术公式，如 [花费] > 500 && [ROI] < 1.0)
+//  11 重复值高亮 (DuplicateValues；过滤集内频次 >= 2)
+//  12 唯一值高亮 (UniqueValues；过滤集内频次 == 1)
+//  13 为空 / 非空 (BlankCheck；rankPct=false 为空, true 非空)
+//  14 发生日期预设 (DateOccurring；threshold 存 1..11 日期预设码)
+//  15 图标集 (IconSet；iconSet: 0..4 三档，5 四态图标，6 五格信号条，7 五象限圆饼；rankPct=true 反转；hideText=true 仅显示图标)
 public class ColumnCfRule {
+    public int column;
     public int mode;
     public int color;
     public int color2;
+    public int color3;
+    public int bgColor;
+    public int stylePreset;
     public int threshold;
+    public double valA;
+    public double valB;
+    public double valC;
+    public double valD;
+    public bool hasReal;
+    public bool hasCustomThresholds;
+    public string text;
+    public int textOp;
+    public int iconSet;
     public bool rankPct;
+    public bool dynamicAvg;
+    public bool applyToRow;
+    public bool applyToGroup;
+    public bool stopIfTrue;
+    public bool usePercentile;
+    public bool barSolid;
+    public bool hideText;
+    public bool bold;
+    public bool italic;
+    public bool strikeout;
+    public int borderMode;
+    public string columnField;
+    public bool paused;
     public bool off;
 
+    // ---- 帧热路径零分配瞬态预缓存（不参与序列化） ----
+    internal int cachedStylePreset;
+    internal int cachedStyleColor;
+    internal int cachedStyleBg;
+    internal int cachedResolvedFg;
+    internal int cachedResolvedBg;
+
+    internal int cachedPresetCode;
+    internal int cachedPresetToday;
+    internal int cachedDayLo;
+    internal int cachedDayHi;
+
+    internal int cachedDateOrder;
+    internal string cachedDateText;
+    internal int cachedParsedDay;
+
+    internal string cachedFormulaSrc;
+    internal weak List<DataColumn> cachedFormulaCols;
+    internal int cachedFormulaColCount;
+    internal FormulaExpr cachedFormulaExpr;
+
     public ColumnCfRule() {
+        this.column = -1;
+        this.Reset();
+    }
+
+    public void InvalidateHotCache() {
+        this.cachedStylePreset = -999;
+        this.cachedStyleColor = 0;
+        this.cachedStyleBg = 0;
+        this.cachedResolvedFg = 0;
+        this.cachedResolvedBg = 0;
+        this.cachedPresetCode = -1;
+        this.cachedPresetToday = -1;
+        this.cachedDayLo = 0;
+        this.cachedDayHi = 0;
+        this.cachedDateOrder = -1;
+        this.cachedDateText = "";
+        this.cachedParsedDay = 0;
+        this.cachedFormulaSrc = "";
+        this.cachedFormulaCols = null;
+        this.cachedFormulaColCount = -1;
+        this.cachedFormulaExpr = null;
+    }
+
+    public void Reset() {
         this.mode = 0;
         this.color = 0;
         this.color2 = 0;
+        this.color3 = 0;
+        this.bgColor = 0;
+        this.stylePreset = 0;
         this.threshold = 0;
+        this.valA = 0.0;
+        this.valB = 0.0;
+        this.valC = 0.0;
+        this.valD = 0.0;
+        this.hasReal = false;
+        this.hasCustomThresholds = false;
+        this.text = "";
+        this.textOp = 0;
+        this.iconSet = 0;
         this.rankPct = false;
+        this.dynamicAvg = false;
+        this.applyToRow = false;
+        this.applyToGroup = false;
+        this.stopIfTrue = false;
+        this.usePercentile = false;
+        this.barSolid = false;
+        this.hideText = false;
+        this.bold = false;
+        this.italic = false;
+        this.strikeout = false;
+        this.borderMode = 0;
+        this.columnField = "";
+        this.paused = false;
         this.off = false;
+        this.InvalidateHotCache();
+    }
+
+    public void CopyFrom(ColumnCfRule other) {
+        if (other == null) { this.Reset(); return; }
+        this.column = other.column;
+        this.mode = other.mode;
+        this.color = other.color;
+        this.color2 = other.color2;
+        this.color3 = other.color3;
+        this.bgColor = other.bgColor;
+        this.stylePreset = other.stylePreset;
+        this.threshold = other.threshold;
+        this.valA = other.valA;
+        this.valB = other.valB;
+        this.valC = other.valC;
+        this.valD = other.valD;
+        this.hasReal = other.hasReal;
+        this.hasCustomThresholds = other.hasCustomThresholds;
+        this.text = other.text != null ? other.text : "";
+        this.textOp = other.textOp;
+        this.iconSet = other.iconSet;
+        this.rankPct = other.rankPct;
+        this.dynamicAvg = other.dynamicAvg;
+        this.applyToRow = other.applyToRow;
+        this.applyToGroup = other.applyToGroup;
+        this.stopIfTrue = other.stopIfTrue;
+        this.usePercentile = other.usePercentile;
+        this.barSolid = other.barSolid;
+        this.hideText = other.hideText;
+        this.bold = other.bold;
+        this.italic = other.italic;
+        this.strikeout = other.strikeout;
+        this.borderMode = other.borderMode;
+        this.columnField = other.columnField != null ? other.columnField : "";
+        this.paused = other.paused;
+        this.off = other.off;
+        this.InvalidateHotCache();
+    }
+
+    public ColumnCfRule Clone() {
+        ColumnCfRule copy = new ColumnCfRule();
+        copy.CopyFrom(this);
+        return copy;
+    }
+
+    public double EffectiveValA() {
+        return this.hasReal ? this.valA : (double)this.threshold;
+    }
+
+    internal void ResolveStyleCached(out int fg, out int bg) {
+        if (this.cachedStylePreset == this.stylePreset
+            && this.cachedStyleColor == this.color
+            && this.cachedStyleBg == this.bgColor) {
+            fg = this.cachedResolvedFg;
+            bg = this.cachedResolvedBg;
+            return;
+        }
+        DataTable.CfResolveStyle(this.stylePreset, this.color, this.bgColor, out fg, out bg);
+        this.cachedStylePreset = this.stylePreset;
+        this.cachedStyleColor = this.color;
+        this.cachedStyleBg = this.bgColor;
+        this.cachedResolvedFg = fg;
+        this.cachedResolvedBg = bg;
+    }
+
+    internal void GetPresetBoundsCached(int preset, int today, out int lo, out int hi) {
+        if (this.cachedPresetCode == preset && this.cachedPresetToday == today) {
+            lo = this.cachedDayLo;
+            hi = this.cachedDayHi;
+            return;
+        }
+        List<int> range = DataTable.PresetRange(preset, today);
+        lo = range[0];
+        hi = range[1];
+        this.cachedPresetCode = preset;
+        this.cachedPresetToday = today;
+        this.cachedDayLo = lo;
+        this.cachedDayHi = hi;
+    }
+
+    internal int GetParsedDateTargetCached(string targetText, int dateOrder) {
+        string t = targetText != null ? targetText : "";
+        if (this.cachedDateOrder == dateOrder && this.cachedDateText == t && this.cachedDateOrder >= 0) {
+            return this.cachedParsedDay;
+        }
+        int parsed = DataTable.ParseDate(t, dateOrder);
+        this.cachedDateOrder = dateOrder;
+        this.cachedDateText = t;
+        this.cachedParsedDay = parsed;
+        return parsed;
+    }
+
+    internal FormulaExpr GetCompiledFormulaCached(List<DataColumn> cols) {
+        string exprSrc = this.text != null ? this.text : "";
+        if (exprSrc.Length == 0 || cols == null) { return null; }
+        int cnt = cols.Count;
+        if (this.cachedFormulaExpr != null
+            && this.cachedFormulaSrc == exprSrc
+            && this.cachedFormulaCols == cols
+            && this.cachedFormulaColCount == cnt) {
+            return this.cachedFormulaExpr;
+        }
+        FormulaExpr compiled = new FormulaExpr(exprSrc, cols);
+        this.cachedFormulaSrc = exprSrc;
+        this.cachedFormulaCols = cols;
+        this.cachedFormulaColCount = cnt;
+        this.cachedFormulaExpr = compiled;
+        return compiled;
+    }
+
+    public void ApplyToColumn(DataColumn c) {
+        if (c == null) { return; }
+        c.cfMode = this.mode;
+        c.cfColor = this.color;
+        c.cfColor2 = this.color2;
+        c.cfColor3 = this.color3;
+        c.cfBgColor = this.bgColor;
+        c.cfStylePreset = this.stylePreset;
+        c.cfThreshold = this.threshold;
+        c.cfValA = this.valA;
+        c.cfValB = this.valB;
+        c.cfValC = this.valC;
+        c.cfValD = this.valD;
+        c.cfHasReal = this.hasReal;
+        c.cfCustomThresholds = this.hasCustomThresholds;
+        c.cfText = this.text != null ? this.text : "";
+        c.cfTextOp = this.textOp;
+        c.cfIconSet = this.iconSet;
+        c.cfRankPct = this.rankPct;
+        c.cfDynamicAvg = this.dynamicAvg;
+        c.cfApplyRow = this.applyToRow;
+        c.cfApplyGroup = this.applyToGroup;
+        c.cfStopIfTrue = this.stopIfTrue;
+        c.cfUsePercentile = this.usePercentile;
+        c.cfBarSolid = this.barSolid;
+        c.cfHideText = this.hideText;
+        c.cfBold = this.bold;
+        c.cfItalic = this.italic;
+        c.cfStrikeout = this.strikeout;
+        c.cfBorderMode = this.borderMode;
+        c.cfPaused = this.paused;
+    }
+
+    public static ColumnCfRule FromColumn(DataColumn c, int colIndex = -1) {
+        ColumnCfRule r = new ColumnCfRule();
+        r.column = colIndex;
+        if (c == null) { return r; }
+        r.columnField = c.field != null ? c.field : "";
+        r.mode = c.cfMode;
+        r.color = c.cfColor;
+        r.color2 = c.cfColor2;
+        r.color3 = c.cfColor3;
+        r.bgColor = c.cfBgColor;
+        r.stylePreset = c.cfStylePreset;
+        r.threshold = c.cfThreshold;
+        r.valA = c.cfValA;
+        r.valB = c.cfValB;
+        r.valC = c.cfValC;
+        r.valD = c.cfValD;
+        r.hasReal = c.cfHasReal;
+        r.hasCustomThresholds = c.cfCustomThresholds;
+        r.text = c.cfText != null ? c.cfText : "";
+        r.textOp = c.cfTextOp;
+        r.iconSet = c.cfIconSet;
+        r.rankPct = c.cfRankPct;
+        r.dynamicAvg = c.cfDynamicAvg;
+        r.applyToRow = c.cfApplyRow;
+        r.applyToGroup = c.cfApplyGroup;
+        r.stopIfTrue = c.cfStopIfTrue;
+        r.usePercentile = c.cfUsePercentile;
+        r.barSolid = c.cfBarSolid;
+        r.hideText = c.cfHideText;
+        r.bold = c.cfBold;
+        r.italic = c.cfItalic;
+        r.strikeout = c.cfStrikeout;
+        r.borderMode = c.cfBorderMode;
+        r.paused = c.cfPaused;
+        return r;
     }
 
     public static ColumnCfRule Create() {

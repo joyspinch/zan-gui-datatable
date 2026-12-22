@@ -9,7 +9,7 @@ internal partial class DataTableVisualTree {
     private void PrepareHover(App app, DataTableState st) {
         if (this.frame == null || this.body == null) { return; }
         if (app.TouchDevice() || st.editing || st.ctxOpen || st.hdrCtxOpen || st.chartOpen
-        || st.colChooserOpen || st.cfClearOpen || st.ExportUiOpen() || st.openMenu >= 0
+        || st.colChooserOpen || st.CfDialogOpen() || st.ExportUiOpen() || st.openMenu >= 0
         || st.rangeDrag || st.rowSelDrag || st.dragRow >= 0 || st.dragCol >= 0
         || app.PointerCaptured() || app.HasOverlays()) {
             st.tipOi = -1; st.hdrTipCol = -1; return;

@@ -1,0 +1,7 @@
+cf-evaluators-ok=1
+cf-formula-quantile-ok=1
+cf-header-menu-ok=1
+cf-pixel-rendering-ok=1
+cf-dialogs-and-layout-ok=1
+cf-virtual-and-damage-ok=1
+ALL DATATABLE CF TESTS PASSED.

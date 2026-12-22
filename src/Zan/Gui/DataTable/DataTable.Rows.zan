@@ -13,6 +13,7 @@ public partial class DataTable {
     // 动态增加；因此不能只补 selected/hidden/freeze，
     // 否则筛选、宽度、聚合或条件格式会访问过短列表。
     public static void EnsureColumnSlots(DataTableState st, List<DataColumn> cols) {
+        st.activeColumns = cols;
         int i = st.colWidths.Count;
         while (i < cols.Count) {
             st.colWidths.Add(st.DefaultColumnWidth(cols[i].width));
@@ -36,6 +37,7 @@ public partial class DataTable {
         while (st.cfMax.Count < cols.Count) { st.cfMax.Add(0); }
         while (st.cfMinR.Count < cols.Count) { st.cfMinR.Add(0.0); }
         while (st.cfMaxR.Count < cols.Count) { st.cfMaxR.Add(0.0); }
+        DataTable.ReconcileCfColumnFields(st, cols);
         List<ColumnCfRule> rules = st.EnsureRuleSlots(cols.Count);
         // 菜单应用的规则回写到当前列集：列对象可能每帧都被调用方
         // 重建（新实例），落在实例上的状态会丢，槽位才是持久层。
@@ -50,13 +52,20 @@ public partial class DataTable {
             if (rule.off) {
                 if (cols[mc].cfMode != 0) { st.dirty = true; }
                 cols[mc].cfMode = 0;
+                cols[mc].cfApplyRow = false;
+                cols[mc].cfApplyGroup = false;
+                cols[mc].cfPaused = false;
             } else if (rule.mode != 0) {
-                if (cols[mc].cfMode != rule.mode) { st.dirty = true; }
-                cols[mc].cfMode = rule.mode;
-                cols[mc].cfColor = rule.color;
-                cols[mc].cfColor2 = rule.color2;
-                cols[mc].cfThreshold = rule.threshold;
-                cols[mc].cfRankPct = rule.rankPct;
+                if (rule.columnField.Length == 0 && cols[mc].field != null && cols[mc].field.Length > 0) {
+                    rule.columnField = cols[mc].field;
+                }
+                if (cols[mc].cfMode != rule.mode || cols[mc].cfDynamicAvg != rule.dynamicAvg
+                    || cols[mc].cfRankPct != rule.rankPct || cols[mc].cfThreshold != rule.threshold
+                    || cols[mc].cfPaused != rule.paused || cols[mc].cfUsePercentile != rule.usePercentile
+                    || cols[mc].cfApplyRow != rule.applyToRow) {
+                    st.dirty = true;
+                }
+                rule.ApplyToColumn(cols[mc]);
             }
         }
         while (st.colHidden.Count < cols.Count) { st.colHidden.Add(false); }
@@ -84,6 +93,92 @@ public partial class DataTable {
         }
         for (int col = 0; col < registered.Length; col = col + 1) {
             if (!registered[col]) { st.colOrder.Add(col); }
+        }
+    }
+
+    // 动态列增删/重排时按 columnField 稳定重绑主规则槽与附加规则，无 field 时退回原索引。
+    public static void ReconcileCfColumnFields(DataTableState st, List<DataColumn> cols) {
+        if (st == null || cols == null) { return; }
+        if (st.cfLastFields == null) { st.cfLastFields = new List<string>(); }
+        bool same = st.cfLastFields.Count == cols.Count;
+        if (same) {
+            for (int i = 0; i < cols.Count; i = i + 1) {
+                string f = cols[i].field != null ? cols[i].field : "";
+                if (st.cfLastFields[i] != f) { same = false; break; }
+            }
+        }
+        if (same) { return; }
+        if (st.cfLastFields.Count > 0) {
+            Dict<string, int> newFieldIdx = new Dict<string, int>();
+            for (int c = 0; c < cols.Count; c = c + 1) {
+                string f = cols[c].field != null ? cols[c].field : "";
+                if (f.Length > 0 && !newFieldIdx.ContainsKey(f)) { newFieldIdx[f] = c; }
+            }
+            List<ColumnCfRule> oldRules = st.ExistingRules;
+            if (oldRules != null && oldRules.Count > 0) {
+                List<ColumnCfRule> rebound = new List<ColumnCfRule>(cols.Count);
+                for (int c = 0; c < cols.Count; c = c + 1) { rebound.Add(ColumnCfRule.Create()); }
+                bool anyMoved = false;
+                for (int i = 0; i < oldRules.Count; i = i + 1) {
+                    ColumnCfRule r = oldRules[i];
+                    if (r == null || (r.mode == 0 && !r.off)) { continue; }
+                    string f = r.columnField != null && r.columnField.Length > 0
+                        ? r.columnField : (i < st.cfLastFields.Count ? st.cfLastFields[i] : "");
+                    int dst = -1;
+                    if (f.Length > 0) {
+                        if (newFieldIdx.TryGetValue(f, out dst)) {
+                            r.column = dst;
+                            r.columnField = f;
+                            rebound[dst] = r;
+                            if (dst != i) { anyMoved = true; }
+                        } else {
+                            anyMoved = true;
+                        }
+                    } else if (i < cols.Count) {
+                        r.column = i;
+                        rebound[i] = r;
+                    } else {
+                        anyMoved = true;
+                    }
+                }
+                if (anyMoved || oldRules.Count != cols.Count) {
+                    st.cfRules = rebound;
+                    st.dirty = true;
+                }
+            }
+            if (st.cfExtraRules != null && st.cfExtraRules.Count > 0) {
+                int w = 0;
+                bool anyExtraChanged = false;
+                for (int i = 0; i < st.cfExtraRules.Count; i = i + 1) {
+                    ColumnCfRule er = st.cfExtraRules[i];
+                    if (er == null) { anyExtraChanged = true; continue; }
+                    string f = er.columnField != null && er.columnField.Length > 0
+                        ? er.columnField : (er.column >= 0 && er.column < st.cfLastFields.Count ? st.cfLastFields[er.column] : "");
+                    int dst = -1;
+                    if (f.Length > 0) {
+                        if (newFieldIdx.TryGetValue(f, out dst)) {
+                            if (er.column != dst) { anyExtraChanged = true; }
+                            er.column = dst;
+                            er.columnField = f;
+                            st.cfExtraRules[w] = er;
+                            w = w + 1;
+                        } else {
+                            anyExtraChanged = true;
+                        }
+                    } else if (er.column >= 0 && er.column < cols.Count) {
+                        st.cfExtraRules[w] = er;
+                        w = w + 1;
+                    } else {
+                        anyExtraChanged = true;
+                    }
+                }
+                while (st.cfExtraRules.Count > w) { st.cfExtraRules.RemoveAt(st.cfExtraRules.Count - 1); }
+                if (anyExtraChanged) { st.dirty = true; }
+            }
+        }
+        st.cfLastFields.Clear();
+        for (int c = 0; c < cols.Count; c = c + 1) {
+            st.cfLastFields.Add(cols[c].field != null ? cols[c].field : "");
         }
     }
 
@@ -270,6 +365,7 @@ public partial class DataTable {
         st.lastSelSync = -1;
         st.virtualRows = false;
         st.virtualCount = 0;
+        st.cfSampleOriginRow = -999999;
         st.columnIndex = null;
         st.sampledWrap = false;
         st.previewRows = 0;
