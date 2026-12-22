@@ -1,0 +1,148 @@
+using System.Collections.Generic;
+using System;
+using Zan.Gui.Widget;
+using Zan.Gui;
+namespace Zan.Gui.DataTable;
+
+internal class DataTableHeaderPanelCloser {
+    private weak DataTableFeaturePopup popup;
+    internal DataTableHeaderPanelCloser(DataTableFeaturePopup popup) { this.popup = popup; }
+    internal void Close() { if (popup != null) { popup.CloseFromCustom(); } }
+}
+
+internal class DataTablePopupArea : TextArea {
+    // 按父类种类上报：序列化与自动化以 "TextArea" 识别本控件。
+    public override string Kind() { return "TextArea"; }
+    internal DataTablePopupArea(DataTableFeaturePopup popup) {
+        this.InitTextArea("", "");
+        DataTablePopupRelay relay = new DataTablePopupRelay(popup, 3, 0);
+        this.Change.Add(relay.AreaEdited);
+    }
+}
+
+internal class DataTablePopupButton : Button {
+    // 按父类种类上报：序列化与自动化以 "Button" 识别本控件。
+    public override string Kind() { return "Button"; }
+    internal DataTablePopupButton(DataTableFeaturePopup popup, int action, int argument) {
+        DataTablePopupRelay relay = new DataTablePopupRelay(popup, action, argument);
+        this.Click.Add(relay.Selected);
+    }
+}
+
+internal class DataTablePopupCalendar : Calendar {
+    // 按父类种类上报：序列化与自动化以 "Calendar" 识别本控件。
+    public override string Kind() { return "Calendar"; }
+    internal DataTablePopupCalendar(DataTableFeaturePopup popup) {
+        DataTablePopupRelay relay = new DataTablePopupRelay(popup, 20, 0);
+        this.Confirmed.Add(relay.DateChanged);
+    }
+}
+
+internal class DataTablePopupCheck : Checkbox {
+    // 按父类种类上报：序列化与自动化以 "Checkbox" 识别本控件。
+    public override string Kind() { return "Checkbox"; }
+    internal DataTablePopupCheck(DataTableFeaturePopup popup, int action, int argument) : base(" ") {
+        DataTablePopupRelay relay = new DataTablePopupRelay(popup, action, argument);
+        this.Change.Add(relay.Toggled);
+    }
+}
+
+internal class DataTablePopupInput : Input {
+    // 按父类种类上报：序列化与自动化以 "Input" 识别本控件。
+    public override string Kind() { return "Input"; }
+    internal DataTablePopupInput(DataTableFeaturePopup popup, int field, string hint) {
+        this.InitInput("", hint);
+        this.Clearable = field == 1 || field == 2 || field == 10;
+        DataTablePopupRelay relay = new DataTablePopupRelay(popup, field, 0);
+        this.Change.Add(relay.Edited);
+    }
+}
+
+internal class DataTablePopupPart {
+    internal string key;
+    internal Control control;
+    internal Rect rect;
+    internal DataTablePopupPart(string key, Control control, Rect rect) {
+        this.key = key; this.control = control; this.rect = rect;
+    }
+}
+
+internal class DataTablePopupRelay {
+    private weak DataTableFeaturePopup popup;
+    private int action;
+    private int argument;
+    internal DataTablePopupRelay(DataTableFeaturePopup popup, int action, int argument) {
+        this.popup = popup; this.action = action; this.argument = argument;
+    }
+    internal void Selected(Control sender) { if (popup != null) { popup.Execute(action, argument, false); } }
+    internal void Toggled(Control sender) { if (popup != null) { popup.Execute(action, argument, ((Checkbox)sender).IsChecked()); } }
+    internal void Edited(Control sender) { if (popup != null) { popup.TextChanged(action, ((Input)sender).GetText()); } }
+    internal void AreaEdited(Control sender) { if (popup != null) { popup.TextChanged(3, ((TextArea)sender).GetText()); } }
+    internal void RangeChanged(Control sender) {
+        if (popup != null) { popup.RangeChanged((Slider)sender); }
+    }
+    internal void Picked(Control sender) {
+        if (popup == null) { return; }
+        DateTime date = ((Calendar)sender).GetDate();
+        if (date == null) { popup.TextChanged(action, ""); return; }
+        int day = DateTime.DaysFromCivil(date.Year(), date.Month(), date.Day());
+        popup.TextChanged(action, DataTable.FormatDate(day, 0));
+    }
+    internal void DateChanged(Control sender) {
+        if (popup == null || popup.context == null || popup.state == null) { return; }
+        DateTime date = ((Calendar)sender).GetDate();
+        if (date == null) { popup.TextChanged(20, ""); return; }
+        int day = DateTime.DaysFromCivil(date.Year(), date.Month(), date.Day());
+        popup.TextChanged(20, DataTable.FormatDate(day,
+        DataTable.DateStoreFormat(popup.context.columns[popup.state.editCol])));
+    }
+}
+
+internal class DataTablePopupRows {
+    private weak DataTableFeaturePopup popup;
+    internal DataTablePopupRows(DataTableFeaturePopup popup) { this.popup = popup; }
+    internal Control Build(int index) { return popup != null ? popup.BuildRow(index) : new Label(""); }
+}
+
+internal class DataTablePopupVisual : Control {
+    public override string Kind() { return "DataTablePopupVisual"; }
+    private weak DataTableFeaturePopup popup;
+    internal DataTablePopupVisual(DataTableFeaturePopup popup) { this.InitControl("datatable-feature-visual"); this.popup = popup; }
+    public override void OnPaint(App app) {
+        if (popup == null || popup.state == null) { return; }
+        if (popup.kind == 5) { DataTable.RenderChart(app, bx, by, bw, bh, popup.state); }
+        else { DataTable.RenderExportUi(app, bx, by, bw, bh, popup.state); }
+    }
+}
+
+// 窗口高度不足时保留底部操作区。沿用 ScrollColumn 的裁剪、滚动和键盘焦点跟随。
+internal class FilterPopupScroll : ScrollColumn {
+    internal List<DataTablePopupPart> fields = new List<DataTablePopupPart>();
+    internal int top;
+    internal int extent;
+    private int page = -1;
+
+    internal void Begin(int key, int start, int height) {
+        if (page != key) {
+            this.StopScrollAnimation();
+            scrollY = 0;
+            page = key;
+        }
+        top = start;
+        extent = height;
+        fields.Clear();
+    }
+
+    public override void Arrange(int x, int y, int w, int h) {
+        bx = x; by = y; bw = w; bh = h;
+        scrollExtentX = w;
+        scrollExtent = Math.Max(h, extent);
+        scrollY = Math.Max(0, Math.Min(scrollY, scrollExtent - h));
+        int origin = y - top - scrollY;
+        for (int i = 0; i < fields.Count; i++) {
+            DataTablePopupPart part = fields[i];
+            Rect r = part.rect;
+            part.control.Arrange(x + r.x, origin + r.y, r.width, r.height);
+        }
+    }
+}

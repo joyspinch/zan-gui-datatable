@@ -29,15 +29,15 @@ set(_budget
   "src/Zan/Gui/Graphics/Canvas.Text.zan=2"              # RGB 24-bit channel mask (0x00FFFFFF)
   "src/Zan/Gui/Graphics/Cpu/CpuGuiBackend.zan=15"       # RGB 24-bit channel mask (0x00FFFFFF)
   "src/Zan/Gui/Graphics/Cpu/GuiColorOps.zan=2"          # RGB 24-bit channel mask (0x00FFFFFF)
-  "src/Zan/Gui/Graphics/Font/TextLayouter.zan=2"        # Unicode max codepoint sentinel (0x10FFFF), twice
+  "src/Zan/Gui/Graphics/Font/Shaping/TextLayouter.zan=2"        # Unicode max codepoint sentinel (0x10FFFF), twice
   "src/Zan/Gui/Graphics/Font/TrueTypeFont.zan=31"       # SFNT table tags & 31-bit offset limits
   "src/Zan/Gui/Graphics/Font/ColorBitmapGlyphs.zan=6"   # sbix/CBDT table tags, graphic-type tags, size limits
   "src/Zan/Gui/Graphics/Font/FontFileReader.zan=12"     # SFNT/TTC table tags
   "src/Zan/Gui/Graphics/Font/GlyphCache.zan=1"          # glyph-key bitfield mask
-  "src/Zan/Gui/Graphics/Font/GposKerning.zan=1"         # OpenType 'kern' feature tag
-  "src/Zan/Gui/Graphics/Font/GsubShaper.zan=12"         # OpenType GSUB feature tags
-  "src/Zan/Gui/Graphics/Font/MorxShaper.zan=1"          # AAT morx subtable flag/offset bitfields
-  "src/Zan/Gui/Graphics/Font/ScriptRunShaper.zan=27"    # OpenType per-script feature tag lists
+  "src/Zan/Gui/Graphics/Font/Shaping/GposKerning.zan=1"         # OpenType 'kern' feature tag
+  "src/Zan/Gui/Graphics/Font/Shaping/GsubShaper.zan=12"         # OpenType GSUB feature tags
+  "src/Zan/Gui/Graphics/Font/Shaping/MorxShaper.zan=1"          # AAT morx subtable flag/offset bitfields
+  "src/Zan/Gui/Graphics/Font/Shaping/ScriptRunShaper.zan=27"    # OpenType per-script feature tag lists
   "src/Zan/Gui/Graphics/Font/WinDirectWrite.zan=2"      # DirectWrite COM IID words
   "src/Zan/Gui/Graphics/D3D12/D3d12Api.zan=15"          # DXGI/D3D12 COM IID words + 64-bit hash constants
   "src/Zan/Gui/Graphics/Gl/GuiGlBackend.zan=2"          # RGB 24-bit channel mask (0x00FFFFFF) + byte-to-RGBA splat (0x01010101)
@@ -53,9 +53,9 @@ set(_budget
   "src/Zan/Gui/Graphics/Gl/GuiGlContext.zan=3"          # OpenGL bitmask/framebuffer constants, streaming serial bit
   "src/Zan/Gui/Graphics/MacCoreText.zan=3"              # kCFStringEncodingUTF8 (0x08000100), glyph tile id range
   "src/Zan/Gui/Graphics/Text/RichTextParser.zan=6"      # inline rich-text #R/#Y/#B/#G/#H/#L shortcut tags
-  "src/Zan/Gui/DataTable/DataTable.Sort.zan=1"       # FNV-1a hash offset basis (0x811C9DC5)
-  "src/Zan/Gui/DataTable/Models/QueryDescriptor.zan=2" # FNV-1a hash offset basis (0x811C9DC5)
-  "src/Zan/Gui/DataTable/Models/RowStyle.zan=8"        # RowStyle.Warning/Danger/Success/Muted model presets
+  "src/Zan/Gui/DataTable/Querying/DataTable.Sort.zan=1"       # FNV-1a hash offset basis (0x811C9DC5)
+  "src/Zan/Gui/DataTable/Query/QueryDescriptor.zan=2" # FNV-1a hash offset basis (0x811C9DC5)
+  "src/Zan/Gui/DataTable/Formatting/RowStyle.zan=8"        # RowStyle.Warning/Danger/Success/Muted model presets
 )
 
 set(_skip_files
