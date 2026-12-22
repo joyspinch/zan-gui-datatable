@@ -97,36 +97,9 @@ public partial class DataTable {
                 slotOrder[b + 1] = cur;
                 a = a + 1;
             }
-        } else {
-            List<int> tmpSlot = new List<int>();
-            for (int z = 0; z < k; z = z + 1) { tmpSlot.Add(0); }
-            int w = 1;
-            while (w < k) {
-                int lo = 0;
-                while (lo < k) {
-                    if ((lo & 4095) == 0 && token != null && token.IsCancelled()) { return null; }
-                    int mid = lo + w;
-                    if (mid > k) { mid = k; }
-                    int hi = lo + w * 2;
-                    if (hi > k) { hi = k; }
-                    if (mid < hi) {
-                        int li = lo;
-                        int ri = mid;
-                        int wi = lo;
-                        while (li < mid && ri < hi) {
-                            if (DataTable.CmpGroupCol(gcol, src, repRow[slotOrder[li]], repRow[slotOrder[ri]], kd, col) <= 0) {
-                                tmpSlot[wi] = slotOrder[li]; li = li + 1;
-                            } else { tmpSlot[wi] = slotOrder[ri]; ri = ri + 1; }
-                            wi = wi + 1;
-                        }
-                        while (li < mid) { tmpSlot[wi] = slotOrder[li]; li = li + 1; wi = wi + 1; }
-                        while (ri < hi) { tmpSlot[wi] = slotOrder[ri]; ri = ri + 1; wi = wi + 1; }
-                        for (int cp = lo; cp < hi; cp = cp + 1) { slotOrder[cp] = tmpSlot[cp]; }
-                    }
-                    lo = lo + w * 2;
-                }
-                w = w * 2;
-            }
+        } else if (!DataTableSortHelper.SortIndicesBy(slotOrder,
+                   (a, b) => DataTable.CmpGroupCol(gcol, src, repRow[a], repRow[b], kd, col), token)) {
+            return null;
         }
         if (token != null && token.IsCancelled()) { return null; }
         List<int> rank = new List<int>();
@@ -190,21 +163,7 @@ public partial class DataTable {
             }
             return;
         }
-        List<int> tmp = new List<int>();
-        for (int z = 0; z < n; z = z + 1) { tmp.Add(0); }
-        int width = 1;
-        while (width < n) {
-            int lo = 0;
-            while (lo < n) {
-                int mid = lo + width;
-                if (mid > n) { mid = n; }
-                int hi = lo + width * 2;
-                if (hi > n) { hi = n; }
-                if (mid < hi) { DataTable.MergeGrp(st, cols, src, lo, mid, hi, tmp); }
-                lo = lo + width * 2;
-            }
-            width = width * 2;
-        }
+        DataTableSortHelper.SortIndicesBy(st.order, (a, b) => DataTable.CmpGroupRow(st, cols, src, a, b), token);
     }
 
     // 对 st.order[lo..hi) 连续片段计算逐列聚合，

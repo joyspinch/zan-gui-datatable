@@ -104,8 +104,7 @@ public partial class DataTable {
                     int digits = 0;
                     if (argc == 2) {
                         digits = (int)st[base2 + 1];
-                        if (digits < 0) { digits = 0; }
-                        if (digits > 10) { digits = 10; }
+                        digits = Math.Clamp(digits, 0, 10);
                     }
                     double m = DataTable.Pow10(digits);
                     double scaled = st[base2] * m;
@@ -331,8 +330,7 @@ public partial class DataTable {
                     int digits = 0;
                     if (argc == 2) {
                         digits = (int)numSt[base2 + 1];
-                        if (digits < 0) { digits = 0; }
-                        if (digits > 10) { digits = 10; }
+                        digits = Math.Clamp(digits, 0, 10);
                     }
                     double m = DataTable.Pow10(digits);
                     double scaled = numSt[base2] * m;

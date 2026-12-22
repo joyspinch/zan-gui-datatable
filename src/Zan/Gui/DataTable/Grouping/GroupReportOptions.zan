@@ -32,7 +32,6 @@ public class GroupReportOptions {
         if (!sort && !filter) { return false; }
         List<GroupRow> groups = new List<GroupRow>();
         List<int> index = new List<int>();
-        List<int> tmp = new List<int>();
         List<double> values = new List<double>();
         for (int i = 0; i < st.groups.Count; i = i + 1) {
             GroupRow g = st.groups[i];
@@ -46,16 +45,9 @@ public class GroupReportOptions {
             if (sort) {
                 double key = g.aggregates[this.sortColumn].realValue;
                 values.Add(this.descending ? key : -key);
-                tmp.Add(0);
             }
         }
-        if (sort) {
-            for (int size = 1; size < index.Count; size = size * 2) {
-                for (int lo = 0; lo + size < index.Count; lo = lo + 2 * size) {
-                    DataTable.RankMerge(values, index, lo, lo + size, DataTable.MinI(lo + 2 * size, index.Count), tmp);
-                }
-            }
-        }
+        if (sort) { DataTableSortHelper.SortIndicesDescByDouble(values, index); }
         List<int> order = new List<int>();
         for (int i = 0; i < index.Count; i = i + 1) {
             GroupRow g = groups[index[i]];

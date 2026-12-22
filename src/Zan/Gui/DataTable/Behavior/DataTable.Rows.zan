@@ -358,8 +358,7 @@ public partial class DataTable {
     public static int InsertRow(DataTableState st, List<DataColumn> cols, DataSource src, int at) {
         if (!src.CanInsert()) { return -1; }
         int n = src.RowCount();
-        if (at < 0) { at = 0; }
-        if (at > n) { at = n; }
+        at = Math.Clamp(at, 0, n);
         if (!src.InsertRow(at)) { return -1; }
 
         DataTable.ShiftExpandedOnInsert(st, at);

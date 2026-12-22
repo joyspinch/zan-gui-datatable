@@ -282,33 +282,7 @@ public partial class DataTable {
             if (DataTableSortHelper.TryCountOrder(st.order, kind, effDir, nkey, rkey, skey, token, n)) { return; }
             if (kind == 0) { DataTableSortHelper.SortTextIndices(st.order, skey, effDir, token); return; }
         }
-
-        List<int> otmp = new List<int>();
-        List<int> ntmp = new List<int>();
-        List<string> stmp = new List<string>();
-        List<double> rtmp = new List<double>();
-        for (int p = 0; p < n; p = p + 1) {
-            if ((p & 1023) == 0 && token != null && token.IsCancelled()) { return; }
-            otmp.Add(0);
-            if (kind == 1) { ntmp.Add(0); }
-            else if (kind == 2) { rtmp.Add(0.0); }
-            else { stmp.Add(""); }
-        }
-
-        int width = 1;
-        while (width < n) {
-            int lo = 0;
-            while (lo < n) {
-                if ((lo & 4095) == 0 && token != null && token.IsCancelled()) { return; }
-                int mid = lo + width;
-                if (mid > n) { mid = n; }
-                int hi = lo + width * 2;
-                if (hi > n) { hi = n; }
-                if (mid < hi) { DataTable.MergeKeyed(kind, effDir, st.order, nkey, skey, rkey, lo, mid, hi, otmp, ntmp, stmp, rtmp); }
-                lo = lo + width * 2;
-            }
-            width = width * 2;
-        }
+        DataTableSortHelper.SortKeyed(kind, effDir, st.order, nkey, skey, rkey, token, n);
     }
 
     // 按日期列的星期桶（WeekdayOf）做稳定装饰归并排序，供多级分组排序复用。
@@ -316,31 +290,11 @@ public partial class DataTable {
         int n = st.order.Count;
         if (n < 2 || sc < 0 || sc >= cols.Count) { return; }
         int dateOrder = cols[sc].dateOrder;
-        List<int> nkey = new List<int>();
-        List<string> skey = new List<string>();
-        List<double> rkey = new List<double>();
-        List<int> otmp = new List<int>();
-        List<int> ntmp = new List<int>();
-        List<string> stmp = new List<string>();
-        List<double> rtmp = new List<double>();
+        List<int> nkey = new List<int>(n);
         for (int q = 0; q < n; q = q + 1) {
             nkey.Add(DataTable.WeekdayOf(src.CellDay(st.order[q], sc, dateOrder)));
-            otmp.Add(0);
-            ntmp.Add(0);
         }
-        int width = 1;
-        while (width < n) {
-            int lo = 0;
-            while (lo < n) {
-                int mid = lo + width;
-                if (mid > n) { mid = n; }
-                int hi = lo + width * 2;
-                if (hi > n) { hi = n; }
-                if (mid < hi) { DataTable.MergeKeyed(1, 1, st.order, nkey, skey, rkey, lo, mid, hi, otmp, ntmp, stmp, rtmp); }
-                lo = lo + width * 2;
-            }
-            width = width * 2;
-        }
+        DataTableSortHelper.SortKeyed(1, 1, st.order, nkey, null, null, null, n);
     }
 
     // ---- 唯一字符串的 O(u log u) 归并排序（用于 Distinct） ----

@@ -2,7 +2,7 @@ using System;
 
 namespace Zan.Gui.DataTable;
 
-// 无状态颜色打包与归并排序原语：抽离纯算法逻辑以收窄 DataTable.Sort partial 体积。
+// 无状态颜色打包与稳定归并排序原语：统一承载表格全路径装饰归并、比较器归并与数值排名归并。
 internal static class DataTableSortHelper {
     // 不透明 0xFFRRGGBB（alpha 高位使其作为 int 常为负）。
     internal static int Rgb(int r, int g, int b) { return unchecked((int)4278190080) + r * 65536 + g * 256 + b; }
@@ -17,8 +17,7 @@ internal static class DataTableSortHelper {
     // 两个不透明打包颜色的线性混合：(1-num/den)*c0 + (num/den)*c1。
     internal static int LerpColor(int c0, int c1, int num, int den) {
         if (den <= 0) { return c0; }
-        if (num < 0) { num = 0; }
-        if (num > den) { num = den; }
+        num = Math.Clamp(num, 0, den);
         int rgb0 = c0 % 16777216;
         if (rgb0 < 0) { rgb0 = rgb0 + 16777216; }
         int rgb1 = c1 % 16777216;
@@ -172,27 +171,16 @@ internal static class DataTableSortHelper {
         int k = lo;
         while (i < mid && j < hi) {
             int cmp = 0;
-            if (kind == 1) {
-                if (nkey[i] < nkey[j]) { cmp = -1; }
-                else if (nkey[i] > nkey[j]) { cmp = 1; }
-            } else if (kind == 2) {
-                if (rkey[i] < rkey[j]) { cmp = -1; }
-                else if (rkey[i] > rkey[j]) { cmp = 1; }
-            } else { cmp = DataTable.CompareStr(skey[i], skey[j]); }
+            if (kind == 1) { cmp = nkey[i] < nkey[j] ? -1 : (nkey[i] > nkey[j] ? 1 : 0); }
+            else if (kind == 2) { cmp = rkey[i] < rkey[j] ? -1 : (rkey[i] > rkey[j] ? 1 : 0); }
+            else { cmp = DataTable.CompareStr(skey[i], skey[j]); }
             if (dir == 2) { cmp = 0 - cmp; }
-            if (cmp <= 0) {
-                otmp[k] = order[i];
-                if (kind == 1) { ntmp[k] = nkey[i]; }
-                else if (kind == 2) { rtmp[k] = rkey[i]; }
-                else { stmp[k] = skey[i]; }
-                i = i + 1;
-            } else {
-                otmp[k] = order[j];
-                if (kind == 1) { ntmp[k] = nkey[j]; }
-                else if (kind == 2) { rtmp[k] = rkey[j]; }
-                else { stmp[k] = skey[j]; }
-                j = j + 1;
-            }
+            int srcIdx = cmp <= 0 ? i : j;
+            otmp[k] = order[srcIdx];
+            if (kind == 1) { ntmp[k] = nkey[srcIdx]; }
+            else if (kind == 2) { rtmp[k] = rkey[srcIdx]; }
+            else { stmp[k] = skey[srcIdx]; }
+            if (cmp <= 0) { i = i + 1; } else { j = j + 1; }
             k = k + 1;
         }
         while (i < mid) {
@@ -209,13 +197,131 @@ internal static class DataTableSortHelper {
             else { stmp[k] = skey[j]; }
             j = j + 1; k = k + 1;
         }
-        k = lo;
-        while (k < hi) {
-            order[k] = otmp[k];
-            if (kind == 1) { nkey[k] = ntmp[k]; }
-            else if (kind == 2) { rkey[k] = rtmp[k]; }
-            else { skey[k] = stmp[k]; }
-            k = k + 1;
+        for (int p = lo; p < hi; p++) {
+            order[p] = otmp[p];
+            if (kind == 1) { nkey[p] = ntmp[p]; }
+            else if (kind == 2) { rkey[p] = rtmp[p]; }
+            else { skey[p] = stmp[p]; }
+        }
+    }
+
+    // 自底向上装饰键稳定归并排序（供单列排序、星期桶排序共用）。
+    internal static void SortKeyed(int kind, int dir,
+    List<int> order, List<int> nkey, List<string> skey, List<double> rkey,
+    QueryRequestToken token = null, int count = -1) {
+        int n = count < 0 ? order.Count : count;
+        if (n < 2) { return; }
+        List<int> otmp = new List<int>(n);
+        List<int> ntmp = kind == 1 ? new List<int>(n) : new List<int>();
+        List<string> stmp = kind == 0 ? new List<string>(n) : new List<string>();
+        List<double> rtmp = kind == 2 ? new List<double>(n) : new List<double>();
+        for (int p = 0; p < n; p++) {
+            if ((p & 1023) == 0 && token != null && token.IsCancelled()) { return; }
+            otmp.Add(0);
+            if (kind == 1) { ntmp.Add(0); }
+            else if (kind == 2) { rtmp.Add(0.0); }
+            else { stmp.Add(""); }
+        }
+        for (int width = 1; width < n; width = width * 2) {
+            for (int lo = 0; lo < n; lo = lo + width * 2) {
+                if ((lo & 4095) == 0 && token != null && token.IsCancelled()) { return; }
+                int mid = Math.Min(lo + width, n);
+                int hi = Math.Min(lo + width * 2, n);
+                if (mid < hi) {
+                    DataTableSortHelper.MergeKeyed(kind, dir, order, nkey, skey, rkey, lo, mid, hi, otmp, ntmp, stmp, rtmp);
+                }
+            }
+        }
+    }
+
+    // 通用索引序列自底向上双缓冲稳定归并排序（供分组槽位、复杂分组行、本地数据源多键排序共用）。
+    // 返回 false 表示被 token 协同取消。
+    internal static bool SortIndicesBy(List<int> order, Func<int, int, int> cmp, QueryRequestToken token = null) {
+        int n = order != null ? order.Count : 0;
+        if (n < 2) { return true; }
+        List<int> work = new List<int>(n);
+        for (int i = 0; i < n; i++) {
+            if ((i & 1023) == 0 && token != null && token.IsCancelled()) { return false; }
+            work.Add(0);
+        }
+        List<int> input = order;
+        int width = 1;
+        while (width < n) {
+            int left = 0;
+            while (left < n) {
+                int mid = Math.Min(left + width, n);
+                int right = Math.Min(mid + width, n);
+                int a = left;
+                int b = mid;
+                for (int outp = left; outp < right; outp++) {
+                    if ((outp & 1023) == 0 && token != null && token.IsCancelled()) { return false; }
+                    if (b >= right || (a < mid && cmp(input[a], input[b]) <= 0)) {
+                        work[outp] = input[a]; a++;
+                    } else {
+                        work[outp] = input[b]; b++;
+                    }
+                }
+                left = right;
+            }
+            List<int> swap = input; input = work; work = swap;
+            width = width > 1073741823 ? n : width * 2;
+        }
+        if (input != order) {
+            for (int i = 0; i < n; i++) {
+                if ((i & 1023) == 0 && token != null && token.IsCancelled()) { return false; }
+                order[i] = input[i];
+            }
+        }
+        return true;
+    }
+
+    // 自底向上双缓冲实数升序归并（供分位数与 Top/Bottom 堆排序收口共用）。
+    internal static void SortDoubleAsc(List<double> vals) {
+        int n = vals != null ? vals.Count : 0;
+        if (n < 2) { return; }
+        List<double> work = new List<double>(n);
+        for (int i = 0; i < n; i++) { work.Add(0.0); }
+        List<double> input = vals;
+        for (int width = 1; width < n; width = width > 1073741823 ? n : width * 2) {
+            for (int lo = 0; lo < n; lo = lo + width * 2) {
+                int mid = Math.Min(lo + width, n);
+                int hi = Math.Min(mid + width, n);
+                int a = lo;
+                int b = mid;
+                for (int k = lo; k < hi; k++) {
+                    if (b >= hi || (a < mid && input[a] <= input[b])) { work[k] = input[a]; a++; }
+                    else { work[k] = input[b]; b++; }
+                }
+            }
+            List<double> swap = input; input = work; work = swap;
+        }
+        if (input != vals) {
+            for (int i = 0; i < n; i++) { vals[i] = input[i]; }
+        }
+    }
+
+    // 按实数键降序对下标做稳定归并排序（供 RankByValue 与分组报表排序共用）。
+    internal static void SortIndicesDescByDouble(List<double> vals, List<int> idx) {
+        int n = idx != null ? idx.Count : 0;
+        if (n < 2) { return; }
+        List<int> work = new List<int>(n);
+        for (int i = 0; i < n; i++) { work.Add(0); }
+        List<int> input = idx;
+        for (int width = 1; width < n; width = width > 1073741823 ? n : width * 2) {
+            for (int lo = 0; lo < n; lo = lo + width * 2) {
+                int mid = Math.Min(lo + width, n);
+                int hi = Math.Min(mid + width, n);
+                int a = lo;
+                int b = mid;
+                for (int k = lo; k < hi; k++) {
+                    if (b < hi && (a >= mid || vals[input[b]] > vals[input[a]])) { work[k] = input[b]; b++; }
+                    else { work[k] = input[a]; a++; }
+                }
+            }
+            List<int> swap = input; input = work; work = swap;
+        }
+        if (input != idx) {
+            for (int i = 0; i < n; i++) { idx[i] = input[i]; }
         }
     }
 
@@ -239,28 +345,21 @@ internal static class DataTableSortHelper {
         }
         while (i < mid) { tmp[k] = src[i]; i = i + 1; k = k + 1; }
         while (j < hi) { tmp[k] = src[j]; j = j + 1; k = k + 1; }
-        k = lo;
-        while (k < hi) { src[k] = tmp[k]; k = k + 1; }
+        for (int p = lo; p < hi; p++) { src[p] = tmp[p]; }
     }
 
     // 字符串稳定归并排序（就地）。
     internal static void SortStr(List<string> a) {
         int n = a.Count;
         if (n < 2) { return; }
-        List<string> tmp = new List<string>();
-        for (int p = 0; p < n; p = p + 1) { tmp.Add(""); }
-        int width = 1;
-        while (width < n) {
-            int lo = 0;
-            while (lo < n) {
-                int mid = lo + width;
-                if (mid > n) { mid = n; }
-                int hi = lo + width * 2;
-                if (hi > n) { hi = n; }
+        List<string> tmp = new List<string>(n);
+        for (int p = 0; p < n; p++) { tmp.Add(""); }
+        for (int width = 1; width < n; width = width * 2) {
+            for (int lo = 0; lo < n; lo = lo + width * 2) {
+                int mid = Math.Min(lo + width, n);
+                int hi = Math.Min(lo + width * 2, n);
                 if (mid < hi) { DataTableSortHelper.MergeStr(a, lo, mid, hi, tmp); }
-                lo = lo + width * 2;
             }
-            width = width * 2;
         }
     }
 }

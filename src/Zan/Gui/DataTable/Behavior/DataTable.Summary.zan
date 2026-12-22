@@ -195,17 +195,20 @@ public partial class DataTable {
         if (winEnd > totalRows) { winEnd = totalRows; }
 
         for (int col = 0; col < cols.Count; col = col + 1) {
-            bool primaryActive = !cols[col].cfPaused && cols[col].cfMode != 0;
-            bool needExt = primaryActive && DataTable.ModeNeedsExtents(cols[col].cfMode, cols[col].cfDynamicAvg, cols[col].cfCustomThresholds);
-            bool needQtl = primaryActive && (cols[col].cfMode == 2 || cols[col].cfMode == 15) && cols[col].cfUsePercentile;
-            bool needFreq = primaryActive && (cols[col].cfMode == 11 || cols[col].cfMode == 12);
+            bool needExt = false; bool needQtl = false; bool needRank = false; bool needFreq = false;
+            int dummyTop = 0; int dummyBot = 0;
+            if (!cols[col].cfPaused && cols[col].cfMode != 0) {
+                DataTable.AccumCfRuleNeeds(cols[col].cfMode, cols[col].cfDynamicAvg, cols[col].cfCustomThresholds,
+                    cols[col].cfUsePercentile, 0, false, 0,
+                    ref needExt, ref needQtl, ref needRank, ref needFreq, ref dummyTop, ref dummyBot);
+            }
             if (st.cfExtraRules != null) {
                 for (int ei = 0; ei < st.cfExtraRules.Count; ei = ei + 1) {
                     ColumnCfRule er = st.cfExtraRules[ei];
                     if (er == null || er.off || er.paused || er.mode == 0 || er.column != col) { continue; }
-                    if (DataTable.ModeNeedsExtents(er.mode, er.dynamicAvg, er.hasCustomThresholds)) { needExt = true; }
-                    if ((er.mode == 2 || er.mode == 15) && er.usePercentile) { needQtl = true; }
-                    if (er.mode == 11 || er.mode == 12) { needFreq = true; }
+                    DataTable.AccumCfRuleNeeds(er.mode, er.dynamicAvg, er.hasCustomThresholds,
+                        er.usePercentile, 0, false, 0,
+                        ref needExt, ref needQtl, ref needRank, ref needFreq, ref dummyTop, ref dummyBot);
                 }
             }
 
@@ -510,39 +513,24 @@ public partial class DataTable {
         return DataTable.CfIsPureCellLocalTable(st, cols);
     }
 
-    // 自底向上归并升序排列（用于分位数统计，确定性 O(M log M) 且无递归栈风险）。
-    internal static void SortDoubleAsc(List<double> vals) {
-        int n = vals != null ? vals.Count : 0;
-        if (n < 2) { return; }
-        List<double> tmp = new List<double>(n);
-        for (int i = 0; i < n; i = i + 1) { tmp.Add(0.0); }
-        int width = 1;
-        while (width < n) {
-            int lo = 0;
-            while (lo < n) {
-                int mid = lo + width;
-                if (mid > n) { mid = n; }
-                int hi = lo + width * 2;
-                if (hi > n) { hi = n; }
-                if (mid < hi) {
-                    int i = lo;
-                    int j = mid;
-                    int k = lo;
-                    while (i < mid && j < hi) {
-                        if (vals[j] < vals[i]) { tmp[k] = vals[j]; j = j + 1; }
-                        else { tmp[k] = vals[i]; i = i + 1; }
-                        k = k + 1;
-                    }
-                    while (i < mid) { tmp[k] = vals[i]; i = i + 1; k = k + 1; }
-                    while (j < hi) { tmp[k] = vals[j]; j = j + 1; k = k + 1; }
-                    int p = lo;
-                    while (p < hi) { vals[p] = tmp[p]; p = p + 1; }
-                }
-                lo = lo + width * 2;
-            }
-            width = width * 2;
+    private static void AccumCfRuleNeeds(int mode, bool dynAvg, bool custThresh, bool usePct, int thresh, bool rankPct, int n,
+                                         ref bool needExt, ref bool needQtl, ref bool needRank, ref bool needFreq,
+                                         ref int maxTopK, ref int maxBotK) {
+        if (mode == 0) { return; }
+        if (DataTable.ModeNeedsExtents(mode, dynAvg, custThresh)) { needExt = true; }
+        if ((mode == 2 || mode == 15) && usePct) { needQtl = true; }
+        if (mode == 11 || mode == 12) { needFreq = true; }
+        if (mode == 5 || mode == 6) {
+            needRank = true;
+            int lim = thresh > 0 ? thresh : 10;
+            if (rankPct) { lim = Math.Max(1, (n * lim + 99) / 100); }
+            if (mode == 5 && lim > maxTopK) { maxTopK = lim; }
+            if (mode == 6 && lim > maxBotK) { maxBotK = lim; }
         }
     }
+
+    // 自底向上归并升序排列（用于分位数统计，确定性 O(M log M) 且无递归栈风险）。
+    internal static void SortDoubleAsc(List<double> vals) { DataTableSortHelper.SortDoubleAsc(vals); }
 
     // 筛选集合上的逐列极值、均值、分位数、排名与唯一/重复频次预计算。
     public static void ComputeColStats(DataTableState st, List<DataColumn> cols, DataSource src) {
@@ -605,33 +593,17 @@ public partial class DataTable {
                 pThresh = pRules[col].threshold;
                 pPct = pRules[col].rankPct;
             }
-            bool primaryActive = pm != 0;
-            bool needExt = primaryActive && DataTable.ModeNeedsExtents(pm, pDyn, pCust);
-            bool needQtl = primaryActive && (pm == 2 || pm == 15) && pQtl;
-            bool needRank = primaryActive && (pm == 5 || pm == 6);
-            bool needFreq = primaryActive && (pm == 11 || pm == 12);
-            int maxTopK = 0;
-            int maxBotK = 0;
-            if (pm == 5 || pm == 6) {
-                int lim = pThresh > 0 ? pThresh : 10;
-                if (pPct) { lim = (n * lim + 99) / 100; if (lim < 1) { lim = 1; } }
-                if (pm == 5 && lim > maxTopK) { maxTopK = lim; }
-                if (pm == 6 && lim > maxBotK) { maxBotK = lim; }
-            }
+            bool needExt = false; bool needQtl = false; bool needRank = false; bool needFreq = false;
+            int maxTopK = 0; int maxBotK = 0;
+            DataTable.AccumCfRuleNeeds(pm, pDyn, pCust, pQtl, pThresh, pPct, n,
+                ref needExt, ref needQtl, ref needRank, ref needFreq, ref maxTopK, ref maxBotK);
             if (st.cfExtraRules != null) {
                 for (int ei = 0; ei < st.cfExtraRules.Count; ei = ei + 1) {
                     ColumnCfRule er = st.cfExtraRules[ei];
                     if (er == null || er.off || er.paused || er.mode == 0 || er.column != col) { continue; }
-                    if (DataTable.ModeNeedsExtents(er.mode, er.dynamicAvg, er.hasCustomThresholds)) { needExt = true; }
-                    if ((er.mode == 2 || er.mode == 15) && er.usePercentile) { needQtl = true; }
-                    if (er.mode == 5 || er.mode == 6) {
-                        needRank = true;
-                        int lim = er.threshold > 0 ? er.threshold : 10;
-                        if (er.rankPct) { lim = (n * lim + 99) / 100; if (lim < 1) { lim = 1; } }
-                        if (er.mode == 5 && lim > maxTopK) { maxTopK = lim; }
-                        if (er.mode == 6 && lim > maxBotK) { maxBotK = lim; }
-                    }
-                    if (er.mode == 11 || er.mode == 12) { needFreq = true; }
+                    DataTable.AccumCfRuleNeeds(er.mode, er.dynamicAvg, er.hasCustomThresholds,
+                        er.usePercentile, er.threshold, er.rankPct, n,
+                        ref needExt, ref needQtl, ref needRank, ref needFreq, ref maxTopK, ref maxBotK);
                 }
             }
 
@@ -736,36 +708,20 @@ public partial class DataTable {
         ranks.Clear();
         for (int i = 0; i < n; i = i + 1) { ranks.Add(0); }
         if (n < 2) { return; }
-        List<int> idx = new List<int>();
-        List<int> tmp = new List<int>();
-        for (int i = 0; i < n; i = i + 1) { idx.Add(i); tmp.Add(0); }
-        int width = 1;
-        while (width < n) {
-            int lo = 0;
-            while (lo < n) {
-                int mid = lo + width;
-                if (mid > n) { mid = n; }
-                int hi = lo + width * 2;
-                if (hi > n) { hi = n; }
-                if (mid < hi) { DataTable.RankMerge(vals, idx, lo, mid, hi, tmp); }
-                lo = lo + width * 2;
-            }
-            width = width * 2;
-        }
+        List<int> idx = new List<int>(n);
+        for (int i = 0; i < n; i = i + 1) { idx.Add(i); }
+        DataTableSortHelper.SortIndicesDescByDouble(vals, idx);
         int s = 0;
         while (s < n) {
             int e = s + 1;
             while (e < n && vals[idx[e]] == vals[idx[s]]) { e = e + 1; }
-            int k = s;
-            while (k < e) { ranks[idx[k]] = s; k = k + 1; }
+            for (int k = s; k < e; k = k + 1) { ranks[idx[k]] = s; }
             s = e;
         }
     }
 
     public static void RankMerge(List<double> vals, List<int> idx, int lo, int mid, int hi, List<int> tmp) {
-        int i = lo;
-        int j = mid;
-        int k = lo;
+        int i = lo; int j = mid; int k = lo;
         while (i < mid && j < hi) {
             if (vals[idx[j]] > vals[idx[i]]) { tmp[k] = idx[j]; j = j + 1; }
             else { tmp[k] = idx[i]; i = i + 1; }
@@ -773,8 +729,50 @@ public partial class DataTable {
         }
         while (i < mid) { tmp[k] = idx[i]; i = i + 1; k = k + 1; }
         while (j < hi) { tmp[k] = idx[j]; j = j + 1; k = k + 1; }
-        int p = lo;
-        while (p < hi) { idx[p] = tmp[p]; p = p + 1; }
+        for (int p = lo; p < hi; p = p + 1) { idx[p] = tmp[p]; }
+    }
+
+    private static List<double> BuildBoundedSortedHeap(List<double> vals, int cap, bool keepLargest) {
+        List<double> heap = new List<double>(cap);
+        int n = vals.Count;
+        for (int i = 0; i < n; i++) {
+            double v = vals[i];
+            if (heap.Count < cap) {
+                heap.Add(v);
+                int c = heap.Count - 1;
+                while (c > 0) {
+                    int p = (c - 1) / 2;
+                    if (keepLargest ? (heap[p] <= heap[c]) : (heap[p] >= heap[c])) { break; }
+                    double tmp = heap[p]; heap[p] = heap[c]; heap[c] = tmp;
+                    c = p;
+                }
+            } else if (keepLargest ? (v > heap[0]) : (v < heap[0])) {
+                heap[0] = v;
+                int p = 0;
+                int sz = heap.Count;
+                while (true) {
+                    int l = p * 2 + 1;
+                    if (l >= sz) { break; }
+                    int r = l + 1;
+                    int best = (r < sz && (keepLargest ? (heap[r] < heap[l]) : (heap[r] > heap[l]))) ? r : l;
+                    if (keepLargest ? (heap[p] <= heap[best]) : (heap[p] >= heap[best])) { break; }
+                    double tmp = heap[p]; heap[p] = heap[best]; heap[best] = tmp;
+                    p = best;
+                }
+            }
+        }
+        DataTableSortHelper.SortDoubleAsc(heap);
+        return heap;
+    }
+
+    private static int UpperBoundAsc(List<double> sorted, int hiBound, double v) {
+        int lo = 0;
+        int hi = hiBound;
+        while (lo < hi) {
+            int mid = (lo + hi) / 2;
+            if (sorted[mid] <= v) { lo = mid + 1; } else { hi = mid; }
+        }
+        return lo;
     }
 
     // O(n log K) 堆选快路径：对小 K 的 Top/Bottom 规则给出与 RankByValue 完全等价的并列排名判定。
@@ -783,99 +781,21 @@ public partial class DataTable {
         ranks.Clear();
         if (n == 0) { return; }
         if ((maxTopK + maxBotK) <= 0 || (maxTopK + maxBotK + 1) >= n) { DataTable.RankByValue(vals, ranks); return; }
-        int midRank = maxTopK;
-        for (int i = 0; i < n; i = i + 1) { ranks.Add(midRank); }
-
+        for (int i = 0; i < n; i++) { ranks.Add(maxTopK); }
         if (maxTopK > 0) {
-            // 维护大小为 maxTopK 的最小堆，保留最大的 maxTopK 个元素
-            List<double> heap = new List<double>(maxTopK);
-            for (int i = 0; i < n; i = i + 1) {
-                double v = vals[i];
-                if (heap.Count < maxTopK) {
-                    heap.Add(v);
-                    int c = heap.Count - 1;
-                    while (c > 0) {
-                        int p = (c - 1) / 2;
-                        if (heap[p] <= heap[c]) { break; }
-                        double tmp = heap[p]; heap[p] = heap[c]; heap[c] = tmp;
-                        c = p;
-                    }
-                } else if (v > heap[0]) {
-                    heap[0] = v;
-                    int p = 0;
-                    int sz = heap.Count;
-                    while (true) {
-                        int l = p * 2 + 1;
-                        if (l >= sz) { break; }
-                        int r = l + 1;
-                        int sm = (r < sz && heap[r] < heap[l]) ? r : l;
-                        if (heap[p] <= heap[sm]) { break; }
-                        double tmp = heap[p]; heap[p] = heap[sm]; heap[sm] = tmp;
-                        p = sm;
-                    }
-                }
-            }
-            DataTable.SortDoubleAsc(heap);
+            List<double> heap = DataTable.BuildBoundedSortedHeap(vals, maxTopK, true);
             int m = heap.Count;
             double cut = heap[0];
-            for (int i = 0; i < n; i = i + 1) {
-                double v = vals[i];
-                if (v < cut) { continue; }
-                // 统计 heap 中严格大于 v 的元素个数（升序数组 upper_bound）
-                int lo = 0; int hi = m;
-                while (lo < hi) {
-                    int mid = (lo + hi) / 2;
-                    if (heap[mid] <= v) { lo = mid + 1; }
-                    else { hi = mid; }
-                }
-                ranks[i] = m - lo;
+            for (int i = 0; i < n; i++) {
+                if (vals[i] >= cut) { ranks[i] = m - DataTable.UpperBoundAsc(heap, m, vals[i]); }
             }
         }
-
         if (maxBotK > 0) {
-            // 维护大小为 maxBotK + 1 的最大堆，保留最小的 maxBotK + 1 个元素
-            int cap = maxBotK + 1;
-            List<double> heap = new List<double>(cap);
-            for (int i = 0; i < n; i = i + 1) {
-                double v = vals[i];
-                if (heap.Count < cap) {
-                    heap.Add(v);
-                    int c = heap.Count - 1;
-                    while (c > 0) {
-                        int p = (c - 1) / 2;
-                        if (heap[p] >= heap[c]) { break; }
-                        double tmp = heap[p]; heap[p] = heap[c]; heap[c] = tmp;
-                        c = p;
-                    }
-                } else if (v < heap[0]) {
-                    heap[0] = v;
-                    int p = 0;
-                    int sz = heap.Count;
-                    while (true) {
-                        int l = p * 2 + 1;
-                        if (l >= sz) { break; }
-                        int r = l + 1;
-                        int lg = (r < sz && heap[r] > heap[l]) ? r : l;
-                        if (heap[p] >= heap[lg]) { break; }
-                        double tmp = heap[p]; heap[p] = heap[lg]; heap[lg] = tmp;
-                        p = lg;
-                    }
-                }
-            }
-            DataTable.SortDoubleAsc(heap);
+            List<double> heap = DataTable.BuildBoundedSortedHeap(vals, maxBotK + 1, false);
             int m = heap.Count;
             double cut = heap[m - 1];
-            for (int i = 0; i < n; i = i + 1) {
-                double v = vals[i];
-                if (v >= cut) { continue; }
-                // 统计严格小于 cut 且 <= v 的元素个数（升序数组 upper_bound）
-                int lo = 0; int hi = m - 1;
-                while (lo < hi) {
-                    int mid = (lo + hi) / 2;
-                    if (heap[mid] <= v) { lo = mid + 1; }
-                    else { hi = mid; }
-                }
-                ranks[i] = n - lo;
+            for (int i = 0; i < n; i++) {
+                if (vals[i] < cut) { ranks[i] = n - DataTable.UpperBoundAsc(heap, m - 1, vals[i]); }
             }
         }
     }

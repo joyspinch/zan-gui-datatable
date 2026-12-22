@@ -347,43 +347,8 @@ public class LocalDataSource : QueryDataSource {
 
     private void SortOrderCore(List<int> order, QueryPlan plan,
                                List<LocalSortColumn> columns, QueryRequestToken token) {
-        int n = order.Count;
-        if (n < 2 || plan.SortCount() == 0) { return; }
-        List<int> work = new List<int>();
-        for (int i = 0; i < n; i = i + 1) {
-            if ((i & 1023) == 0 && token != null && token.IsCancelled()) { return; }
-            work.Add(0);
-        }
-        // 每轮交换读写缓冲，最多只在末轮回写一次原列表。
-        List<int> input = order;
-        int width = 1;
-        while (width < n) {
-            int left = 0;
-            while (left < n) {
-                int mid = left + width;
-                int right = mid + width;
-                if (mid > n) { mid = n; }
-                if (right > n) { right = n; }
-                int a = left; int b = mid; int outp = left;
-                while (a < mid || b < right) {
-                    if ((outp & 1023) == 0 && token != null && token.IsCancelled()) { return; }
-                    if (b >= right || (a < mid && this.CompareRows(input[a], input[b], plan, columns) <= 0)) {
-                        work[outp] = input[a]; a = a + 1;
-                    } else { work[outp] = input[b]; b = b + 1; }
-                    outp = outp + 1;
-                }
-                left = right;
-            }
-            List<int> swap = input; input = work; work = swap;
-            if (width > 1073741823) { width = n; }
-            else { width = width * 2; }
-        }
-        if (input != order) {
-            for (int i = 0; i < n; i = i + 1) {
-                if ((i & 1023) == 0 && token != null && token.IsCancelled()) { return; }
-                order[i] = input[i];
-            }
-        }
+        if (order.Count < 2 || plan.SortCount() == 0) { return; }
+        DataTableSortHelper.SortIndicesBy(order, (a, b) => this.CompareRows(a, b, plan, columns), token);
     }
 
     // 单个分组列的规范化分组原子：整数/实数/bool 按解析值转文本，

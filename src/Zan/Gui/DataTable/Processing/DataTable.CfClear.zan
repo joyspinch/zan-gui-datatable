@@ -134,9 +134,7 @@ public partial class DataTable {
                 if (ratio <= 0.0) { tier = 0; }
                 else if (ratio >= 1.0) { tier = tiers - 1; }
                 else {
-                    tier = (int)(ratio * (double)tiers);
-                    if (tier < 0) { tier = 0; }
-                    if (tier >= tiers) { tier = tiers - 1; }
+                    tier = Math.Clamp((int)(ratio * (double)tiers), 0, tiers - 1);
                 }
             }
         }
@@ -463,69 +461,77 @@ public partial class DataTable {
     // 判断第 rowIdx 行在 colIdx 列是否命中任一激活的高亮规则（供“按条件格式结果筛选”使用）。
     // 注意：筛选阶段运行于 ComputeColStats 之前，行内局部/公式规则在逐行阶段直接求值，
     // 依赖全集排名/均值/频次的规则（mode 5/6/11/12 或 dynamicAvg）由集合筛选阶段 ApplyCfSetPass 处理。
+    private static bool CfRuleNeedsSetPass(int mode, bool dynamicAvg) {
+        return mode == 5 || mode == 6 || mode == 11 || mode == 12 || ((mode == 3 || mode == 4) && dynamicAvg);
+    }
+
     internal static bool CfColumnNeedsSetPassForFilter(DataTableState st, DataColumn col, int colIdx) {
         List<ColumnCfRule> pRules = st != null ? st.ExistingRules : null;
         if (pRules != null && colIdx >= 0 && colIdx < pRules.Count && (pRules[colIdx].off || pRules[colIdx].mode != 0)) {
             ColumnCfRule pr = pRules[colIdx];
-            if (!pr.off && !pr.paused) {
-                int pm = pr.mode;
-                if (pm == 5 || pm == 6 || pm == 11 || pm == 12 || ((pm == 3 || pm == 4) && pr.dynamicAvg)) { return true; }
-            }
-        } else if (col != null && !col.cfPaused) {
-            int m = col.cfMode;
-            if (m == 5 || m == 6 || m == 11 || m == 12 || ((m == 3 || m == 4) && col.cfDynamicAvg)) { return true; }
+            if (!pr.off && !pr.paused && DataTable.CfRuleNeedsSetPass(pr.mode, pr.dynamicAvg)) { return true; }
+        } else if (col != null && !col.cfPaused && DataTable.CfRuleNeedsSetPass(col.cfMode, col.cfDynamicAvg)) {
+            return true;
         }
         if (st != null && st.cfExtraRules != null) {
             for (int i = 0; i < st.cfExtraRules.Count; i = i + 1) {
                 ColumnCfRule er = st.cfExtraRules[i];
-                if (er == null || er.off || er.paused || er.column != colIdx) { continue; }
-                int em = er.mode;
-                if (em == 5 || em == 6 || em == 11 || em == 12 || ((em == 3 || em == 4) && er.dynamicAvg)) { return true; }
+                if (er != null && !er.off && !er.paused && er.column == colIdx && DataTable.CfRuleNeedsSetPass(er.mode, er.dynamicAvg)) {
+                    return true;
+                }
             }
         }
         return false;
     }
 
-    // 返回第 rowIdx 行在 colIdx 列命中的最高优先级高亮规则序号（0=主规则，1+i=附加规则 i，未命中返回 999999），供按条件格式排序使用。
     public static int CfMatchPriority(DataTableState st, List<DataColumn> cols, DataSource src, int rowIdx, int colIdx) {
         if (cols == null || src == null || colIdx < 0 || colIdx >= cols.Count || rowIdx < 0) { return 999999; }
         DataColumn dc = cols[colIdx];
         string raw = DataTable.CellTextRouted(cols, src, rowIdx, colIdx);
         List<ColumnCfRule> pRules = st != null ? st.ExistingRules : null;
-        bool hasSlot = pRules != null && colIdx < pRules.Count && (pRules[colIdx].off || pRules[colIdx].mode != 0);
-        if (hasSlot) {
-            ColumnCfRule pr = pRules[colIdx];
-            if (!pr.off && !pr.paused && pr.mode >= 3 && pr.mode <= 14) {
-                if (DataTable.CfRuleMatchesFast(st, cols, src, dc, colIdx, rowIdx, raw, pr,
-                    pr.mode, pr.threshold, pr.valA, pr.valB, pr.hasReal,
-                    pr.text, pr.textOp, pr.rankPct, pr.dynamicAvg)) { return 0; }
-            }
-        } else if (!dc.cfPaused && dc.cfMode >= 3 && dc.cfMode <= 14) {
-            if (DataTable.CfRuleMatchesFast(st, cols, src, dc, colIdx, rowIdx, raw, null,
-                dc.cfMode, dc.cfThreshold, dc.cfValA, dc.cfValB, dc.cfHasReal,
-                dc.cfText, dc.cfTextOp, dc.cfRankPct, dc.cfDynamicAvg)) { return 0; }
+        if (pRules != null && colIdx < pRules.Count && (pRules[colIdx].off || pRules[colIdx].mode != 0)) {
+            int fg = 0; int bg = 0;
+            if (DataTable.CfEvaluateRuleContext(st, cols, src, dc, colIdx, rowIdx, raw, pRules[colIdx], out fg, out bg)) { return 0; }
+        } else if (!dc.cfPaused && dc.cfMode >= 3 && dc.cfMode <= 14 &&
+                   DataTable.CfRuleMatchesFast(st, cols, src, dc, colIdx, rowIdx, raw, null,
+                       dc.cfMode, dc.cfThreshold, dc.cfValA, dc.cfValB, dc.cfHasReal,
+                       dc.cfText, dc.cfTextOp, dc.cfRankPct, dc.cfDynamicAvg)) {
+            return 0;
         }
         if (st != null && st.cfExtraRules != null) {
             for (int i = 0; i < st.cfExtraRules.Count; i = i + 1) {
                 ColumnCfRule er = st.cfExtraRules[i];
-                if (er == null || er.off || er.paused || er.column != colIdx || er.mode < 3 || er.mode > 14) { continue; }
                 int fg = 0; int bg = 0;
-                if (DataTable.CfEvaluateRuleContext(st, cols, src, dc, colIdx, rowIdx, raw, er, out fg, out bg)) { return 1 + i; }
+                if (er != null && er.column == colIdx && DataTable.CfEvaluateRuleContext(st, cols, src, dc, colIdx, rowIdx, raw, er, out fg, out bg)) {
+                    return 1 + i;
+                }
             }
         }
         return 999999;
     }
 
     public static void SortByCf(DataTableState st, int col, bool matchedFirst = true) {
-        if (st == null || col < 0) { return; }
-        DataTable.SortBy(st, col, matchedFirst ? 3 : 4);
+        if (st != null && col >= 0) { DataTable.SortBy(st, col, matchedFirst ? 3 : 4); }
     }
 
     public static bool CfColumnMatchesRow(DataTableState st, List<DataColumn> cols, DataSource src, int rowIdx, int colIdx) {
         return DataTable.CfMatchPriority(st, cols, src, rowIdx, colIdx) < 999999;
     }
 
-    // 整行条件格式求值（支持 mode 3..14 含跨列公式、paused 跳过与同列 stopIfTrue 短路）。
+    private static void AccumHighlightStyle(ColumnCfRule rCache, int preset, int color, int bgCol,
+    bool bold, bool italic, bool strike, int borderMode,
+    ref int fgAcc, ref int bgAcc, ref bool boldAcc, ref bool italicAcc, ref bool strikeAcc, ref int borderAcc) {
+        int fg = 0; int bg = 0;
+        if (rCache != null) { rCache.ResolveStyleCached(out fg, out bg); }
+        else { DataTable.CfResolveStyle(preset, color, bgCol, out fg, out bg); }
+        if (bg != 0) { bgAcc = bg; }
+        if (fg != 0) { fgAcc = fg; }
+        if (bold) { boldAcc = true; }
+        if (italic) { italicAcc = true; }
+        if (strike) { strikeAcc = true; }
+        if (borderMode > borderAcc) { borderAcc = borderMode; }
+    }
+
     public static bool CfEvaluateRowStyle(DataTableState st, List<DataColumn> cols, DataSource src,
     int rowIdx, out int rowBg, out int rowFg) {
         bool bold = false; bool italic = false; bool strikeout = false; int borderMode = 0;
@@ -536,12 +542,8 @@ public partial class DataTable {
     public static bool CfEvaluateRowStyleEx(DataTableState st, List<DataColumn> cols, DataSource src,
     int rowIdx, out int rowBg, out int rowFg,
     out bool outBold, out bool outItalic, out bool outStrikeout, out int outBorderMode) {
-        rowBg = 0;
-        rowFg = 0;
-        outBold = false;
-        outItalic = false;
-        outStrikeout = false;
-        outBorderMode = 0;
+        rowBg = 0; rowFg = 0;
+        outBold = false; outItalic = false; outStrikeout = false; outBorderMode = 0;
         if (st == null || !st.cfAnyRowRule || cols == null || src == null) { return false; }
         bool any = false;
         List<ColumnCfRule> pRules = st.ExistingRules;
@@ -554,15 +556,9 @@ public partial class DataTable {
                 if (DataTable.CfRuleMatchesFast(st, cols, src, dc, c, rowIdx, raw, pr,
                     dc.cfMode, dc.cfThreshold, dc.cfValA, dc.cfValB, dc.cfHasReal,
                     dc.cfText, dc.cfTextOp, dc.cfRankPct, dc.cfDynamicAvg)) {
-                    int fg = 0; int bg = 0;
-                    if (pr != null) { pr.ResolveStyleCached(out fg, out bg); }
-                    else { DataTable.CfResolveStyle(dc.cfStylePreset, dc.cfColor, dc.cfBgColor, out fg, out bg); }
-                    if (bg != 0) { rowBg = bg; }
-                    if (fg != 0) { rowFg = fg; }
-                    if (dc.cfBold) { outBold = true; }
-                    if (dc.cfItalic) { outItalic = true; }
-                    if (dc.cfStrikeout) { outStrikeout = true; }
-                    if (dc.cfBorderMode > outBorderMode) { outBorderMode = dc.cfBorderMode; }
+                    DataTable.AccumHighlightStyle(pr, dc.cfStylePreset, dc.cfColor, dc.cfBgColor,
+                        dc.cfBold, dc.cfItalic, dc.cfStrikeout, dc.cfBorderMode,
+                        ref rowFg, ref rowBg, ref outBold, ref outItalic, ref outStrikeout, ref outBorderMode);
                     any = true;
                     if (dc.cfStopIfTrue) {
                         if (stoppedCols == null) { stoppedCols = new bool[cols.Count]; }
@@ -577,14 +573,13 @@ public partial class DataTable {
                 if (er == null || er.off || er.paused || !er.applyToRow || er.column < 0 || er.column >= cols.Count) { continue; }
                 if (stoppedCols != null && stoppedCols[er.column]) { continue; }
                 string raw = er.mode == 10 ? "" : DataTable.CellTextRouted(cols, src, rowIdx, er.column);
-                int fg = 0; int bg = 0;
-                if (DataTable.CfEvaluateRuleContext(st, cols, src, cols[er.column], er.column, rowIdx, raw, er, out fg, out bg)) {
-                    if (bg != 0) { rowBg = bg; }
-                    if (fg != 0) { rowFg = fg; }
-                    if (er.bold) { outBold = true; }
-                    if (er.italic) { outItalic = true; }
-                    if (er.strikeout) { outStrikeout = true; }
-                    if (er.borderMode > outBorderMode) { outBorderMode = er.borderMode; }
+                if (er.mode >= 3 && er.mode <= 14 &&
+                    DataTable.CfRuleMatchesFast(st, cols, src, cols[er.column], er.column, rowIdx, raw, er,
+                        er.mode, er.threshold, er.valA, er.valB, er.hasReal,
+                        er.text, er.textOp, er.rankPct, er.dynamicAvg)) {
+                    DataTable.AccumHighlightStyle(er, er.stylePreset, er.color, er.bgColor,
+                        er.bold, er.italic, er.strikeout, er.borderMode,
+                        ref rowFg, ref rowBg, ref outBold, ref outItalic, ref outStrikeout, ref outBorderMode);
                     any = true;
                     if (er.stopIfTrue) {
                         if (stoppedCols == null) { stoppedCols = new bool[cols.Count]; }
@@ -596,7 +591,6 @@ public partial class DataTable {
         return any;
     }
 
-    // 单格条件格式背景/文本色求值（含双/三色色阶、高亮规则、跨列公式、paused 跳过与 stopIfTrue 短路；供 Office 报表烘焙共用）。
     public static bool CfEvaluateColumnCellStyle(DataTableState st, List<DataColumn> cols, DataSource src,
     int rowIdx, int colIdx, out int fgColor, out int bgColor) {
         bool bold = false; bool italic = false; bool strikeout = false; int borderMode = 0; bool isColorScale = false;
@@ -604,24 +598,42 @@ public partial class DataTable {
             out fgColor, out bgColor, out bold, out italic, out strikeout, out borderMode, out isColorScale);
     }
 
+    private static bool EvalColumnCellCfStep(DataTableState st, List<DataColumn> cols, DataSource src,
+    DataColumn col, int colIdx, int rowIdx, string val, bool isNum, double numVal,
+    double cfLo, double cfHi, ColumnCfExtents ext, ColumnCfRule rCache,
+    int mode, int color, int color2, int color3, int bgCol, int preset, int thresh,
+    double valA, double valB, bool hasReal, string text, int textOp, bool rankPct, bool dynAvg, bool usePct,
+    bool bold, bool italic, bool strike, int borderMode, bool stopIfTrue,
+    ref int fgColor, ref int bgColor, ref bool outBold, ref bool outItalic, ref bool outStrikeout,
+    ref int outBorderMode, ref bool outIsColorScale, ref bool hitAny) {
+        if (mode == 2 && isNum) {
+            bgColor = DataTable.CfScaleFillColor(color, color3, color2, numVal, cfLo, cfHi, usePct, ext);
+            outIsColorScale = true; hitAny = true;
+            return stopIfTrue;
+        }
+        if (mode >= 3 && mode <= 14 &&
+            DataTable.CfRuleMatchesFast(st, cols, src, col, colIdx, rowIdx, val, rCache,
+                mode, thresh, valA, valB, hasReal, text, textOp, rankPct, dynAvg)) {
+            DataTable.AccumHighlightStyle(rCache, preset, color, bgCol, bold, italic, strike, borderMode,
+                ref fgColor, ref bgColor, ref outBold, ref outItalic, ref outStrikeout, ref outBorderMode);
+            hitAny = true;
+            return stopIfTrue;
+        }
+        return false;
+    }
+
     public static bool CfEvaluateColumnCellStyleEx(DataTableState st, List<DataColumn> cols, DataSource src,
     int rowIdx, int colIdx, out int fgColor, out int bgColor,
     out bool outBold, out bool outItalic, out bool outStrikeout, out int outBorderMode, out bool outIsColorScale) {
-        fgColor = 0;
-        bgColor = 0;
-        outBold = false;
-        outItalic = false;
-        outStrikeout = false;
-        outBorderMode = 0;
-        outIsColorScale = false;
+        fgColor = 0; bgColor = 0;
+        outBold = false; outItalic = false; outStrikeout = false; outBorderMode = 0; outIsColorScale = false;
         if (cols == null || src == null || colIdx < 0 || colIdx >= cols.Count || rowIdx < 0) { return false; }
         DataColumn col = cols[colIdx];
         bool hasExtra = st != null && st.cfExtraRules != null && st.cfExtraRules.Count > 0;
         if ((col.cfPaused || col.cfMode == 0) && !hasExtra) { return false; }
 
         string val = DataTable.CellTextRouted(cols, src, rowIdx, colIdx);
-        double numVal = 0.0;
-        bool isNum = false;
+        double numVal = 0.0; bool isNum = false;
         if (col.numeric && col.formula.Length == 0 && !TableValue.Mixed(col, src)) {
             if (!TableValue.Blank(val)) {
                 numVal = col.decimals > 0 ? src.CellReal(rowIdx, colIdx) : (double)src.CellNum(rowIdx, colIdx);
@@ -636,64 +648,60 @@ public partial class DataTable {
         ColumnCfRule pr = (pRules != null && colIdx < pRules.Count && pRules[colIdx].mode != 0 && !pRules[colIdx].off)
             ? pRules[colIdx] : null;
 
-        bool hitAny = false;
-        bool stopped = false;
-        int m0 = col.cfPaused ? 0 : col.cfMode;
-        if (m0 == 2 && isNum) {
-            bgColor = DataTable.CfScaleFillColor(col.cfColor, col.cfColor3, col.cfColor2, numVal, cfLo, cfHi, col.cfUsePercentile, ext);
-            outIsColorScale = true;
-            hitAny = true;
-            if (col.cfStopIfTrue) { stopped = true; }
-        } else if (m0 >= 3 && m0 <= 14) {
-            if (DataTable.CfRuleMatchesFast(st, cols, src, col, colIdx, rowIdx, val, pr,
-                m0, col.cfThreshold, col.cfValA, col.cfValB, col.cfHasReal,
-                col.cfText, col.cfTextOp, col.cfRankPct, col.cfDynamicAvg)) {
-                int fg = 0; int bg = 0;
-                if (pr != null) { pr.ResolveStyleCached(out fg, out bg); }
-                else { DataTable.CfResolveStyle(col.cfStylePreset, col.cfColor, col.cfBgColor, out fg, out bg); }
-                if (bg != 0) { bgColor = bg; }
-                if (fg != 0) { fgColor = fg; }
-                if (col.cfBold) { outBold = true; }
-                if (col.cfItalic) { outItalic = true; }
-                if (col.cfStrikeout) { outStrikeout = true; }
-                if (col.cfBorderMode > outBorderMode) { outBorderMode = col.cfBorderMode; }
-                hitAny = true;
-                if (col.cfStopIfTrue) { stopped = true; }
-            }
+        bool hitAny = false; bool stopped = false;
+        if (!col.cfPaused && col.cfMode != 0) {
+            stopped = DataTable.EvalColumnCellCfStep(st, cols, src, col, colIdx, rowIdx, val, isNum, numVal,
+                cfLo, cfHi, ext, pr, col.cfMode, col.cfColor, col.cfColor2, col.cfColor3, col.cfBgColor,
+                col.cfStylePreset, col.cfThreshold, col.cfValA, col.cfValB, col.cfHasReal,
+                col.cfText, col.cfTextOp, col.cfRankPct, col.cfDynamicAvg, col.cfUsePercentile,
+                col.cfBold, col.cfItalic, col.cfStrikeout, col.cfBorderMode, col.cfStopIfTrue,
+                ref fgColor, ref bgColor, ref outBold, ref outItalic, ref outStrikeout, ref outBorderMode, ref outIsColorScale, ref hitAny);
         }
-
         if (!stopped && hasExtra) {
             for (int ei = 0; ei < st.cfExtraRules.Count; ei = ei + 1) {
                 ColumnCfRule er = st.cfExtraRules[ei];
                 if (er == null || er.off || er.paused || er.mode == 0 || er.column != colIdx) { continue; }
-                if (er.mode == 2 && isNum) {
-                    bgColor = DataTable.CfScaleFillColor(er.color, er.color3, er.color2, numVal, cfLo, cfHi, er.usePercentile, ext);
-                    outIsColorScale = true;
-                    hitAny = true;
-                    if (er.stopIfTrue) { break; }
-                } else if (er.mode >= 3 && er.mode <= 14) {
-                    int fg = 0; int bg = 0;
-                    if (DataTable.CfEvaluateRuleContext(st, cols, src, col, colIdx, rowIdx, val, er, out fg, out bg)) {
-                        if (bg != 0) { bgColor = bg; }
-                        if (fg != 0) { fgColor = fg; }
-                        if (er.bold) { outBold = true; }
-                        if (er.italic) { outItalic = true; }
-                        if (er.strikeout) { outStrikeout = true; }
-                        if (er.borderMode > outBorderMode) { outBorderMode = er.borderMode; }
-                        hitAny = true;
-                        if (er.stopIfTrue) { break; }
-                    }
-                }
+                if (DataTable.EvalColumnCellCfStep(st, cols, src, col, colIdx, rowIdx, val, isNum, numVal,
+                    cfLo, cfHi, ext, er, er.mode, er.color, er.color2, er.color3, er.bgColor,
+                    er.stylePreset, er.threshold, er.valA, er.valB, er.hasReal,
+                    er.text, er.textOp, er.rankPct, er.dynamicAvg, er.usePercentile,
+                    er.bold, er.italic, er.strikeout, er.borderMode, er.stopIfTrue,
+                    ref fgColor, ref bgColor, ref outBold, ref outItalic, ref outStrikeout, ref outBorderMode, ref outIsColorScale, ref hitAny)) { break; }
             }
         }
         return hitAny;
     }
 
-    // 分组小计行与页脚汇总行的 applyToGroup 条件格式色求值（供 Office 报表烘焙共用）。
+    private static bool EvalSummaryStyleCfStep(DataTableState st, DataColumn col, int colIdx,
+    string displayText, string rawNum, bool hasNum, double realVal, double cfLo, double cfHi, ColumnCfExtents ext,
+    ColumnCfRule rObj, int mode, int color, int color2, int color3, int bgCol, int preset, int thresh,
+    double valA, double valB, bool hasReal, string text, int textOp, bool rankPct, bool dynAvg, bool usePct, bool stopIfTrue,
+    ref int fgColor, ref int bgColor, ref bool hitAny) {
+        if (mode == 2 && hasNum) {
+            bgColor = DataTable.CfScaleFillColor(color, color3, color2, realVal, cfLo, cfHi, usePct, ext);
+            hitAny = true;
+            return stopIfTrue;
+        }
+        if (mode == 3 || mode == 4 || mode == 7 || mode == 8 || mode == 9 || mode == 13) {
+            string probe = mode == 9 ? (displayText != null ? displayText : "") : rawNum;
+            int fg = 0; int bg = 0;
+            bool hit = rObj != null
+                ? DataTable.CfEvaluateRuleObject(st, col, colIdx, -1, probe, rObj, out fg, out bg)
+                : DataTable.CfRuleMatches(st, col, colIdx, -1, probe, mode, thresh, valA, valB, hasReal, text, textOp, rankPct, dynAvg);
+            if (hit) {
+                if (rObj == null) { DataTable.CfResolveStyle(preset, color, bgCol, out fg, out bg); }
+                if (bg != 0) { bgColor = bg; }
+                if (fg != 0) { fgColor = fg; }
+                hitAny = true;
+                return stopIfTrue;
+            }
+        }
+        return false;
+    }
+
     public static bool CfEvaluateSummaryStyle(DataTableState st, List<DataColumn> cols, int colIdx,
     GroupRow group, string displayText, out int fgColor, out int bgColor) {
-        fgColor = 0;
-        bgColor = 0;
+        fgColor = 0; bgColor = 0;
         if (cols == null || colIdx < 0 || colIdx >= cols.Count) { return false; }
         DataColumn col = cols[colIdx];
         bool hasPrimaryGrp = !col.cfPaused && col.cfApplyGroup && col.cfMode != 0;
@@ -702,15 +710,13 @@ public partial class DataTable {
             for (int i = 0; i < st.cfExtraRules.Count; i = i + 1) {
                 ColumnCfRule er = st.cfExtraRules[i];
                 if (er != null && !er.off && !er.paused && er.applyToGroup && er.mode != 0 && er.column == colIdx) {
-                    hasExtraGrp = true;
-                    break;
+                    hasExtraGrp = true; break;
                 }
             }
         }
         if (!hasPrimaryGrp && !hasExtraGrp) { return false; }
 
-        double realVal = 0.0;
-        bool hasNum = false;
+        double realVal = 0.0; bool hasNum = false;
         if (group == null) {
             if (st != null && st.aggregates != null && colIdx < st.aggregates.Count) {
                 realVal = st.aggregates[colIdx].realValue;
@@ -732,47 +738,22 @@ public partial class DataTable {
         double cfLo = ext != null ? ext.minReal : 0.0;
         double cfHi = ext != null ? ext.maxReal : 100.0;
         string rawNum = hasNum ? Convert.ToString(realVal) : "";
-        bool hitAny = false;
-        bool stopped = false;
+        bool hitAny = false; bool stopped = false;
 
         if (hasPrimaryGrp) {
-            int m0 = col.cfMode;
-            if (m0 == 2 && hasNum) {
-                bgColor = DataTable.CfScaleFillColor(col.cfColor, col.cfColor3, col.cfColor2, realVal, cfLo, cfHi, col.cfUsePercentile, ext);
-                hitAny = true;
-                if (col.cfStopIfTrue) { stopped = true; }
-            } else if (m0 == 3 || m0 == 4 || m0 == 7 || m0 == 8 || m0 == 9 || m0 == 13) {
-                string probe = m0 == 9 ? (displayText != null ? displayText : "") : rawNum;
-                if (DataTable.CfRuleMatches(st, col, colIdx, -1, probe,
-                    m0, col.cfThreshold, col.cfValA, col.cfValB, col.cfHasReal,
-                    col.cfText, col.cfTextOp, col.cfRankPct, col.cfDynamicAvg)) {
-                    int fg = 0; int bg = 0;
-                    DataTable.CfResolveStyle(col.cfStylePreset, col.cfColor, col.cfBgColor, out fg, out bg);
-                    if (bg != 0) { bgColor = bg; }
-                    if (fg != 0) { fgColor = fg; }
-                    hitAny = true;
-                    if (col.cfStopIfTrue) { stopped = true; }
-                }
-            }
+            stopped = DataTable.EvalSummaryStyleCfStep(st, col, colIdx, displayText, rawNum, hasNum, realVal, cfLo, cfHi, ext,
+                null, col.cfMode, col.cfColor, col.cfColor2, col.cfColor3, col.cfBgColor, col.cfStylePreset, col.cfThreshold,
+                col.cfValA, col.cfValB, col.cfHasReal, col.cfText, col.cfTextOp, col.cfRankPct, col.cfDynamicAvg, col.cfUsePercentile, col.cfStopIfTrue,
+                ref fgColor, ref bgColor, ref hitAny);
         }
         if (!stopped && hasExtraGrp && st != null && st.cfExtraRules != null) {
             for (int ei = 0; ei < st.cfExtraRules.Count; ei = ei + 1) {
                 ColumnCfRule er = st.cfExtraRules[ei];
                 if (er == null || er.off || er.paused || !er.applyToGroup || er.mode == 0 || er.column != colIdx) { continue; }
-                if (er.mode == 2 && hasNum) {
-                    bgColor = DataTable.CfScaleFillColor(er.color, er.color3, er.color2, realVal, cfLo, cfHi, er.usePercentile, ext);
-                    hitAny = true;
-                    if (er.stopIfTrue) { break; }
-                } else if (er.mode == 3 || er.mode == 4 || er.mode == 7 || er.mode == 8 || er.mode == 9 || er.mode == 13) {
-                    string probe = er.mode == 9 ? (displayText != null ? displayText : "") : rawNum;
-                    int fg = 0; int bg = 0;
-                    if (DataTable.CfEvaluateRuleObject(st, col, colIdx, -1, probe, er, out fg, out bg)) {
-                        if (bg != 0) { bgColor = bg; }
-                        if (fg != 0) { fgColor = fg; }
-                        hitAny = true;
-                        if (er.stopIfTrue) { break; }
-                    }
-                }
+                if (DataTable.EvalSummaryStyleCfStep(st, col, colIdx, displayText, rawNum, hasNum, realVal, cfLo, cfHi, ext,
+                    er, er.mode, er.color, er.color2, er.color3, er.bgColor, er.stylePreset, er.threshold,
+                    er.valA, er.valB, er.hasReal, er.text, er.textOp, er.rankPct, er.dynamicAvg, er.usePercentile, er.stopIfTrue,
+                    ref fgColor, ref bgColor, ref hitAny)) { break; }
             }
         }
         return hitAny;

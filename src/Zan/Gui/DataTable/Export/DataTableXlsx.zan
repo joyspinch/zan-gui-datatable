@@ -252,54 +252,43 @@ public class DataTableXlsx {
 
     private static string ExcelStrLit(string s) { string t = s != null ? s : ""; return "\"" + t.Replace("\"", "\"\"") + "\""; }
 
-    private static void EmitExprRule(XlsxSheet sheet, string sqref, int dxfId, int prio, bool stop, string formula) {
-        if (formula == null || formula.Length == 0) { return; }
+    private static void EmitCfRuleXml(XlsxSheet sheet, string sqref, string ruleType, int dxfId, int prio, bool stop,
+                                      string extraAttrs, string innerXml) {
         StringBuilder sb = new StringBuilder();
         sb.Append("<conditionalFormatting sqref=\"");
         sb.Append(Xlsx.EscAttr(sqref));
-        sb.Append("\"><cfRule type=\"expression\"");
-        if (dxfId >= 0) {
-            sb.Append(" dxfId=\"");
-            sb.Append(Convert.ToString(dxfId));
-            sb.Append("\"");
-        }
-        sb.Append(" priority=\"");
-        sb.Append(Convert.ToString(prio));
+        sb.Append("\"><cfRule type=\"");
+        sb.Append(ruleType);
         sb.Append("\"");
+        if (dxfId >= 0) { sb.Append(" dxfId=\"" + Convert.ToString(dxfId) + "\""); }
+        sb.Append(" priority=\"" + Convert.ToString(prio) + "\"");
+        if (extraAttrs != null && extraAttrs.Length > 0) { sb.Append(extraAttrs); }
         if (stop) { sb.Append(" stopIfTrue=\"1\""); }
-        sb.Append("><formula>");
-        sb.Append(Xlsx.Esc(formula));
-        sb.Append("</formula></cfRule></conditionalFormatting>");
+        if (innerXml == null || innerXml.Length == 0) { sb.Append("/></conditionalFormatting>"); }
+        else { sb.Append(">" + innerXml + "</cfRule></conditionalFormatting>"); }
         sheet.AddConditionalFormattingXml(sb.ToString());
+    }
+
+    private static void EmitExprRule(XlsxSheet sheet, string sqref, int dxfId, int prio, bool stop, string formula) {
+        if (formula == null || formula.Length == 0) { return; }
+        DataTableXlsx.EmitCfRuleXml(sheet, sqref, "expression", dxfId, prio, stop, "", "<formula>" + Xlsx.Esc(formula) + "</formula>");
     }
 
     private static void EmitCellIsRule(XlsxSheet sheet, string sqref, int dxfId, int prio, bool stop,
                                        string opName, string f1, string f2) {
-        StringBuilder sb = new StringBuilder();
-        sb.Append("<conditionalFormatting sqref=\"");
-        sb.Append(Xlsx.EscAttr(sqref));
-        sb.Append("\"><cfRule type=\"cellIs\"");
-        if (dxfId >= 0) {
-            sb.Append(" dxfId=\"");
-            sb.Append(Convert.ToString(dxfId));
-            sb.Append("\"");
+        string body = "<formula>" + Xlsx.Esc(f1 != null ? f1 : "0") + "</formula>";
+        if (f2 != null && f2.Length > 0) { body = body + "<formula>" + Xlsx.Esc(f2) + "</formula>"; }
+        DataTableXlsx.EmitCfRuleXml(sheet, sqref, "cellIs", dxfId, prio, stop, " operator=\"" + opName + "\"", body);
+    }
+
+    private static void EmitBetweenOrCmp(XlsxSheet sheet, string sqref, int dxfId, int prio, bool stop,
+                                         bool isRow, string absTopLeft, bool notBetween, string sLo, string sHi) {
+        if (isRow) {
+            string inExpr = "AND(" + absTopLeft + ">=" + sLo + "," + absTopLeft + "<=" + sHi + ")";
+            DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop, notBetween ? ("NOT(" + inExpr + ")") : inExpr);
+        } else {
+            DataTableXlsx.EmitCellIsRule(sheet, sqref, dxfId, prio, stop, notBetween ? "notBetween" : "between", sLo, sHi);
         }
-        sb.Append(" priority=\"");
-        sb.Append(Convert.ToString(prio));
-        sb.Append("\" operator=\"");
-        sb.Append(opName);
-        sb.Append("\"");
-        if (stop) { sb.Append(" stopIfTrue=\"1\""); }
-        sb.Append("><formula>");
-        sb.Append(Xlsx.Esc(f1 != null ? f1 : "0"));
-        sb.Append("</formula>");
-        if (f2 != null && f2.Length > 0) {
-            sb.Append("<formula>");
-            sb.Append(Xlsx.Esc(f2));
-            sb.Append("</formula>");
-        }
-        sb.Append("</cfRule></conditionalFormatting>");
-        sheet.AddConditionalFormattingXml(sb.ToString());
     }
 
     public static void EmitConditionalFormatting(XlsxBook book, XlsxSheet sheet, DataTableExportSnapshot snap,
@@ -474,93 +463,49 @@ public class DataTableXlsx {
 
             if ((r.mode == 3 || r.mode == 4) && r.dynamicAvg) {
                 if (isRow) {
-                    string cmp = r.mode == 3 ? ">" : "<";
                     DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop,
-                        absTopLeft + cmp + "AVERAGE(" + absColRange + ")");
+                        absTopLeft + (r.mode == 3 ? ">" : "<") + "AVERAGE(" + absColRange + ")");
                 } else {
-                    StringBuilder sb = new StringBuilder();
-                    sb.Append("<conditionalFormatting sqref=\"");
-                    sb.Append(Xlsx.EscAttr(sqref));
-                    sb.Append("\"><cfRule type=\"aboveAverage\"");
-                    if (dxfId >= 0) { sb.Append(" dxfId=\"" + Convert.ToString(dxfId) + "\""); }
-                    sb.Append(" priority=\"" + Convert.ToString(prio) + "\"");
-                    if (r.mode == 4) { sb.Append(" aboveAverage=\"0\""); }
-                    if (stop) { sb.Append(" stopIfTrue=\"1\""); }
-                    sb.Append("/></conditionalFormatting>");
-                    sheet.AddConditionalFormattingXml(sb.ToString());
+                    DataTableXlsx.EmitCfRuleXml(sheet, sqref, "aboveAverage", dxfId, prio, stop,
+                        r.mode == 4 ? " aboveAverage=\"0\"" : "", "");
                 }
-                prio = prio + 1;
-                continue;
+                prio = prio + 1; continue;
             }
 
             if (r.mode == 5 || r.mode == 6) {
                 int rk = r.threshold > 0 ? r.threshold : 10;
                 if (isRow) {
-                    int kItems = r.rankPct ? ((snap.rows.Count * rk + 99) / 100) : rk;
-                    if (kItems < 1) { kItems = 1; }
-                    if (kItems > snap.rows.Count) { kItems = snap.rows.Count; }
+                    int kItems = Math.Clamp(r.rankPct ? ((snap.rows.Count * rk + 99) / 100) : rk, 1, snap.rows.Count);
                     string fn = r.mode == 5 ? "LARGE(" : "SMALL(";
                     string op = r.mode == 5 ? ">=" : "<=";
                     DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop,
                         "AND(ISNUMBER(" + absTopLeft + ")," + absTopLeft + op + fn + absColRange + "," + Convert.ToString(kItems) + "))");
                 } else {
-                    StringBuilder sb = new StringBuilder();
-                    sb.Append("<conditionalFormatting sqref=\"");
-                    sb.Append(Xlsx.EscAttr(sqref));
-                    sb.Append("\"><cfRule type=\"top10\"");
-                    if (dxfId >= 0) { sb.Append(" dxfId=\"" + Convert.ToString(dxfId) + "\""); }
-                    sb.Append(" priority=\"" + Convert.ToString(prio) + "\"");
-                    if (r.mode == 6) { sb.Append(" bottom=\"1\""); }
-                    if (r.rankPct) { sb.Append(" percent=\"1\""); }
-                    sb.Append(" rank=\"" + Convert.ToString(rk) + "\"");
-                    if (stop) { sb.Append(" stopIfTrue=\"1\""); }
-                    sb.Append("/></conditionalFormatting>");
-                    sheet.AddConditionalFormattingXml(sb.ToString());
+                    string extra = (r.mode == 6 ? " bottom=\"1\"" : "") + (r.rankPct ? " percent=\"1\"" : "")
+                        + " rank=\"" + Convert.ToString(rk) + "\"";
+                    DataTableXlsx.EmitCfRuleXml(sheet, sqref, "top10", dxfId, prio, stop, extra, "");
                 }
-                prio = prio + 1;
-                continue;
+                prio = prio + 1; continue;
             }
 
             if (r.mode == 11 || r.mode == 12) {
                 if (isRow) {
-                    string op = r.mode == 11 ? ">1" : "=1";
                     DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop,
-                        "COUNTIF(" + absColRange + "," + absTopLeft + ")" + op);
+                        "COUNTIF(" + absColRange + "," + absTopLeft + ")" + (r.mode == 11 ? ">1" : "=1"));
                 } else {
-                    string tp = r.mode == 11 ? "duplicateValues" : "uniqueValues";
-                    StringBuilder sb = new StringBuilder();
-                    sb.Append("<conditionalFormatting sqref=\"");
-                    sb.Append(Xlsx.EscAttr(sqref));
-                    sb.Append("\"><cfRule type=\"" + tp + "\"");
-                    if (dxfId >= 0) { sb.Append(" dxfId=\"" + Convert.ToString(dxfId) + "\""); }
-                    sb.Append(" priority=\"" + Convert.ToString(prio) + "\"");
-                    if (stop) { sb.Append(" stopIfTrue=\"1\""); }
-                    sb.Append("/></conditionalFormatting>");
-                    sheet.AddConditionalFormattingXml(sb.ToString());
+                    DataTableXlsx.EmitCfRuleXml(sheet, sqref, r.mode == 11 ? "duplicateValues" : "uniqueValues", dxfId, prio, stop, "", "");
                 }
-                prio = prio + 1;
-                continue;
+                prio = prio + 1; continue;
             }
 
             if (r.mode == 13) {
-                string f = r.rankPct ? ("LEN(TRIM(" + (isRow ? absTopLeft : topLeft) + "))>0")
-                                     : ("LEN(TRIM(" + (isRow ? absTopLeft : topLeft) + "))=0");
-                if (isRow) {
-                    DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop, f);
-                } else {
-                    string tp = r.rankPct ? "notContainsBlanks" : "containsBlanks";
-                    StringBuilder sb = new StringBuilder();
-                    sb.Append("<conditionalFormatting sqref=\"");
-                    sb.Append(Xlsx.EscAttr(sqref));
-                    sb.Append("\"><cfRule type=\"" + tp + "\"");
-                    if (dxfId >= 0) { sb.Append(" dxfId=\"" + Convert.ToString(dxfId) + "\""); }
-                    sb.Append(" priority=\"" + Convert.ToString(prio) + "\"");
-                    if (stop) { sb.Append(" stopIfTrue=\"1\""); }
-                    sb.Append("><formula>" + Xlsx.Esc(f) + "</formula></cfRule></conditionalFormatting>");
-                    sheet.AddConditionalFormattingXml(sb.ToString());
+                string f = "LEN(TRIM(" + (isRow ? absTopLeft : topLeft) + (r.rankPct ? "))>0" : "))=0");
+                if (isRow) { DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop, f); }
+                else {
+                    DataTableXlsx.EmitCfRuleXml(sheet, sqref, r.rankPct ? "notContainsBlanks" : "containsBlanks",
+                        dxfId, prio, stop, "", "<formula>" + Xlsx.Esc(f) + "</formula>");
                 }
-                prio = prio + 1;
-                continue;
+                prio = prio + 1; continue;
             }
 
             if (r.mode == 9) {
@@ -569,65 +514,37 @@ public class DataTableXlsx {
                 string qNeedle = DataTableXlsx.ExcelStrLit(needle);
                 string refCell = isRow ? absTopLeft : topLeft;
                 string f = "NOT(ISERROR(SEARCH(" + qNeedle + "," + refCell + ")))";
-                string tp = "containsText";
-                string opAttr = "containsText";
-                if (r.textOp == 1) {
-                    tp = "notContainsText";
-                    opAttr = "notContains";
-                    f = "ISERROR(SEARCH(" + qNeedle + "," + refCell + "))";
-                } else if (r.textOp == 2) {
-                    tp = "beginsWith";
-                    opAttr = "beginsWith";
-                    f = "LEFT(" + refCell + ",LEN(" + qNeedle + "))=" + qNeedle;
-                } else if (r.textOp == 3) {
-                    tp = "endsWith";
-                    opAttr = "endsWith";
-                    f = "RIGHT(" + refCell + ",LEN(" + qNeedle + "))=" + qNeedle;
+                string tp = "containsText"; string opAttr = "containsText";
+                if (r.textOp == 1) { tp = "notContainsText"; opAttr = "notContains"; f = "ISERROR(SEARCH(" + qNeedle + "," + refCell + "))"; }
+                else if (r.textOp == 2) { tp = "beginsWith"; opAttr = "beginsWith"; f = "LEFT(" + refCell + ",LEN(" + qNeedle + "))=" + qNeedle; }
+                else if (r.textOp == 3) { tp = "endsWith"; opAttr = "endsWith"; f = "RIGHT(" + refCell + ",LEN(" + qNeedle + "))=" + qNeedle; }
+                if (isRow) { DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop, f); }
+                else {
+                    DataTableXlsx.EmitCfRuleXml(sheet, sqref, tp, dxfId, prio, stop,
+                        " operator=\"" + opAttr + "\" text=\"" + Xlsx.EscAttr(needle) + "\"",
+                        "<formula>" + Xlsx.Esc(f) + "</formula>");
                 }
-                if (isRow) {
-                    DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop, f);
-                } else {
-                    StringBuilder sb = new StringBuilder();
-                    sb.Append("<conditionalFormatting sqref=\"");
-                    sb.Append(Xlsx.EscAttr(sqref));
-                    sb.Append("\"><cfRule type=\"" + tp + "\"");
-                    if (dxfId >= 0) { sb.Append(" dxfId=\"" + Convert.ToString(dxfId) + "\""); }
-                    sb.Append(" priority=\"" + Convert.ToString(prio) + "\" operator=\"" + opAttr + "\" text=\"");
-                    sb.Append(Xlsx.EscAttr(needle));
-                    sb.Append("\"");
-                    if (stop) { sb.Append(" stopIfTrue=\"1\""); }
-                    sb.Append("><formula>" + Xlsx.Esc(f) + "</formula></cfRule></conditionalFormatting>");
-                    sheet.AddConditionalFormattingXml(sb.ToString());
-                }
-                prio = prio + 1;
-                continue;
+                prio = prio + 1; continue;
             }
 
             if (r.mode == 14) {
                 int preset = r.threshold >= 1 && r.threshold <= 11 ? r.threshold : 1;
                 List<int> dr = DataTable.PresetRange(preset, DataTable.Today());
                 int noDate = DataTable.NoDate();
-                bool hasLo = dr[0] != noDate;
-                bool hasHi = dr[1] != noDate;
+                bool hasLo = dr[0] != noDate; bool hasHi = dr[1] != noDate;
                 string sLo = hasLo ? Convert.ToString((long)dr[0] + 25569L) : "";
                 string sHi = hasHi ? Convert.ToString((long)dr[1] + 25569L) : "";
-                if (hasLo && hasHi) {
-                    if (isRow) {
-                        DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop,
-                            "AND(" + absTopLeft + ">=" + sLo + "," + absTopLeft + "<=" + sHi + ")");
-                    } else { DataTableXlsx.EmitCellIsRule(sheet, sqref, dxfId, prio, stop, "between", sLo, sHi); }
-                } else if (hasLo) {
+                if (hasLo && hasHi) { DataTableXlsx.EmitBetweenOrCmp(sheet, sqref, dxfId, prio, stop, isRow, absTopLeft, false, sLo, sHi); }
+                else if (hasLo) {
                     if (isRow) { DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop, absTopLeft + ">=" + sLo); }
                     else { DataTableXlsx.EmitCellIsRule(sheet, sqref, dxfId, prio, stop, "greaterThanOrEqual", sLo, ""); }
                 } else if (hasHi) {
                     if (isRow) { DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop, absTopLeft + "<=" + sHi); }
                     else { DataTableXlsx.EmitCellIsRule(sheet, sqref, dxfId, prio, stop, "lessThanOrEqual", sHi, ""); }
                 }
-                prio = prio + 1;
-                continue;
+                prio = prio + 1; continue;
             }
 
-            // mode 3 / 4 / 7 / 8（支持数值、日期序列值、文本等式与整行公式）
             if (dc != null && dc.isDate && (r.mode == 3 || r.mode == 4 || r.mode == 7 || r.mode == 8)) {
                 int dA = (r.text != null && r.text.Length > 0)
                     ? DataTable.ParseDate(r.text, dc.dateOrder)
@@ -635,31 +552,18 @@ public class DataTableXlsx {
                 if (dA == DataTable.NoDate()) { continue; }
                 string sA = Convert.ToString((long)dA + 25569L);
                 if (r.mode == 3 || r.mode == 4) {
-                    string op = r.mode == 3 ? "greaterThan" : "lessThan";
-                    string sym = r.mode == 3 ? ">" : "<";
-                    if (isRow) { DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop, absTopLeft + sym + sA); }
-                    else { DataTableXlsx.EmitCellIsRule(sheet, sqref, dxfId, prio, stop, op, sA, ""); }
+                    if (isRow) { DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop, absTopLeft + (r.mode == 3 ? ">" : "<") + sA); }
+                    else { DataTableXlsx.EmitCellIsRule(sheet, sqref, dxfId, prio, stop, r.mode == 3 ? "greaterThan" : "lessThan", sA, ""); }
                 } else if (r.mode == 8) {
-                    string op = r.rankPct ? "notEqual" : "equal";
-                    string sym = r.rankPct ? "<>" : "=";
-                    if (isRow) { DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop, absTopLeft + sym + sA); }
-                    else { DataTableXlsx.EmitCellIsRule(sheet, sqref, dxfId, prio, stop, op, sA, ""); }
+                    if (isRow) { DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop, absTopLeft + (r.rankPct ? "<>" : "=") + sA); }
+                    else { DataTableXlsx.EmitCellIsRule(sheet, sqref, dxfId, prio, stop, r.rankPct ? "notEqual" : "equal", sA, ""); }
                 } else {
                     int dB = (int)r.valB;
                     if (dB == DataTable.NoDate() || dB == 0) { dB = dA; }
-                    int loD = dA <= dB ? dA : dB;
-                    int hiD = dA <= dB ? dB : dA;
-                    string sLo = Convert.ToString((long)loD + 25569L);
-                    string sHi = Convert.ToString((long)hiD + 25569L);
-                    if (isRow) {
-                        string inExpr = "AND(" + absTopLeft + ">=" + sLo + "," + absTopLeft + "<=" + sHi + ")";
-                        DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop, r.rankPct ? ("NOT(" + inExpr + ")") : inExpr);
-                    } else {
-                        DataTableXlsx.EmitCellIsRule(sheet, sqref, dxfId, prio, stop, r.rankPct ? "notBetween" : "between", sLo, sHi);
-                    }
+                    DataTableXlsx.EmitBetweenOrCmp(sheet, sqref, dxfId, prio, stop, isRow, absTopLeft, r.rankPct,
+                        Convert.ToString((long)Math.Min(dA, dB) + 25569L), Convert.ToString((long)Math.Max(dA, dB) + 25569L));
                 }
-                prio = prio + 1;
-                continue;
+                prio = prio + 1; continue;
             }
 
             if (r.mode == 8) {
@@ -669,30 +573,17 @@ public class DataTableXlsx {
                 string fLit = (isNumT && (dc == null || dc.numeric))
                     ? Xlsx.RealToText(numT)
                     : DataTableXlsx.ExcelStrLit(target.Length > 0 ? target : Convert.ToString(r.threshold));
-                if (isRow) {
-                    DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop, absTopLeft + (r.rankPct ? "<>" : "=") + fLit);
-                } else {
-                    DataTableXlsx.EmitCellIsRule(sheet, sqref, dxfId, prio, stop, r.rankPct ? "notEqual" : "equal", fLit, "");
-                }
-                prio = prio + 1;
-                continue;
+                if (isRow) { DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop, absTopLeft + (r.rankPct ? "<>" : "=") + fLit); }
+                else { DataTableXlsx.EmitCellIsRule(sheet, sqref, dxfId, prio, stop, r.rankPct ? "notEqual" : "equal", fLit, ""); }
+                prio = prio + 1; continue;
             }
 
             if (r.mode == 7) {
                 double a = r.hasReal ? r.valA : (double)r.threshold;
                 double b = r.valB;
-                double lo = a <= b ? a : b;
-                double hi = a <= b ? b : a;
-                string sLo = Xlsx.RealToText(lo);
-                string sHi = Xlsx.RealToText(hi);
-                if (isRow) {
-                    string inExpr = "AND(" + absTopLeft + ">=" + sLo + "," + absTopLeft + "<=" + sHi + ")";
-                    DataTableXlsx.EmitExprRule(sheet, sqref, dxfId, prio, stop, r.rankPct ? ("NOT(" + inExpr + ")") : inExpr);
-                } else {
-                    DataTableXlsx.EmitCellIsRule(sheet, sqref, dxfId, prio, stop, r.rankPct ? "notBetween" : "between", sLo, sHi);
-                }
-                prio = prio + 1;
-                continue;
+                DataTableXlsx.EmitBetweenOrCmp(sheet, sqref, dxfId, prio, stop, isRow, absTopLeft, r.rankPct,
+                    Xlsx.RealToText(Math.Min(a, b)), Xlsx.RealToText(Math.Max(a, b)));
+                prio = prio + 1; continue;
             }
 
             if (r.mode == 3 || r.mode == 4) {
