@@ -146,14 +146,7 @@ public partial class DataTable {
     }
 
     // 程序化在指定锚点打开指定列的表头菜单（走 OverlayHost）。
-    public static void OpenHeaderMenu(DataTableState st, int col, int x, int y) {
-        st.hdrCtxCol = col;
-        st.hdrCtxX = x;
-        st.hdrCtxY = y;
-        st.hitCol = col;
-        DataTable.OpenHdrMenu(st);
-    }
-
+    
     // 页脚汇总单元格点击打开聚合切换菜单（走 OverlayHost）。
     public static void OpenSummaryMenu(DataTableState st, int col, int x, int y) {
         st.sumCtxCol = col;

@@ -60,22 +60,7 @@ public partial class DataTable {
         return vals;
     }
 
-    public static void DrawSparkBars(App app, DataColumn col, List<string> seq,
-    int n, int plotX, int plotY, int plotW, int plotH,
-    double posMax, double negMin, int zeroY,
-    int spark, int sparkNeg) {
-        DataTable.DrawSparkBarsVals(app, col, DataTable.ParseSparkStringSeq(seq, n), n,
-            plotX, plotY, plotW, plotH, posMax, negMin, zeroY, spark, sparkNeg);
-    }
 
-    public static void DrawSparkLine(App app, DataColumn col, List<string> seq,
-    int n, int plotX, int plotY, int plotW, int plotH,
-    double posMax, double negMin, int zeroY,
-    int spark, int sparkNeg) {
-        DataTable.DrawSparkLineScratch(app, col, seq, n, plotX, plotY, plotW, plotH,
-        posMax, negMin, zeroY, spark, sparkNeg,
-        new List<int>(), new List<int>(), new List<int>(), new List<int>());
-    }
 
     public static void DrawSparkLineScratch(App app, DataColumn col, List<string> seq,
     int n, int plotX, int plotY, int plotW, int plotH,

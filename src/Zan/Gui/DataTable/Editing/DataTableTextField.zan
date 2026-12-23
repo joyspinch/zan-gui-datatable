@@ -15,8 +15,8 @@ internal class DataTableTextField : Input {
 
     internal DataTableTextField() {
         this.InitInput("", "");
-        DataTableTextRelay relay = new DataTableTextRelay(this);
-        this.Change.Add(relay.Changed);
+        weak DataTableTextField self = this;
+        this.Change.Add((_) => { if (self != null) { self.CommitText(); } });
     }
 
     internal void Sync(string value) {
@@ -43,10 +43,4 @@ internal class DataTableTextField : Input {
         if (tree != null && tree.TextKey(this, e)) { return; }
         base.OnKeyDown(e);
     }
-}
-
-internal class DataTableTextRelay {
-    private weak DataTableTextField field;
-    internal DataTableTextRelay(DataTableTextField field) { this.field = field; }
-    internal void Changed(Control sender) { if (field != null) { field.CommitText(); } }
 }

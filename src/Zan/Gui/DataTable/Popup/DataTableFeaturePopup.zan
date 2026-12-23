@@ -105,8 +105,8 @@ internal partial class DataTableFeaturePopup : Control {
 
     private void ButtonAt(string key, string text, int action, int argument,
     int x, int y, int w, int h, bool active, string iconName = "") {
-        DataTablePopupButton button = (DataTablePopupButton)Prior(key);
-        if (button == null) { button = new DataTablePopupButton(this, action, argument); button.AddClass("small"); }
+        Button button = (Button)Prior(key);
+        if (button == null) { button = DataTablePopupRelay.MakeButton(this, action, argument); button.AddClass("small"); }
         button.Icon = iconName != null ? iconName : "";
         button.SetText(text);
         if (active) { button.AddClass("primary"); } else { button.RemoveClass("primary"); }
@@ -114,7 +114,7 @@ internal partial class DataTableFeaturePopup : Control {
     }
 
     private void AddRowBtn(Panel row, string text, int action, int arg, int w, bool disabled = false) {
-        DataTablePopupButton btn = new DataTablePopupButton(this, action, arg);
+        Button btn = DataTablePopupRelay.MakeButton(this, action, arg);
         btn.AddClass("small");
         btn.SetText(text);
         btn.Width(w);
@@ -124,8 +124,8 @@ internal partial class DataTableFeaturePopup : Control {
 
     private void IconButtonAt(App app, string key, string iconName, int action, int argument,
     int x, int y, int w, int h, bool active) {
-        DataTablePopupButton button = (DataTablePopupButton)Prior(key);
-        if (button == null) { button = new DataTablePopupButton(this, action, argument); button.AddClass("small"); }
+        Button button = (Button)Prior(key);
+        if (button == null) { button = DataTablePopupRelay.MakeButton(this, action, argument); button.AddClass("small"); }
         string label = argument == 1 ? DataTable.T("Asc", "升序") : DataTable.T("Desc", "降序");
         button.SetText(w >= app.Scale(66) ? label : "");
         button.A11y("button", active ? DataTable.T("Clear sort", "取消排序") : label);
@@ -136,8 +136,8 @@ internal partial class DataTableFeaturePopup : Control {
 
     private void InputAt(string key, string value, string hint, int field,
     int x, int y, int w, int h) {
-        DataTablePopupInput input = (DataTablePopupInput)Prior(key);
-        if (input == null) { input = new DataTablePopupInput(this, field, hint); }
+        Input input = (Input)Prior(key);
+        if (input == null) { input = DataTablePopupRelay.MakeInput(this, field, hint); }
         if (input.GetText() != value) { input.SetText(value); }
         Place(key, input, x, y, w, h);
     }
@@ -146,9 +146,9 @@ internal partial class DataTableFeaturePopup : Control {
 
     private void CheckAt(string key, string text, bool value, int action, int argument,
     int x, int y, int w, int h, bool mixed = false) {
-        DataTablePopupCheck check = (DataTablePopupCheck)Prior(key);
+        Checkbox check = (Checkbox)Prior(key);
         if (check == null) {
-            check = new DataTablePopupCheck(this, action, argument);
+            check = DataTablePopupRelay.MakeCheck(this, action, argument);
             if (key == "select-all" || key == "select-page") { check.SetInlineStyleCss(ValueCheckStyle); }
         }
         check.SetLabel(text);
@@ -175,19 +175,19 @@ internal partial class DataTableFeaturePopup : Control {
         if (kind == 2) {
             int col = rowColumns[index];
             Panel row = Panel.Row(); row.Pad(0); row.Gap(2);
-            DataTablePopupCheck check = new DataTablePopupCheck(this, 20, col);
+            Checkbox check = DataTablePopupRelay.MakeCheck(this, 20, col);
             check.SetLabel(context.columns[col].title);
             check.SetChecked(!(col < st.colHidden.Count && st.colHidden[col]));
             check.Grow(); row.Add(check);
-            DataTablePopupButton left = new DataTablePopupButton(this, 21, col);
+            Button left = DataTablePopupRelay.MakeButton(this, 21, col);
             left.SetText("←"); left.Width(26); row.Add(left);
-            DataTablePopupButton right = new DataTablePopupButton(this, 22, col);
+            Button right = DataTablePopupRelay.MakeButton(this, 22, col);
             right.SetText("→"); right.Width(26); row.Add(right);
             return row;
         }
         if (kind == 3) {
             CfClearItem item = st.cfClearItems[index];
-            DataTablePopupCheck check = new DataTablePopupCheck(this, 30, index);
+            Checkbox check = DataTablePopupRelay.MakeCheck(this, 30, index);
             check.SetLabel(DataTable.CfClearItemLabel(st, context.columns, item));
             check.SetChecked(item.selected);
             return check;
@@ -198,7 +198,7 @@ internal partial class DataTableFeaturePopup : Control {
             ColumnCfRule rule = DataTable.CfItemRule(st, context.columns, item);
             bool enabled = rule == null || !rule.paused;
             Panel row = Panel.Row(); row.Pad(2); row.Gap(4);
-            DataTablePopupCheck enableChk = new DataTablePopupCheck(this, 88, index);
+            Checkbox enableChk = DataTablePopupRelay.MakeCheck(this, 88, index);
             enableChk.SetLabel("");
             enableChk.SetChecked(enabled);
             enableChk.Width(22);
@@ -234,7 +234,7 @@ internal partial class DataTableFeaturePopup : Control {
             string label = rowValues[index];
             int cc = DataTable.ChoiceColorOf(col, label);
             if (col.editorKind == 4) {
-                DataTablePopupCheck check = new DataTablePopupCheck(this, 41, index);
+                Checkbox check = DataTablePopupRelay.MakeCheck(this, 41, index);
                 check.SetLabel(label);
                 check.SetChecked(DataTable.MultiChoiceHas(state.editBuf, label));
                 if (cc == 0) { return check; }
@@ -246,7 +246,7 @@ internal partial class DataTableFeaturePopup : Control {
                 row.Add(check);
                 return row;
             }
-            DataTablePopupButton button = new DataTablePopupButton(this, 40, index);
+            Button button = DataTablePopupRelay.MakeButton(this, 40, index);
             button.SetText(label);
             if (cc == 0) { return button; }
             Panel srow = Panel.Row(); srow.Pad(2); srow.Gap(6);
@@ -259,11 +259,11 @@ internal partial class DataTableFeaturePopup : Control {
         }
         if (st.filterTab == 3 && rulePage == 2 && ruleDraft != null) {
             if (index >= rowValues.Count) { return new Label(""); }
-            DataTablePopupCheck option = new DataTablePopupCheck(this, 26, index);
+            Checkbox option = DataTablePopupRelay.MakeCheck(this, 26, index);
             option.SetLabel(rowValues[index]); option.SetChecked(ruleDraft.IncludesState(rowValues[index]));
             return option;
         }
-        DataTablePopupCheck valueCheck = new DataTablePopupCheck(this, 10, index);
+        Checkbox valueCheck = DataTablePopupRelay.MakeCheck(this, 10, index);
         valueCheck.SetLabel(rowValues[index]);
         valueCheck.SetChecked(!st.filters[column].IsHidden(rowValues[index]));
         valueCheck.SetInlineStyleCss(ValueCheckStyle);
@@ -274,7 +274,7 @@ internal partial class DataTableFeaturePopup : Control {
         DataColumn col = context.columns[state.editCol];
         if (col.editorKind == 2) {
             Calendar calendar = (Calendar)Prior("calendar");
-            if (calendar == null) { DataTablePopupCalendar created = new DataTablePopupCalendar(this); calendar = created; }
+            if (calendar == null) { calendar = DataTablePopupRelay.MakeCalendar(this); }
             int day = DataTable.ParseDate(state.editBuf, col.dateOrder);
             if (day == DataTable.NoDate()) { day = DataTable.Today(); }
             // Keep keyboard navigation and the browsed month across layout passes.

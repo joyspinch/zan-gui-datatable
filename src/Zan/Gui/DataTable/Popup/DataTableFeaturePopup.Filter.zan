@@ -285,8 +285,8 @@ internal partial class DataTableFeaturePopup {
         } else if (state.filterTab == 2) {
             Caption("batch-label", DataTable.T("One condition per line:", "每行一个条件："), p, cy, inner, app.Scale(22));
             cy = cy + app.Scale(22);
-            DataTablePopupArea area = (DataTablePopupArea)Prior("batch");
-            if (area == null) { area = new DataTablePopupArea(this); }
+            TextArea area = (TextArea)Prior("batch");
+            if (area == null) { area = DataTablePopupRelay.MakeArea(this); }
             StringBuilder batchSb = new StringBuilder();
             for (int i = 0; i < state.batchLines.Count; i = i + 1) {
                 if (i > 0) { batchSb.Append("\n"); }
@@ -363,7 +363,7 @@ internal partial class DataTableFeaturePopup {
     private void DateAt(string key, string text, int field, int x, int y, int w, int h) {
         string hint = field == 4 ? DataTable.T("Start date", "开始日期") : DataTable.T("End date", "结束日期");
         ButtonAt(key, text == "" ? hint : text, 27, field, x, y, w, h, false, "calendar");
-        DataTablePopupButton button = (DataTablePopupButton)parts[parts.Count - 1].control;
+        Button button = (Button)parts[parts.Count - 1].control;
         button.A11y("button", hint + " " + text);
     }
 

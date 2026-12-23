@@ -10,54 +10,6 @@ internal class DataTableHeaderPanelCloser {
     internal void Close() { if (popup != null) { popup.CloseFromCustom(); } }
 }
 
-internal class DataTablePopupArea : TextArea {
-    // 按父类种类上报：序列化与自动化以 "TextArea" 识别本控件。
-    public override string Kind() { return "TextArea"; }
-    internal DataTablePopupArea(DataTableFeaturePopup popup) {
-        this.InitTextArea("", "");
-        DataTablePopupRelay relay = new DataTablePopupRelay(popup, 3, 0);
-        this.Change.Add(relay.AreaEdited);
-    }
-}
-
-internal class DataTablePopupButton : Button {
-    // 按父类种类上报：序列化与自动化以 "Button" 识别本控件。
-    public override string Kind() { return "Button"; }
-    internal DataTablePopupButton(DataTableFeaturePopup popup, int action, int argument) {
-        DataTablePopupRelay relay = new DataTablePopupRelay(popup, action, argument);
-        this.Click.Add(relay.Selected);
-    }
-}
-
-internal class DataTablePopupCalendar : Calendar {
-    // 按父类种类上报：序列化与自动化以 "Calendar" 识别本控件。
-    public override string Kind() { return "Calendar"; }
-    internal DataTablePopupCalendar(DataTableFeaturePopup popup) {
-        DataTablePopupRelay relay = new DataTablePopupRelay(popup, 20, 0);
-        this.Confirmed.Add(relay.DateChanged);
-    }
-}
-
-internal class DataTablePopupCheck : Checkbox {
-    // 按父类种类上报：序列化与自动化以 "Checkbox" 识别本控件。
-    public override string Kind() { return "Checkbox"; }
-    internal DataTablePopupCheck(DataTableFeaturePopup popup, int action, int argument) : base(" ") {
-        DataTablePopupRelay relay = new DataTablePopupRelay(popup, action, argument);
-        this.Change.Add(relay.Toggled);
-    }
-}
-
-internal class DataTablePopupInput : Input {
-    // 按父类种类上报：序列化与自动化以 "Input" 识别本控件。
-    public override string Kind() { return "Input"; }
-    internal DataTablePopupInput(DataTableFeaturePopup popup, int field, string hint) {
-        this.InitInput("", hint);
-        this.Clearable = field == 1 || field == 2 || field == 10;
-        DataTablePopupRelay relay = new DataTablePopupRelay(popup, field, 0);
-        this.Change.Add(relay.Edited);
-    }
-}
-
 internal class DataTablePopupPart {
     internal string key;
     internal Control control;
@@ -68,6 +20,37 @@ internal class DataTablePopupPart {
 }
 
 internal class DataTablePopupRelay {
+    internal static TextArea MakeArea(DataTableFeaturePopup popup) {
+        TextArea a = new TextArea();
+        DataTablePopupRelay r = new DataTablePopupRelay(popup, 3, 0);
+        a.Change.Add(r.AreaEdited);
+        return a;
+    }
+    internal static Button MakeButton(DataTableFeaturePopup popup, int action, int argument) {
+        Button b = new Button("");
+        DataTablePopupRelay r = new DataTablePopupRelay(popup, action, argument);
+        b.Click.Add(r.Selected);
+        return b;
+    }
+    internal static Calendar MakeCalendar(DataTableFeaturePopup popup) {
+        Calendar c = new Calendar();
+        DataTablePopupRelay r = new DataTablePopupRelay(popup, 20, 0);
+        c.Confirmed.Add(r.DateChanged);
+        return c;
+    }
+    internal static Checkbox MakeCheck(DataTableFeaturePopup popup, int action, int argument) {
+        Checkbox c = new Checkbox(" ");
+        DataTablePopupRelay r = new DataTablePopupRelay(popup, action, argument);
+        c.Change.Add(r.Toggled);
+        return c;
+    }
+    internal static Input MakeInput(DataTableFeaturePopup popup, int field, string hint) {
+        Input inp = new Input(hint);
+        inp.Clearable = field == 1 || field == 2 || field == 10;
+        DataTablePopupRelay r = new DataTablePopupRelay(popup, field, 0);
+        inp.Change.Add(r.Edited);
+        return inp;
+    }
     private weak DataTableFeaturePopup popup;
     private int action;
     private int argument;

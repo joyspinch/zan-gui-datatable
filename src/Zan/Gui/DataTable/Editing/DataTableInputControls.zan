@@ -6,7 +6,6 @@ namespace Zan.Gui.DataTable;
 
 // Persistent standard controls prepared with the table's visible rows.
 internal class DataTableInputControls {
-    internal List<DataTableCheckSlot> checks = new List<DataTableCheckSlot>();
     internal List<Checkbox> checkPool = new List<Checkbox>();
     internal Dict<string, DataTableInputRegion> regionMap = new Dict<string, DataTableInputRegion>();
     internal Dict<string, DataTableInputRegion> priorRegionMap = new Dict<string, DataTableInputRegion>();
@@ -49,10 +48,4 @@ internal class DataTableInputControls {
     internal Control editor;
     internal string statusText = "";
     internal FilterStrip strip;
-}
-
-internal class DataTableCheckSlot {
-    internal string key;
-    internal Checkbox control;
-    internal DataTableCheckSlot(string key, Checkbox control) { this.key = key; this.control = control; }
 }

@@ -650,14 +650,6 @@ public partial class DataTable {
         return true;
     }
 
-    public static bool RowPassesFilterRow(DataTableState st, List<DataColumn> cols, DataSource src, int row) {
-        if (!st.showFilterRow) { return true; }
-        for (int c = 0; c < cols.Count && c < st.filterRowText.Count; c++) {
-            string q = st.filterRowText[c];
-            if (q != null && q != "" && !DataTable.ContainsCI(DataTable.CellTextRouted(cols, src, row, c), q)) { return false; }
-        }
-        return true;
-    }
 
     // 行是否通过全部逐列筛选（日期预设用调用时的今天日号解析）。
     public static bool RowPasses(DataTableState st, List<DataColumn> cols, DataSource src, int row) {

@@ -187,14 +187,7 @@ public partial class DataTable {
     }
 
     // 把一个文本块按 Excel 语义平铺进槽位×列的矩形（兼容旧签名）。
-    public static int PasteSeg(DataTableState st, List<DataColumn> cols, DataSource src,
-                        List<string> lines, int bw,
-                        int slotR0, int slotR1, int c0, int ncols) {
-        List<List<string>> rows = new List<List<string>>();
-        for (int i = 0; i < lines.Count; i = i + 1) { rows.Add(DataTable.SplitTabs(lines[i])); }
-        return DataTable.PasteSegRows(st, cols, src, rows, bw, slotR0, slotR1, c0, ncols);
-    }
-
+    
     // 从光标处开始向网格粘贴制表符分隔文本（支持 RFC4180 多行引号单元格）。
     // 有选区时按 Excel 语义写入整个选区：块比选区小就
     // 平铺（1x1 块铺满整片），块比选区大则裁剪到选区内；

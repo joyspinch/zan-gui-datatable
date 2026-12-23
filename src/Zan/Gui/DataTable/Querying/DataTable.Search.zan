@@ -48,14 +48,7 @@ public partial class DataTable {
     }
 
     // 数据行 `row` 的任一可查找列命中 `q`（不区分大小写）。
-    public static bool RowHasMatch(List<DataColumn> cols, DataSource src, int row, string q) {
-        for (int c = 0; c < cols.Count; c = c + 1) {
-            if (!DataTable.FindableCol(cols[c])) { continue; }
-            if (DataTable.ContainsCI(DataTable.CellTextRouted(cols, src, row, c), q)) { return true; }
-        }
-        return false;
-    }
-
+    
     // 单元格（数据行 row、列 col）是否命中当前查询。供每帧
     // 的高亮绘制与导航扫描调用——一次子串比较，循环内安全。
     public static bool CellMatches(DataTableState st, List<DataColumn> cols, DataSource src,

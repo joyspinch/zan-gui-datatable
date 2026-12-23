@@ -1,3 +1,5 @@
+using Zan.Gui.Widget;
+using Zan.Gui;
 using System;
 using System.Threading;
 
@@ -494,4 +496,10 @@ public partial class DataTable {
         if (DataTable.sFormulaCacheList != null) { DataTable.sFormulaCacheList.Clear(); }
         Mutex.Unlock(DataTable.sFormulaLock);
     }
+}
+
+// 表达式编译缓存的载体：一组列的编译结果。
+internal class FormulaCacheEntry {
+    public List<DataColumn> cols;
+    public List<DataTable.FormulaExpr> exprs;
 }

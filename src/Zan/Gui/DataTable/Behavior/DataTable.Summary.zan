@@ -695,13 +695,6 @@ public partial class DataTable {
         }
     }
 
-    public static int CfRankAt(DataTableState st, int col, int orderPos) {
-        if (st == null || st.cfRankOffsets == null || st.cfRank == null) { return -1; }
-        if (col < 0 || col >= st.cfRankOffsets.Count || orderPos < 0) { return -1; }
-        int off = st.cfRankOffsets[col];
-        if (off < 0 || off + orderPos >= st.cfRank.Count) { return -1; }
-        return st.cfRank[off + orderPos];
-    }
 
     public static void RankByValue(List<double> vals, List<int> ranks) {
         int n = vals.Count;
@@ -720,17 +713,6 @@ public partial class DataTable {
         }
     }
 
-    public static void RankMerge(List<double> vals, List<int> idx, int lo, int mid, int hi, List<int> tmp) {
-        int i = lo; int j = mid; int k = lo;
-        while (i < mid && j < hi) {
-            if (vals[idx[j]] > vals[idx[i]]) { tmp[k] = idx[j]; j = j + 1; }
-            else { tmp[k] = idx[i]; i = i + 1; }
-            k = k + 1;
-        }
-        while (i < mid) { tmp[k] = idx[i]; i = i + 1; k = k + 1; }
-        while (j < hi) { tmp[k] = idx[j]; j = j + 1; k = k + 1; }
-        for (int p = lo; p < hi; p = p + 1) { idx[p] = tmp[p]; }
-    }
 
     private static List<double> BuildBoundedSortedHeap(List<double> vals, int cap, bool keepLargest) {
         List<double> heap = new List<double>(cap);
