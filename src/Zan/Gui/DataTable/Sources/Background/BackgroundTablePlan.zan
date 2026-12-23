@@ -29,7 +29,7 @@ internal class BackgroundTablePlan {
             column.isDate = original.isDate; column.dateOrder = original.dateOrder; column.dateGroup = original.dateGroup;
             column.isBool = original.isBool; column.boolTrue = original.boolTrue; column.boolFalse = original.boolFalse;
             column.fmt = original.fmt; column.grouped = original.grouped; column.prefix = original.prefix; column.suffix = original.suffix;
-            ColumnCfRule.FromColumn(original).ApplyToColumn(column);
+            column.cfRule = original.cfRule != null ? original.cfRule.Clone() : null;
             this.columns.Add(column);
             ColFilter filter = new ColFilter();
             JsonValue saved = DataTable.FilterToJson(state.filters[c]);

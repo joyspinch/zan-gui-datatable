@@ -299,7 +299,7 @@ public class DataTableXlsx {
         if (rules == null) {
             rules = new List<ColumnCfRule>();
             for (int c = 0; c < cols.Count; c = c + 1) {
-                if (cols[c] != null && !cols[c].cfPaused && cols[c].cfMode != 0) {
+                if (cols[c] != null && cols[c].HasActiveCf()) {
                     rules.Add(ColumnCfRule.FromColumn(cols[c], c));
                 }
             }

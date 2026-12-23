@@ -13,10 +13,13 @@ internal class DataTableTextField : Input {
     internal weak DataTableState state;
     private bool syncing;
 
+    private static void OnSelfChange(Control sender) {
+        if (sender is DataTableTextField) { ((DataTableTextField)sender).CommitText(); }
+    }
+
     internal DataTableTextField() {
         this.InitInput("", "");
-        weak DataTableTextField self = this;
-        this.Change.Add((_) => { if (self != null) { self.CommitText(); } });
+        this.Change.Add(DataTableTextField.OnSelfChange);
     }
 
     internal void Sync(string value) {

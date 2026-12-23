@@ -7,13 +7,6 @@ namespace Zan.Gui.DataTable;
 
 // DataTable 单元格光标键盘导航、选区加选与剪贴板快捷键（Ctrl+C/V/X/A, Ctrl+Shift+C 等）。
 public partial class DataTable {
-    public static bool HandleNavKey(App app, List<DataColumn> cols, DataSource src,
-                             DataTableState st, List<FrameColumn> columns, int visRows,
-                             int dataViewW, int pinnedW, int kc, int emods) {
-        return DataTable.HandleFrameNavKey(cols, src, st, DataTableFrame.ForNavigation(columns, dataViewW, pinnedW),
-            visRows, kc, emods);
-    }
-
     internal static bool HandleFrameNavKey(List<DataColumn> cols, DataSource src, DataTableState st,
     DataTableFrame frame, int visRows, int kc, int emods) {
         if (frame.ColumnCount() == 0) { return false; }

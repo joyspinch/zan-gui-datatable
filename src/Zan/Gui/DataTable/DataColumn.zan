@@ -31,36 +31,8 @@ public class DataColumn {
     public int deriveA;
     public int deriveB;
 
-    // ---- 条件格式 ----
-    public int cfMode;  // 0 无，1 数据条，2 色阶，3..9 比较/文本，10 公式，11/12 重复/唯一，13 空值，14 日期，15 图标集
-    public int cfColor;
-    public int cfColor2;
-    public int cfColor3;
-    public int cfBgColor;
-    public int cfStylePreset;
-    public int cfThreshold;
-    public double cfValA;
-    public double cfValB;
-    public double cfValC;
-    public double cfValD;
-    public bool cfHasReal;
-    public bool cfCustomThresholds;
-    public string cfText;
-    public int cfTextOp;
-    public int cfIconSet;
-    public bool cfRankPct;
-    public bool cfDynamicAvg;
-    public bool cfApplyRow;
-    public bool cfApplyGroup;
-    public bool cfStopIfTrue;
-    public bool cfUsePercentile;
-    public bool cfBarSolid;
-    public bool cfHideText;
-    public bool cfBold;
-    public bool cfItalic;
-    public bool cfStrikeout;
-    public int cfBorderMode;
-    public bool cfPaused;
+    // ---- 条件格式（单一惰性分配热缓存规则实体，未启用列零字段膨胀） ----
+    public ColumnCfRule cfRule;
 
     // ---- 显示格式化 ----
     public int fmt;
@@ -147,35 +119,7 @@ public class DataColumn {
         this.deriveOp = 0;
         this.deriveA = 0;
         this.deriveB = -1;
-        this.cfMode = 0;
-        this.cfColor = 0;
-        this.cfColor2 = 0;
-        this.cfColor3 = 0;
-        this.cfBgColor = 0;
-        this.cfStylePreset = 0;
-        this.cfThreshold = 0;
-        this.cfValA = 0.0;
-        this.cfValB = 0.0;
-        this.cfValC = 0.0;
-        this.cfValD = 0.0;
-        this.cfHasReal = false;
-        this.cfCustomThresholds = false;
-        this.cfText = "";
-        this.cfTextOp = 0;
-        this.cfIconSet = 0;
-        this.cfRankPct = false;
-        this.cfDynamicAvg = false;
-        this.cfApplyRow = false;
-        this.cfApplyGroup = false;
-        this.cfStopIfTrue = false;
-        this.cfUsePercentile = false;
-        this.cfBarSolid = false;
-        this.cfHideText = false;
-        this.cfBold = false;
-        this.cfItalic = false;
-        this.cfStrikeout = false;
-        this.cfBorderMode = 0;
-        this.cfPaused = false;
+        this.cfRule = null;
         this.fmt = 0;
         this.grouped = false;
         this.prefix = "";
@@ -482,48 +426,75 @@ public class DataColumn {
         return c;
     }
 
+    public ColumnCfRule EnsureCf() {
+        if (this.cfRule == null) {
+            this.cfRule = new ColumnCfRule();
+            this.cfRule.columnField = this.field != null ? this.field : "";
+        }
+        return this.cfRule;
+    }
+
+    public bool HasActiveCf() {
+        return this.cfRule != null && !this.cfRule.off && !this.cfRule.paused && this.cfRule.mode != 0;
+    }
+
+    public int CfMode() {
+        return this.HasActiveCf() ? this.cfRule.mode : 0;
+    }
+
     // 省略颜色时在绘制时取当前主题色，切换皮肤和强调色时无需重建列。
     public static DataColumn DataBar(DataColumn c, int color = 0, bool solid = false, bool hideText = false) {
-        c.cfMode = 1;
-        c.cfColor = color;
-        c.cfBarSolid = solid;
-        c.cfHideText = hideText;
+        ColumnCfRule r = c.EnsureCf();
+        r.mode = 1;
+        r.color = color;
+        r.barSolid = solid;
+        r.hideText = hideText;
+        r.InvalidateHotCache();
         return c;
     }
 
     public static DataColumn ColorScale(DataColumn c, int lowColor, int highColor) {
-        c.cfMode = 2;
-        c.cfColor = lowColor;
-        c.cfColor2 = highColor;
-        c.cfColor3 = 0;
+        ColumnCfRule r = c.EnsureCf();
+        r.mode = 2;
+        r.color = lowColor;
+        r.color2 = highColor;
+        r.color3 = 0;
+        r.InvalidateHotCache();
         return c;
     }
 
     public static DataColumn ColorScale3(DataColumn c, int lowColor, int midColor, int highColor) {
-        c.cfMode = 2;
-        c.cfColor = lowColor;
-        c.cfColor3 = midColor;
-        c.cfColor2 = highColor;
+        ColumnCfRule r = c.EnsureCf();
+        r.mode = 2;
+        r.color = lowColor;
+        r.color3 = midColor;
+        r.color2 = highColor;
+        r.InvalidateHotCache();
         return c;
     }
 
     static DataColumn ApplyCf(DataColumn c, int mode, int color, int defPreset) {
-        c.cfMode = mode;
-        c.cfColor = color;
-        if (color == 0 && defPreset > 0 && c.cfStylePreset == 0) { c.cfStylePreset = defPreset; }
+        ColumnCfRule r = c.EnsureCf();
+        r.mode = mode;
+        r.color = color;
+        if (color == 0 && defPreset > 0 && r.stylePreset == 0) { r.stylePreset = defPreset; }
+        r.InvalidateHotCache();
         return c;
     }
     static DataColumn ApplyCfCmp(DataColumn c, int mode, double val, int thr, bool hasReal, int color, int defPreset) {
-        c.cfThreshold = thr; c.cfValA = val; c.cfHasReal = hasReal; c.cfDynamicAvg = false;
+        ColumnCfRule r = c.EnsureCf();
+        r.threshold = thr; r.valA = val; r.hasReal = hasReal; r.dynamicAvg = false;
         return DataColumn.ApplyCf(c, mode, color, defPreset);
     }
     static DataColumn ApplyCfRange(DataColumn c, double lo, double hi, bool invert, int color, int preset) {
-        c.cfValA = lo; c.cfValB = hi; c.cfHasReal = true; c.cfRankPct = invert;
+        ColumnCfRule r = c.EnsureCf();
+        r.valA = lo; r.valB = hi; r.hasReal = true; r.rankPct = invert;
         return DataColumn.ApplyCf(c, 7, color, preset);
     }
     static DataColumn ApplyCfEq(DataColumn c, string target, bool invert, int color, int preset) {
-        c.cfText = target != null ? target : ""; c.cfValA = DataTable.ParseReal(c.cfText);
-        c.cfHasReal = true; c.cfRankPct = invert;
+        ColumnCfRule r = c.EnsureCf();
+        r.text = target != null ? target : ""; r.valA = DataTable.ParseReal(r.text);
+        r.hasReal = true; r.rankPct = invert;
         return DataColumn.ApplyCf(c, 8, color, preset);
     }
 
@@ -531,83 +502,93 @@ public class DataColumn {
     public static DataColumn HighlightGreaterReal(DataColumn c, double threshold, int color = 0) { return DataColumn.ApplyCfCmp(c, 3, threshold, (int)threshold, true, color, 1); }
     public static DataColumn HighlightLess(DataColumn c, int threshold, int color) { return DataColumn.ApplyCfCmp(c, 4, (double)threshold, threshold, false, color, 0); }
     public static DataColumn HighlightLessReal(DataColumn c, double threshold, int color = 0) { return DataColumn.ApplyCfCmp(c, 4, threshold, (int)threshold, true, color, 1); }
-    public static DataColumn HighlightAboveAverage(DataColumn c, int color = 0) { c.cfDynamicAvg = true; return DataColumn.ApplyCf(c, 3, color, 3); }
-    public static DataColumn HighlightBelowAverage(DataColumn c, int color = 0) { c.cfDynamicAvg = true; return DataColumn.ApplyCf(c, 4, color, 1); }
+    public static DataColumn HighlightAboveAverage(DataColumn c, int color = 0) { c.EnsureCf().dynamicAvg = true; return DataColumn.ApplyCf(c, 3, color, 3); }
+    public static DataColumn HighlightBelowAverage(DataColumn c, int color = 0) { c.EnsureCf().dynamicAvg = true; return DataColumn.ApplyCf(c, 4, color, 1); }
     public static DataColumn HighlightBetween(DataColumn c, double lo, double hi, int color = 0) { return DataColumn.ApplyCfRange(c, lo, hi, false, color, 2); }
     public static DataColumn HighlightNotBetween(DataColumn c, double lo, double hi, int color = 0) { return DataColumn.ApplyCfRange(c, lo, hi, true, color, 1); }
     public static DataColumn HighlightEqual(DataColumn c, string target, int color = 0) { return DataColumn.ApplyCfEq(c, target, false, color, 4); }
     public static DataColumn HighlightNotEqual(DataColumn c, string target, int color = 0) { return DataColumn.ApplyCfEq(c, target, true, color, 2); }
     public static DataColumn HighlightContains(DataColumn c, string substr, int color = 0) { return DataColumn.HighlightText(c, 0, substr, color); }
     public static DataColumn HighlightText(DataColumn c, int textOp, string pattern, int color = 0) {
-        c.cfTextOp = textOp >= 0 && textOp <= 3 ? textOp : 0; c.cfText = pattern != null ? pattern : "";
+        ColumnCfRule r = c.EnsureCf();
+        r.textOp = textOp >= 0 && textOp <= 3 ? textOp : 0; r.text = pattern != null ? pattern : "";
         return DataColumn.ApplyCf(c, 9, color, 2);
     }
     public static DataColumn HighlightFormula(DataColumn c, string expr, int stylePreset = 1, int color = 0) {
-        c.cfText = expr != null ? expr : "";
-        if (color == 0 && stylePreset >= 1 && stylePreset <= 6) { c.cfStylePreset = stylePreset; }
+        ColumnCfRule r = c.EnsureCf();
+        r.text = expr != null ? expr : "";
+        if (color == 0 && stylePreset >= 1 && stylePreset <= 6) { r.stylePreset = stylePreset; }
         return DataColumn.ApplyCf(c, 10, color, 1);
     }
     public static DataColumn HighlightDuplicate(DataColumn c, int color = 0) { return DataColumn.ApplyCf(c, 11, color, 1); }
     public static DataColumn HighlightUnique(DataColumn c, int color = 0) { return DataColumn.ApplyCf(c, 12, color, 3); }
     public static DataColumn HighlightBlank(DataColumn c, bool notBlank = false, int color = 0) {
-        c.cfRankPct = notBlank; return DataColumn.ApplyCf(c, 13, color, notBlank ? 4 : 2);
+        c.EnsureCf().rankPct = notBlank; return DataColumn.ApplyCf(c, 13, color, notBlank ? 4 : 2);
     }
     public static DataColumn HighlightDateOccurring(DataColumn c, int datePreset, int color = 0) {
-        c.cfThreshold = datePreset >= 1 && datePreset <= 11 ? datePreset : 1;
+        c.EnsureCf().threshold = datePreset >= 1 && datePreset <= 11 ? datePreset : 1;
         return DataColumn.ApplyCf(c, 14, color, 4);
     }
 
     public static DataColumn IconSet(DataColumn c, int iconSetKind = 0, bool reverse = false, bool hideText = false) {
-        c.cfMode = 15;
-        c.cfIconSet = iconSetKind >= 0 && iconSetKind <= 7 ? iconSetKind : 0;
-        c.cfRankPct = reverse;
-        c.cfHideText = hideText;
+        ColumnCfRule r = c.EnsureCf();
+        r.mode = 15;
+        r.iconSet = iconSetKind >= 0 && iconSetKind <= 7 ? iconSetKind : 0;
+        r.rankPct = reverse;
+        r.hideText = hideText;
+        r.InvalidateHotCache();
         return c;
     }
 
     public static DataColumn IconThresholds(DataColumn c, double t1, double t2, double t3 = 0.0, double t4 = 0.0) {
-        c.cfCustomThresholds = true;
-        c.cfHasReal = true;
-        c.cfValA = t1;
-        c.cfValB = t2;
-        c.cfValC = t3;
-        c.cfValD = t4;
+        ColumnCfRule r = c.EnsureCf();
+        r.hasCustomThresholds = true;
+        r.hasReal = true;
+        r.valA = t1;
+        r.valB = t2;
+        r.valC = t3;
+        r.valD = t4;
         return c;
     }
 
     public static DataColumn CfStyle(DataColumn c, int stylePreset) {
-        c.cfStylePreset = stylePreset >= 0 && stylePreset <= 6 ? stylePreset : 0;
+        ColumnCfRule r = c.EnsureCf();
+        r.stylePreset = stylePreset >= 0 && stylePreset <= 6 ? stylePreset : 0;
+        r.InvalidateHotCache();
         return c;
     }
 
-    public static DataColumn CfEntireRow(DataColumn c, bool applyToRow = true) { c.cfApplyRow = applyToRow; return c; }
+    public static DataColumn CfEntireRow(DataColumn c, bool applyToRow = true) { c.EnsureCf().applyToRow = applyToRow; return c; }
 
-    public static DataColumn CfGroupSummary(DataColumn c, bool applyToGroup = true) { c.cfApplyGroup = applyToGroup; return c; }
+    public static DataColumn CfGroupSummary(DataColumn c, bool applyToGroup = true) { c.EnsureCf().applyToGroup = applyToGroup; return c; }
 
-    public static DataColumn CfStopIfTrue(DataColumn c, bool stop = true) { c.cfStopIfTrue = stop; return c; }
+    public static DataColumn CfStopIfTrue(DataColumn c, bool stop = true) { c.EnsureCf().stopIfTrue = stop; return c; }
 
     public static DataColumn CfPercentile(DataColumn c, bool usePercentile = true) {
-        c.cfUsePercentile = usePercentile;
+        c.EnsureCf().usePercentile = usePercentile;
         return c;
     }
 
-    public static DataColumn CfHideText(DataColumn c, bool hideText = true) { c.cfHideText = hideText; return c; }
+    public static DataColumn CfHideText(DataColumn c, bool hideText = true) { c.EnsureCf().hideText = hideText; return c; }
 
     public static DataColumn CfFont(DataColumn c, bool bold, bool italic = false, bool strikeout = false) {
-        c.cfBold = bold;
-        c.cfItalic = italic;
-        c.cfStrikeout = strikeout;
+        ColumnCfRule r = c.EnsureCf();
+        r.bold = bold;
+        r.italic = italic;
+        r.strikeout = strikeout;
         return c;
     }
 
     public static DataColumn CfBorder(DataColumn c, int borderMode = 1) {
-        c.cfBorderMode = borderMode >= 0 && borderMode <= 2 ? borderMode : 0;
+        c.EnsureCf().borderMode = borderMode >= 0 && borderMode <= 2 ? borderMode : 0;
         return c;
     }
 
     static DataColumn RankRules(DataColumn c, int mode, int countOrPct, int color) {
-        c.cfMode = mode; c.cfRankPct = countOrPct < 0;
-        c.cfThreshold = countOrPct < 0 ? 0 - countOrPct : countOrPct; c.cfColor = color;
+        ColumnCfRule r = c.EnsureCf();
+        r.mode = mode; r.rankPct = countOrPct < 0;
+        r.threshold = countOrPct < 0 ? 0 - countOrPct : countOrPct; r.color = color;
+        r.InvalidateHotCache();
         return c;
     }
     public static DataColumn TopRules(DataColumn c, int countOrPct, int color) { return DataColumn.RankRules(c, 5, countOrPct, color); }

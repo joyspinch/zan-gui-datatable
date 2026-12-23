@@ -120,16 +120,9 @@ public class DataTableState {
     List<double> aggMinR;
     List<double> aggMaxR;
 
-    // ---- 条件格式：过滤集合上每列的 min/max，
-    // 缓存后，数据条/色阶单元格无需每帧扫描即可归一化 ----
-    List<ColumnCfExtents> cfExtents;  // 强类型列条件格式极值实体集合（主表示）
-    List<int> cfMin;  // 兼容视图
-    List<int> cfMax;  // 兼容视图
-    // 与 cfMin/cfMax 范围相同但更精确，使小数列上的
-    // 数据条和色阶归一化时不会坍缩为整数桶。
-    List<double> cfMinR;  // 兼容视图
-    List<double> cfMaxR;  // 兼容视图
-    // Top/Bottom 规则（cfMode 5/6）的降序排名缓存：rankDesc[oi]
+    // ---- 条件格式：过滤集合上每列的极值与分位数（单一强类型表示） ----
+    List<ColumnCfExtents> cfExtents;
+    // Top/Bottom 规则（mode 5/6）的降序排名缓存：rankDesc[oi]
     // = 该行在此列过滤集合中的名次（0 起，值相同并列按先见者高）。
     // 与 min/max 同周期重建（Recompute -> ComputeColStats）。
     List<int> cfRank;
@@ -769,10 +762,6 @@ public class DataTableState {
         this.aggMinR = new List<double>();
         this.aggMaxR = new List<double>();
         this.cfExtents = new List<ColumnCfExtents>();
-        this.cfMin = new List<int>();
-        this.cfMax = new List<int>();
-        this.cfMinR = new List<double>();
-        this.cfMaxR = new List<double>();
         this.cfRank = new List<int>();
         this.cfRankOffsets = new List<int>();
         this.cfOrderPos = null;

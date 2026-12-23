@@ -33,7 +33,7 @@ public class BackgroundOrderPlan {
             DataColumn src = cols[i];
             DataColumn c = this.table.columns[i];
             c.title = src.title; c.dateFmt = src.dateFmt;
-            ColumnCfRule.FromColumn(src).ApplyToColumn(c);
+            c.cfRule = src.cfRule != null ? src.cfRule.Clone() : null;
             c.fmt = src.fmt; c.grouped = src.grouped; c.prefix = src.prefix; c.suffix = src.suffix;
             c.deriveOp = src.deriveOp; c.deriveA = src.deriveA; c.deriveB = src.deriveB;
             c.summaryFmt = src.summaryFmt;
@@ -144,7 +144,6 @@ public class BackgroundOrderPlan {
             st.aggValue = w.aggValue; st.aggReal = w.aggReal;
             st.aggregates = w.aggregates; st.summaryText = w.summaryText;
         }
-        st.cfMin = w.cfMin; st.cfMax = w.cfMax; st.cfMinR = w.cfMinR; st.cfMaxR = w.cfMaxR;
         st.cfExtents = w.cfExtents; st.cfRank = w.cfRank;
         st.cfRankOffsets = w.cfRankOffsets; st.cfOrderPos = w.cfOrderPos;
         st.cfValueCounts = w.cfValueCounts; st.cfAnyRowRule = w.cfAnyRowRule;

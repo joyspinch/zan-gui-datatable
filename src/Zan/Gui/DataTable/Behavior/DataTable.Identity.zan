@@ -64,7 +64,7 @@ public partial class DataTable {
             if (key == null) { key = RowKey.Legacy(row); }
             string canonical = key.Canonical();
             if (st.rowKeyIndex.ContainsKey(canonical)) {
-                st.diagnostics.Add(DataTable.DuplicateKeyDiagnostic(canonical, row));
+                st.diagnostics.Add(new TableDiagnostic(1, "Duplicate DataTable row key: " + canonical, "", row));
             } else { st.rowKeyIndex[canonical] = row; }
             if (!anyStable && !key.IsTemporary() && canonical.Length > 0) { anyStable = true; }
             st.rowKeys.Add(key);

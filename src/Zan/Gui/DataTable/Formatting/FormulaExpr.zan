@@ -39,7 +39,7 @@ public class FormulaExpr {
     string src;
     int pos;
     int depth;
-    List<DataColumn> cols;
+    weak List<DataColumn> cols;
 
     // 标记编译失败并清空已生成的全部 token。
     public void Fail() {
@@ -69,14 +69,18 @@ public class FormulaExpr {
         this.pos = 0;
         this.depth = 0;
         this.cols = cols;
-        this.SkipWs();
-        if (this.pos < this.src.Length && (int)this.src[this.pos] == 61) {
-            if (this.pos + 1 >= this.src.Length || (int)this.src[this.pos + 1] != 61) { this.pos = this.pos + 1; }
+        try {
+            this.SkipWs();
+            if (this.pos < this.src.Length && (int)this.src[this.pos] == 61) {
+                if (this.pos + 1 >= this.src.Length || (int)this.src[this.pos + 1] != 61) { this.pos = this.pos + 1; }
+            }
+            this.ParseExpr();
+            if (this.err) { return; }
+            this.SkipWs();
+            if (this.pos < this.src.Length) { this.Fail(); }
+        } finally {
+            this.cols = null;
         }
-        this.ParseExpr();
-        if (this.err) { return; }
-        this.SkipWs();
-        if (this.pos < this.src.Length) { this.Fail(); }
     }
 
     // 跳过空格与制表符。

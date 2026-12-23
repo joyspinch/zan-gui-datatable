@@ -93,16 +93,12 @@ public partial class DataTable {
         DataTable.TruncListI(st.aggMode, n);
         DataTable.TruncListI(st.aggValue, n);
         DataTable.TruncListI(st.aggValid, n);
-        DataTable.TruncListI(st.cfMin, n);
-        DataTable.TruncListI(st.cfMax, n);
         DataTable.TruncListB(st.colHidden, n);
         DataTable.TruncListI(st.colFreeze, n);
         DataTable.TruncListD(st.aggReal, n);
         DataTable.TruncListD(st.aggSumR, n);
         DataTable.TruncListD(st.aggMinR, n);
         DataTable.TruncListD(st.aggMaxR, n);
-        DataTable.TruncListD(st.cfMinR, n);
-        DataTable.TruncListD(st.cfMaxR, n);
         DataTable.TruncListS(st.summaryText, n);
         if (st.aggregates != null) {
             while (st.aggregates.Count > n) { st.aggregates.RemoveAt(st.aggregates.Count - 1); }
@@ -543,7 +539,7 @@ public partial class DataTable {
         r.deriveOp = c.deriveOp;
         r.deriveA = c.deriveA;
         r.deriveB = c.deriveB;
-        ColumnCfRule.FromColumn(c).ApplyToColumn(r);
+        r.cfRule = c.cfRule != null ? c.cfRule.Clone() : null;
         r.fmt = c.fmt;
         r.grouped = c.grouped;
         r.prefix = c.prefix;

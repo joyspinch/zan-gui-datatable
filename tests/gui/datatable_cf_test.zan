@@ -269,22 +269,22 @@ public class DataTableConditionalFormatTest {
 
         DataTable.DispatchHeaderAction(app, st, cols, src, 0, 77); // HdrActCfDuplicate
         DataTable.EnsureColumnSlots(st, cols);
-        Check(cols[0].cfMode == 11 && cols[0].cfStylePreset == 1, "quick duplicate rule applied on text col");
+        Check(cols[0].CfMode() == 11 && cols[0].cfRule.stylePreset == 1, "quick duplicate rule applied on text col");
 
         DataTable.DispatchHeaderAction(app, st, cols, src, 2, 85); // HdrActCfScale3_0 + 1
         DataTable.EnsureColumnSlots(st, cols);
-        Check(cols[2].cfMode == 2 && cols[2].cfColor3 != 0, "3-color scale applied on numeric col");
+        Check(cols[2].CfMode() == 2 && cols[2].cfRule.color3 != 0, "3-color scale applied on numeric col");
 
         DataTable.DispatchHeaderAction(app, st, cols, src, 2, 96); // HdrActCfIcon0 + 6 (5 Signal Bars)
         DataTable.EnsureColumnSlots(st, cols);
-        Check(cols[2].cfMode == 15 && cols[2].cfIconSet == 6 && !cols[2].cfRankPct, "5-bar icon set applied");
+        Check(cols[2].CfMode() == 15 && cols[2].cfRule.iconSet == 6 && !cols[2].cfRule.rankPct, "5-bar icon set applied");
         DataTable.DispatchHeaderAction(app, st, cols, src, 2, 98); // HdrActCfIconReverse
         DataTable.EnsureColumnSlots(st, cols);
-        Check(cols[2].cfMode == 15 && cols[2].cfRankPct, "icon set reversed");
+        Check(cols[2].CfMode() == 15 && cols[2].cfRule.rankPct, "icon set reversed");
 
         DataTable.DispatchHeaderAction(app, st, cols, src, 0, 81); // HdrActCfClearCol
         DataTable.EnsureColumnSlots(st, cols);
-        Check(cols[0].cfMode == 0 && DataTable.CfEffectiveMode(st, cols[0], 0) == 0, "clear single column rule");
+        Check(cols[0].CfMode() == 0 && DataTable.CfEffectiveMode(st, cols[0], 0) == 0, "clear single column rule");
         Console.WriteLine("cf-header-menu-ok=1");
     }
 
@@ -309,11 +309,8 @@ public class DataTableConditionalFormatTest {
         Check(app.canvas.GetPixel(82, 12) == app.canvas.GetPixel(82, 76), "databar leaves gap before text");
 
         // 3.1 正负双轴零基线数据条 + 线性渐变 vs 纯色填充 + ShowBarOnly (hideText)
-        DataColumn dualGrad = DataColumn.DataBar(DataColumn.Numeric("Delta", 180), DataTable.Rgb(40, 120, 230));
-        dualGrad.cfHideText = true;
-        DataColumn dualSolid = DataColumn.DataBar(DataColumn.Numeric("Delta", 180), DataTable.Rgb(40, 120, 230));
-        dualSolid.cfHideText = true;
-        dualSolid.cfBarSolid = true;
+        DataColumn dualGrad = DataColumn.DataBar(DataColumn.Numeric("Delta", 180), DataTable.Rgb(40, 120, 230), false, true);
+        DataColumn dualSolid = DataColumn.DataBar(DataColumn.Numeric("Delta", 180), DataTable.Rgb(40, 120, 230), true, true);
         int darkBg = unchecked((int)0xFF12161E);
         app.BeginOffscreenFrame();
         try {
@@ -352,10 +349,8 @@ public class DataTableConditionalFormatTest {
             && ((pxMid >> 16) & 255) > (pxMid & 255) + 80 && ((pxMid >> 8) & 255) > (pxMid & 255) + 80
             && ((pxHigh >> 8) & 255) > ((pxHigh >> 16) & 255) + 60, "3-color scale RGB channels");
 
-        DataColumn sigCol = DataColumn.IconSet(DataColumn.Numeric("Sig", 120), 6, false);
-        sigCol.cfHideText = true;
-        DataColumn pieCol = DataColumn.IconSet(DataColumn.Numeric("Pie", 120), 7, false);
-        pieCol.cfHideText = true;
+        DataColumn sigCol = DataColumn.IconSet(DataColumn.Numeric("Sig", 120), 6, false, true);
+        DataColumn pieCol = DataColumn.IconSet(DataColumn.Numeric("Pie", 120), 7, false, true);
         app.BeginOffscreenFrame();
         try {
             app.canvas.FillRect(0, 0, 200, 140, darkBg);
@@ -547,7 +542,7 @@ public class DataTableConditionalFormatTest {
         ClickControl(app, FindPopupCheckbox(fPop, "Stop if true", "命中即停"));
         ClickControl(app, FindPopupButton(fPop, "Apply", "应用"));
         PaintTable(app, table);
-        Check(!st.CfDialogOpen() && cols[1].cfMode == 10 && cols[1].cfStopIfTrue, "Formula rule with StopIfTrue committed");
+        Check(!st.CfDialogOpen() && cols[1].CfMode() == 10 && cols[1].cfRule.stopIfTrue, "Formula rule with StopIfTrue committed");
 
         // 5.3 叠加第二条高亮规则，验证 StopIfTrue 短路、管理器 ↑/↓ 优先级互换与 Paused 暂停开关
         ColumnCfRule secondCost = ColumnCfRule.Create();
@@ -679,7 +674,7 @@ public class DataTableConditionalFormatTest {
         List<DataColumn> vCols = new List<DataColumn>();
         DataColumn vScale = DataColumn.ColorScale3(DataColumn.Real("Metric", 120, 2),
             DataTable.Rgb(220, 60, 60), DataTable.Rgb(240, 220, 60), DataTable.Rgb(60, 190, 100));
-        vScale.cfUsePercentile = true;
+        DataColumn.CfPercentile(vScale, true);
         vCols.Add(vScale);
         VirtualMillionSource vSrc = new VirtualMillionSource();
         DataTableState vst = new DataTableState();

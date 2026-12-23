@@ -1495,7 +1495,7 @@ public class DataTableNestedVisualTreeTest {
         Check(DataTable.FormulaText(cols, src, 0, 0) == "5.00", "replacement repairs invalid formula");
         cols[0].formula = "";
         Check(DataTable.FormulaExprOf(cols, 0) == null, "removed formula is not returned");
-        cols[0].cfMode = 2;
+        DataColumn.ColorScale(cols[0], 0, 0);
         Check(DataTable.CfEffectiveMode(st, cols[0], 0) == 2, "factory rule before menu access");
         List<ColumnCfRule> rules = st.cfRules;
         Check(rules.Count == 2, "deferred rule slots match current columns");
@@ -1504,12 +1504,12 @@ public class DataTableNestedVisualTreeTest {
         rules[1].color = 123;
         cols.Add(DataColumn.Text("C", 80));
         table.Arrange(0, 0, 400, 240);
-        Check(st.cfRules == rules && rules.Count == 3 && cols[0].cfMode == 0 && cols[1].cfColor == 123,
+        Check(st.cfRules == rules && rules.Count == 3 && cols[0].CfMode() == 0 && cols[1].cfRule.color == 123,
             "retained rule list grows, clears factory rule and applies override");
         cols[1] = DataColumn.Text("D", 80);
         rules[1].color = 456;
         DataTable.EnsureColumnSlots(st, cols);
-        Check(cols[1].cfMode == 1 && cols[1].cfColor == 456, "retained rules apply to rebuilt columns");
+        Check(cols[1].CfMode() == 1 && cols[1].cfRule.color == 456, "retained rules apply to rebuilt columns");
         st.cfRules = new List<ColumnCfRule>();
         DataTable.EnsureColumnSlots(st, cols);
         Check(st.cfRules.Count == 3 && st.cfRules != rules, "replacement list is aligned independently");

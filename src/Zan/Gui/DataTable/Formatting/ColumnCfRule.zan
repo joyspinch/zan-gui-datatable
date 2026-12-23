@@ -5,7 +5,7 @@ using System;
 
 namespace Zan.Gui.DataTable;
 
-// DataTable 列级条件格式规则实体。
+// DataTable 列级条件格式规则实体（单一最优路径：主规则与叠加规则统一承载并内置帧热路径零分配缓存）。
 // mode 编码：
 //   0 无
 //   1 数据条 (DataBar；barSolid 控制纯色/水平渐变，hideText=true 仅显示数据条，自动正负双轴零基线)
@@ -179,6 +179,17 @@ public class ColumnCfRule {
 
     public double EffectiveValA() { return this.hasReal ? this.valA : (double)this.threshold; }
 
+    internal bool NeedsDirtyRefresh(ColumnCfRule prev) {
+        int pm = (prev != null && !prev.off) ? prev.mode : 0;
+        int nm = this.off ? 0 : this.mode;
+        if (pm != nm) { return true; }
+        if (nm == 0) { return false; }
+        return prev == null || prev.dynamicAvg != this.dynamicAvg || prev.rankPct != this.rankPct
+            || prev.threshold != this.threshold || prev.paused != this.paused
+            || prev.usePercentile != this.usePercentile || prev.applyToRow != this.applyToRow
+            || prev.hasCustomThresholds != this.hasCustomThresholds;
+    }
+
     internal void ResolveStyleCached(out int fg, out int bg) {
         if (this.cachedStylePreset == this.stylePreset
             && this.cachedStyleColor == this.color
@@ -240,71 +251,14 @@ public class ColumnCfRule {
 
     public void ApplyToColumn(DataColumn c) {
         if (c == null) { return; }
-        c.cfMode = this.mode;
-        c.cfColor = this.color;
-        c.cfColor2 = this.color2;
-        c.cfColor3 = this.color3;
-        c.cfBgColor = this.bgColor;
-        c.cfStylePreset = this.stylePreset;
-        c.cfThreshold = this.threshold;
-        c.cfValA = this.valA;
-        c.cfValB = this.valB;
-        c.cfValC = this.valC;
-        c.cfValD = this.valD;
-        c.cfHasReal = this.hasReal;
-        c.cfCustomThresholds = this.hasCustomThresholds;
-        c.cfText = this.text != null ? this.text : "";
-        c.cfTextOp = this.textOp;
-        c.cfIconSet = this.iconSet;
-        c.cfRankPct = this.rankPct;
-        c.cfDynamicAvg = this.dynamicAvg;
-        c.cfApplyRow = this.applyToRow;
-        c.cfApplyGroup = this.applyToGroup;
-        c.cfStopIfTrue = this.stopIfTrue;
-        c.cfUsePercentile = this.usePercentile;
-        c.cfBarSolid = this.barSolid;
-        c.cfHideText = this.hideText;
-        c.cfBold = this.bold;
-        c.cfItalic = this.italic;
-        c.cfStrikeout = this.strikeout;
-        c.cfBorderMode = this.borderMode;
-        c.cfPaused = this.paused;
+        if (this.off || this.mode == 0) { c.cfRule = null; return; }
+        c.EnsureCf().CopyFrom(this);
     }
 
     public static ColumnCfRule FromColumn(DataColumn c, int colIndex = -1) {
-        ColumnCfRule r = new ColumnCfRule();
+        ColumnCfRule r = (c != null && c.cfRule != null) ? c.cfRule.Clone() : new ColumnCfRule();
         r.column = colIndex;
-        if (c == null) { return r; }
-        r.columnField = c.field != null ? c.field : "";
-        r.mode = c.cfMode;
-        r.color = c.cfColor;
-        r.color2 = c.cfColor2;
-        r.color3 = c.cfColor3;
-        r.bgColor = c.cfBgColor;
-        r.stylePreset = c.cfStylePreset;
-        r.threshold = c.cfThreshold;
-        r.valA = c.cfValA;
-        r.valB = c.cfValB;
-        r.valC = c.cfValC;
-        r.valD = c.cfValD;
-        r.hasReal = c.cfHasReal;
-        r.hasCustomThresholds = c.cfCustomThresholds;
-        r.text = c.cfText != null ? c.cfText : "";
-        r.textOp = c.cfTextOp;
-        r.iconSet = c.cfIconSet;
-        r.rankPct = c.cfRankPct;
-        r.dynamicAvg = c.cfDynamicAvg;
-        r.applyToRow = c.cfApplyRow;
-        r.applyToGroup = c.cfApplyGroup;
-        r.stopIfTrue = c.cfStopIfTrue;
-        r.usePercentile = c.cfUsePercentile;
-        r.barSolid = c.cfBarSolid;
-        r.hideText = c.cfHideText;
-        r.bold = c.cfBold;
-        r.italic = c.cfItalic;
-        r.strikeout = c.cfStrikeout;
-        r.borderMode = c.cfBorderMode;
-        r.paused = c.cfPaused;
+        if (c != null && r.columnField.Length == 0 && c.field != null) { r.columnField = c.field; }
         return r;
     }
 

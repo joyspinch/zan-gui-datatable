@@ -30,36 +30,18 @@ public partial class DataTable {
         while (st.aggSumR.Count < cols.Count) { st.aggSumR.Add(0.0); }
         while (st.aggMinR.Count < cols.Count) { st.aggMinR.Add(0.0); }
         while (st.aggMaxR.Count < cols.Count) { st.aggMaxR.Add(0.0); }
-        while (st.cfMin.Count < cols.Count) { st.cfMin.Add(0); }
-        while (st.cfMax.Count < cols.Count) { st.cfMax.Add(0); }
-        while (st.cfMinR.Count < cols.Count) { st.cfMinR.Add(0.0); }
-        while (st.cfMaxR.Count < cols.Count) { st.cfMaxR.Add(0.0); }
         DataTable.ReconcileCfColumnFields(st, cols);
         List<ColumnCfRule> rules = st.EnsureRuleSlots(cols.Count);
-        // 菜单应用的规则回写到当前列集：列对象可能每帧都被调用方
-        // 重建（新实例），落在实例上的状态会丢，槽位才是持久层。
-        // 槽位只在用户通过菜单设置/清除时变化；mode 0 = 未用菜单，
-        // 列上工厂预设的规则不受影响——除非用户在清除弹窗里显式
-        // 清除过（rule.off）：置位时把规则压成 0，工厂预设不再
-        // 生效。回写使某列的 cfMode 从无到有时置脏——min/max 名次
-        // 缓存按旧规则算的会过期，而 dispatch 帧的 Recompute 早于
-        // 本回写，扫到的还是旧列。
         for (int mc = 0; rules != null && mc < cols.Count; mc = mc + 1) {
             ColumnCfRule rule = rules[mc];
             if (rule.off) {
-                if (cols[mc].cfMode != 0) { st.dirty = true; }
-                cols[mc].cfMode = 0;
-                cols[mc].cfApplyRow = false;
-                cols[mc].cfApplyGroup = false;
-                cols[mc].cfPaused = false;
+                if (cols[mc].HasActiveCf()) { st.dirty = true; }
+                cols[mc].cfRule = null;
             } else if (rule.mode != 0) {
                 if (rule.columnField.Length == 0 && cols[mc].field != null && cols[mc].field.Length > 0) {
                     rule.columnField = cols[mc].field;
                 }
-                if (cols[mc].cfMode != rule.mode || cols[mc].cfDynamicAvg != rule.dynamicAvg
-                    || cols[mc].cfRankPct != rule.rankPct || cols[mc].cfThreshold != rule.threshold
-                    || cols[mc].cfPaused != rule.paused || cols[mc].cfUsePercentile != rule.usePercentile
-                    || cols[mc].cfApplyRow != rule.applyToRow) { st.dirty = true; }
+                if (rule.NeedsDirtyRefresh(cols[mc].cfRule)) { st.dirty = true; }
                 rule.ApplyToColumn(cols[mc]);
             }
         }
@@ -129,7 +111,11 @@ public partial class DataTable {
                         rebound[i] = r;
                     } else { anyMoved = true; }
                 }
-                if (anyMoved || oldRules.Count != cols.Count) { st.cfRules = rebound; st.dirty = true; }
+                if (anyMoved || oldRules.Count != cols.Count) {
+                    oldRules.Clear();
+                    for (int c = 0; c < cols.Count; c = c + 1) { oldRules.Add(rebound[c]); }
+                    st.dirty = true;
+                }
             }
             if (st.cfExtraRules != null && st.cfExtraRules.Count > 0) {
                 int w = 0;

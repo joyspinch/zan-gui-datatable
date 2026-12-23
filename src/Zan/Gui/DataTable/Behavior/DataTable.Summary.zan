@@ -147,7 +147,7 @@ public partial class DataTable {
         if (st == null || !st.virtualRows || cols == null || src == null) { return false; }
         bool anyCf = false;
         for (int c = 0; c < cols.Count; c = c + 1) {
-            if (!cols[c].cfPaused && cols[c].cfMode != 0) { anyCf = true; break; }
+            if (DataTable.ActivePrimaryCf(st, cols[c], c) != null) { anyCf = true; break; }
         }
         if (!anyCf && st.cfExtraRules != null) {
             for (int i = 0; i < st.cfExtraRules.Count; i = i + 1) {
@@ -164,10 +164,6 @@ public partial class DataTable {
     }
 
     internal static void SampleRemoteCfWindow(DataTableState st, List<DataColumn> cols, DataSource src) {
-        st.cfMin.Clear();
-        st.cfMax.Clear();
-        st.cfMinR.Clear();
-        st.cfMaxR.Clear();
         st.cfRank.Clear();
         if (st.cfRankOffsets == null) { st.cfRankOffsets = new List<int>(); }
         st.cfRankOffsets.Clear();
@@ -179,7 +175,8 @@ public partial class DataTable {
         st.cfSampleOriginRow = st.scrollRow;
 
         for (int rc = 0; rc < cols.Count; rc = rc + 1) {
-            if (!cols[rc].cfPaused && cols[rc].cfMode != 0 && cols[rc].cfApplyRow) { st.cfAnyRowRule = true; }
+            ColumnCfRule rpr = DataTable.ActivePrimaryCf(st, cols[rc], rc);
+            if (rpr != null && rpr.applyToRow) { st.cfAnyRowRule = true; }
         }
         if (st.cfExtraRules != null) {
             for (int ei = 0; ei < st.cfExtraRules.Count; ei = ei + 1) {
@@ -197,9 +194,10 @@ public partial class DataTable {
         for (int col = 0; col < cols.Count; col = col + 1) {
             bool needExt = false; bool needQtl = false; bool needRank = false; bool needFreq = false;
             int dummyTop = 0; int dummyBot = 0;
-            if (!cols[col].cfPaused && cols[col].cfMode != 0) {
-                DataTable.AccumCfRuleNeeds(cols[col].cfMode, cols[col].cfDynamicAvg, cols[col].cfCustomThresholds,
-                    cols[col].cfUsePercentile, 0, false, 0,
+            ColumnCfRule pr = DataTable.ActivePrimaryCf(st, cols[col], col);
+            if (pr != null) {
+                DataTable.AccumCfRuleNeeds(pr.mode, pr.dynamicAvg, pr.hasCustomThresholds,
+                    pr.usePercentile, 0, false, 0,
                     ref needExt, ref needQtl, ref needRank, ref needFreq, ref dummyTop, ref dummyBot);
             }
             if (st.cfExtraRules != null) {
@@ -250,10 +248,6 @@ public partial class DataTable {
             ColumnCfExtents ext = new ColumnCfExtents(minI, maxI, mn, mx, avg, anyVals);
             if (samples != null && samples.Count > 0) { DataTable.SortDoubleAsc(samples); ext.PopulateQuantiles(samples); }
             st.cfExtents.Add(ext);
-            st.cfMinR.Add(mn);
-            st.cfMaxR.Add(mx);
-            st.cfMin.Add(minI);
-            st.cfMax.Add(maxI);
             st.cfRankOffsets.Add(-1);
 
             if (needFreq && src != null) {
@@ -488,11 +482,9 @@ public partial class DataTable {
         }
         if (cols != null) {
             for (int c = 0; c < cols.Count; c = c + 1) {
-                DataColumn dc = cols[c];
-                if (!dc.cfPaused && dc.cfMode != 0) {
-                    if (!DataTable.CfModeIsCellLocal(dc.cfMode, dc.cfDynamicAvg, dc.cfApplyRow, dc.cfApplyGroup, dc.cfCustomThresholds)) {
-                        return false;
-                    }
+                ColumnCfRule pr = DataTable.ActivePrimaryCf(st, cols[c], c);
+                if (pr != null && !DataTable.CfModeIsCellLocal(pr.mode, pr.dynamicAvg, pr.applyToRow, pr.applyToGroup, pr.hasCustomThresholds)) {
+                    return false;
                 }
             }
         }
@@ -538,10 +530,6 @@ public partial class DataTable {
     }
 
     private static void ComputeColStatsCore(DataTableState st, List<DataColumn> cols, DataSource src, QueryRequestToken token) {
-        st.cfMin.Clear();
-        st.cfMax.Clear();
-        st.cfMinR.Clear();
-        st.cfMaxR.Clear();
         st.cfRank.Clear();
         if (st.cfRankOffsets == null) { st.cfRankOffsets = new List<int>(); }
         st.cfRankOffsets.Clear();
@@ -550,17 +538,13 @@ public partial class DataTable {
         st.cfAnyRowRule = false;
 
         int n = st.order.Count;
-        List<ColumnCfRule> pRules = st.ExistingRules;
         bool anyRank = false;
         for (int rc = 0; rc < cols.Count; rc = rc + 1) {
-            int rm = cols[rc].cfPaused ? 0 : cols[rc].cfMode;
-            bool rRow = cols[rc].cfApplyRow;
-            if (pRules != null && rc < pRules.Count && (pRules[rc].off || pRules[rc].mode != 0)) {
-                rm = (pRules[rc].off || pRules[rc].paused) ? 0 : pRules[rc].mode;
-                rRow = pRules[rc].applyToRow;
+            ColumnCfRule rpr = DataTable.ActivePrimaryCf(st, cols[rc], rc);
+            if (rpr != null) {
+                if (rpr.mode == 5 || rpr.mode == 6) { anyRank = true; }
+                if (rpr.applyToRow) { st.cfAnyRowRule = true; }
             }
-            if (rm == 5 || rm == 6) { anyRank = true; }
-            if (rm != 0 && rRow) { st.cfAnyRowRule = true; }
         }
         if (st.cfExtraRules != null) {
             for (int ei = 0; ei < st.cfExtraRules.Count; ei = ei + 1) {
@@ -579,24 +563,14 @@ public partial class DataTable {
         st.cfExtents.Clear();
 
         for (int col = 0; col < cols.Count; col = col + 1) {
-            int pm = cols[col].cfPaused ? 0 : cols[col].cfMode;
-            bool pDyn = cols[col].cfDynamicAvg;
-            bool pCust = cols[col].cfCustomThresholds;
-            bool pQtl = cols[col].cfUsePercentile;
-            int pThresh = cols[col].cfThreshold;
-            bool pPct = cols[col].cfRankPct;
-            if (pRules != null && col < pRules.Count && (pRules[col].off || pRules[col].mode != 0)) {
-                pm = (pRules[col].off || pRules[col].paused) ? 0 : pRules[col].mode;
-                pDyn = pRules[col].dynamicAvg;
-                pCust = pRules[col].hasCustomThresholds;
-                pQtl = pRules[col].usePercentile;
-                pThresh = pRules[col].threshold;
-                pPct = pRules[col].rankPct;
-            }
             bool needExt = false; bool needQtl = false; bool needRank = false; bool needFreq = false;
             int maxTopK = 0; int maxBotK = 0;
-            DataTable.AccumCfRuleNeeds(pm, pDyn, pCust, pQtl, pThresh, pPct, n,
-                ref needExt, ref needQtl, ref needRank, ref needFreq, ref maxTopK, ref maxBotK);
+            ColumnCfRule pr = DataTable.ActivePrimaryCf(st, cols[col], col);
+            if (pr != null) {
+                DataTable.AccumCfRuleNeeds(pr.mode, pr.dynamicAvg, pr.hasCustomThresholds,
+                    pr.usePercentile, pr.threshold, pr.rankPct, n,
+                    ref needExt, ref needQtl, ref needRank, ref needFreq, ref maxTopK, ref maxBotK);
+            }
             if (st.cfExtraRules != null) {
                 for (int ei = 0; ei < st.cfExtraRules.Count; ei = ei + 1) {
                     ColumnCfRule er = st.cfExtraRules[ei];
@@ -645,10 +619,6 @@ public partial class DataTable {
             ColumnCfExtents ext = new ColumnCfExtents(minI, maxI, mn, mx, avg, validCnt > 0);
             if (qSamples != null && qSamples.Count > 0) { DataTable.SortDoubleAsc(qSamples); ext.PopulateQuantiles(qSamples); }
             st.cfExtents.Add(ext);
-            st.cfMinR.Add(mn);
-            st.cfMaxR.Add(mx);
-            st.cfMin.Add(minI);
-            st.cfMax.Add(maxI);
 
             if (needRank) {
                 int targetOff = st.cfRank.Count;

@@ -635,7 +635,7 @@ public partial class DataTable {
                     if (st.cfExtents != null && cc < st.cfExtents.Count) {
                         cfLo = st.cfExtents[cc].minReal;
                         cfHi = st.cfExtents[cc].maxReal;
-                    } else if (cc < st.cfMinR.Count) { cfLo = st.cfMinR[cc]; cfHi = st.cfMaxR[cc]; }
+                    }
                     string cellText = src.CellText(rowIdx, cc);
                     if (!DataTableVisualTree.IsCurrentRender(st)) { return; }
                     if (ctx.frameFormulaExprs != null && ctx.frameFormulaExprs[coi] != null && cols[cc].formula.Length > 0) {
