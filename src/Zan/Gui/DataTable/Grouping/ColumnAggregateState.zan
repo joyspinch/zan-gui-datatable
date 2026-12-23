@@ -2,8 +2,9 @@ using Zan.Gui.Widget;
 using Zan.Gui;
 using System.Collections.Generic;
 using System;
+using Zan.Gui.DataTable;
 
-namespace Zan.Gui.DataTable;
+namespace Zan.Gui.DataTable.Grouping;
 
 // 列汇总聚合状态强类型实体（消除 aggMode/aggValue/aggReal/summaryText 平行列表反模式）。
 internal class ColumnAggregateState {

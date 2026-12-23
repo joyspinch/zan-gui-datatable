@@ -1,6 +1,8 @@
 using System;
+using Zan.Gui.DataTable;
+using Zan.Gui.DataTable.Sources.Background;
 
-namespace Zan.Gui.DataTable;
+namespace Zan.Gui.DataTable.Filtering;
 
 // 本次菜单内保留一组完整结果用于缩小搜索。分页列额外保留空搜索首页，仅用于清空。
 internal class FilterValueCache {

@@ -1,8 +1,11 @@
 using System;
 using Zan.Gui;
 using Zan.Gui.Widget;
+using Zan.Gui.DataTable;
+using Zan.Gui.DataTable.Editing;
+using Zan.Gui.DataTable.Visual;
 
-namespace Zan.Gui.DataTable;
+namespace Zan.Gui.DataTable.Filtering;
 
 // 表头和页脚只挂载一处条件条。控件按条件身份复用，不按显示位置复用。
 internal class FilterStrip {

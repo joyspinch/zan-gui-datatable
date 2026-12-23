@@ -1,8 +1,9 @@
 using Zan.Gui.Widget;
 using Zan.Gui;
 using System;
+using Zan.Gui.DataTable;
 
-namespace Zan.Gui.DataTable;
+namespace Zan.Gui.DataTable.Export;
 
 // 后台导出任务。Zan 的委托不能捕获局部变量或绑定 this，线程
 // 入口必须是静态方法——任务本体放在 <see cref="DataTable"/>

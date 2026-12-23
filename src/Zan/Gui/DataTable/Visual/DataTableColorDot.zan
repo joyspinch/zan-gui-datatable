@@ -1,8 +1,9 @@
 using System;
 using Zan.Gui;
 using Zan.Gui.Widget;
+using Zan.Gui.DataTable;
 
-namespace Zan.Gui.DataTable;
+namespace Zan.Gui.DataTable.Visual;
 
 internal class DataTableColorDot : Control {
     public override string Kind() { return "DataTableColorDot"; }

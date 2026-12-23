@@ -2,7 +2,8 @@ using System.Collections.Generic;
 using System;
 using Zan.Gui.Widget;
 using Zan.Gui;
-namespace Zan.Gui.DataTable;
+using Zan.Gui.DataTable;
+namespace Zan.Gui.DataTable.Popup;
 
 internal partial class DataTableFeaturePopup {
     internal class DataTableHeaderPanelCloser {

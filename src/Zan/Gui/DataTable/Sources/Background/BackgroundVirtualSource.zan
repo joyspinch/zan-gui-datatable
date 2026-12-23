@@ -1,5 +1,7 @@
 using System;
 using System.Threading;
+using Zan.Gui.DataTable.Filtering;
+using Zan.Gui.DataTable.Sources.Background;
 
 namespace Zan.Gui.DataTable;
 

@@ -1,7 +1,8 @@
 using System;
 using System.Collections.Generic;
+using Zan.Gui.DataTable;
 
-namespace Zan.Gui.DataTable;
+namespace Zan.Gui.DataTable.Grouping;
 
 // 连续明细只记录排序后的起点。负数表示一个标题槽位，编码为 -1 - 组下标。
 // 顺序访问复用最近一次定位，随机滚动按区间起点二分。

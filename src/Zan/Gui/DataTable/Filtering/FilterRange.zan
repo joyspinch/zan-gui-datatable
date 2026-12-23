@@ -1,7 +1,8 @@
 using System;
 using System.Collections.Generic;
+using Zan.Gui.DataTable;
 
-namespace Zan.Gui.DataTable;
+namespace Zan.Gui.DataTable.Filtering;
 
 // 列菜单只保存两个端点和少量常用状态。后台候选分页时在同一次遍历中取范围。
 internal class FilterRange {

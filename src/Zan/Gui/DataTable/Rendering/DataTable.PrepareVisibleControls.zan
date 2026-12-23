@@ -1,5 +1,6 @@
 using System;
 using Zan.Gui;
+using Zan.Gui.DataTable.Visual;
 
 namespace Zan.Gui.DataTable;
 

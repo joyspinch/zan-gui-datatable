@@ -1,6 +1,7 @@
 using Zan.Gui;
+using Zan.Gui.DataTable;
 
-namespace Zan.Gui.DataTable;
+namespace Zan.Gui.DataTable.Visual;
 
 // 按当前帧的可见列位置索引。普通文本格不占用对象，控件和绘制器分别按需分配。
 internal class PreparedCellRow {

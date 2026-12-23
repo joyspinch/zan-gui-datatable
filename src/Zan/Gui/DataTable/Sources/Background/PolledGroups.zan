@@ -1,6 +1,7 @@
 using System;
+using Zan.Gui.DataTable;
 
-namespace Zan.Gui.DataTable;
+namespace Zan.Gui.DataTable.Sources.Background;
 
 // 文本分组从外到内升序排列，组内才使用用户排序键。
 internal class PolledGroups {

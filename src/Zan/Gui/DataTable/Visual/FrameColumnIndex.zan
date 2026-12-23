@@ -1,7 +1,8 @@
 using System;
 using System.Collections.Generic;
+using Zan.Gui.DataTable;
 
-namespace Zan.Gui.DataTable;
+namespace Zan.Gui.DataTable.Visual;
 
 // 与窗口宽度和滚动无关的列几何。构建后只读，旧输入帧可继续使用自己的索引。
 internal class FrameColumnIndex {

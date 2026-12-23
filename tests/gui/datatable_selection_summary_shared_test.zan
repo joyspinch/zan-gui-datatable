@@ -2,6 +2,7 @@ using System;
 using Zan.Gui;
 using Zan.Gui.Widget;
 using Zan.Gui.DataTable;
+using Zan.Gui.DataTable.Grouping;
 
 namespace Zan.Gui.DataTable;
 

@@ -1,7 +1,8 @@
 using System;
 using Zan.Gui;
+using Zan.Gui.DataTable;
 
-namespace Zan.Gui.DataTable;
+namespace Zan.Gui.DataTable.Visual;
 
 internal partial class DataTableVisualTree {
     AppLoopRegistration menuPreparation;

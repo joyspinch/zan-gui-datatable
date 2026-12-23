@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
+using Zan.Gui.DataTable;
+using Zan.Gui.DataTable.Editing;
+using Zan.Gui.DataTable.Filtering;
 
-namespace Zan.Gui.DataTable;
+namespace Zan.Gui.DataTable.Sources.Background;
 
 // 与 DistinctFiltered 一致，仅取当前筛选结果中的非空值，包括尚未加载的页。
 [ThreadSafe]

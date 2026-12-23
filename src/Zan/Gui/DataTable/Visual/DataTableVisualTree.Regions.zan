@@ -1,7 +1,10 @@
 using System;
 using Zan.Gui;
+using Zan.Gui.DataTable;
+using Zan.Gui.DataTable.Editing;
+using Zan.Gui.DataTable.Filtering;
 
-namespace Zan.Gui.DataTable;
+namespace Zan.Gui.DataTable.Visual;
 
 internal partial class DataTableVisualTree {
     private string[] rowCheckSlotKeys;

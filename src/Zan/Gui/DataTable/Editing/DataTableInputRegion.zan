@@ -1,7 +1,9 @@
 using System;
 using Zan.Gui;
+using Zan.Gui.DataTable;
+using Zan.Gui.DataTable.Visual;
 
-namespace Zan.Gui.DataTable;
+namespace Zan.Gui.DataTable.Editing;
 
 // Persistent input endpoint. Painting belongs to the table; routing belongs to this child.
 internal class DataTableInputRegion : Control {

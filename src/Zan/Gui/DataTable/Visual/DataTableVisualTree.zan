@@ -1,7 +1,9 @@
 using System;
 using Zan.Gui;
+using Zan.Gui.DataTable;
+using Zan.Gui.DataTable.Editing;
 
-namespace Zan.Gui.DataTable;
+namespace Zan.Gui.DataTable.Visual;
 
 // Layout reconciles the desired visible set; Paint only reads its prepared slots.
 internal partial class DataTableVisualTree {

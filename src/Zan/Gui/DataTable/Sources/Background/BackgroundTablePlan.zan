@@ -1,8 +1,9 @@
 using System;
 using System.Threading;
 using Zan.Json;
+using Zan.Gui.DataTable;
 
-namespace Zan.Gui.DataTable;
+namespace Zan.Gui.DataTable.Sources.Background;
 
 // 只保留查询需要的列语义和筛选条件。工作副本没有控件、事件订阅和业务回调。
 internal class BackgroundTablePlan {

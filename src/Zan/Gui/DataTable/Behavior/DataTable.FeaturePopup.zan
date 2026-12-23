@@ -1,6 +1,8 @@
 using System;
 using Zan.Gui;
 using Zan.Gui.Widget;
+using Zan.Gui.DataTable.Editing;
+using Zan.Gui.DataTable.Popup;
 
 namespace Zan.Gui.DataTable;
 

@@ -1,7 +1,8 @@
 using Zan.Gui;
 using Zan.Gui.Widget;
+using Zan.Gui.DataTable;
 
-namespace Zan.Gui.DataTable;
+namespace Zan.Gui.DataTable.Popup;
 
 // Menus retain their callbacks, so the reverse link to table state is weak.
 internal class DataTableMenuSession {

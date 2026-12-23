@@ -1,7 +1,9 @@
 using System;
 using Zan.Gui;
+using Zan.Gui.DataTable;
+using Zan.Gui.DataTable.Visual;
 
-namespace Zan.Gui.DataTable;
+namespace Zan.Gui.DataTable.Editing;
 
 // One prepared layout snapshot for a routed input. Business callbacks may retire it.
 internal class DataTableInputContext {

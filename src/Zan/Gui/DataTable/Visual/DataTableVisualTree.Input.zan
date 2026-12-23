@@ -1,8 +1,10 @@
 using System;
 using Zan.Gui;
 using Zan.Gui.Widget;
+using Zan.Gui.DataTable;
+using Zan.Gui.DataTable.Editing;
 
-namespace Zan.Gui.DataTable;
+namespace Zan.Gui.DataTable.Visual;
 
 internal partial class DataTableVisualTree {
     internal void RouteBody(RoutedEventArgs e) {

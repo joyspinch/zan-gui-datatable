@@ -1,6 +1,7 @@
 using System;
+using Zan.Gui.DataTable;
 
-namespace Zan.Gui.DataTable;
+namespace Zan.Gui.DataTable.Sources.Background;
 
 // 行快照。等宽行按列连续存放字符串引用，避免每行再分配 DataRow 和 List。
 // 不规则行保留各自的实际宽度，防止一条超宽记录将整个快照撑成矩形。

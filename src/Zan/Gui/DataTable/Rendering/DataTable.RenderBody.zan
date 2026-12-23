@@ -2,6 +2,8 @@ using System;
 using Zan.Gui;
 using Zan.Gui.Widget;
 using Zan.Gui.Backend;
+using Zan.Gui.DataTable.Editing;
+using Zan.Gui.DataTable.Visual;
 
 namespace Zan.Gui.DataTable;
 

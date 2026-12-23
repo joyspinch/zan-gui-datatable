@@ -1,7 +1,9 @@
 using System;
 using Zan.Gui;
+using Zan.Gui.DataTable;
+using Zan.Gui.DataTable.Filtering;
 
-namespace Zan.Gui.DataTable;
+namespace Zan.Gui.DataTable.Sources.Background;
 
 // 临时索引只覆盖变更行。以工作表的写入历史容量限制小批次插入排序的开销。
 internal class PolledOrder {

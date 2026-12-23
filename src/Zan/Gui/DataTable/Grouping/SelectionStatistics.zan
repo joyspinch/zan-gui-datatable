@@ -1,8 +1,9 @@
 using Zan.Gui.Widget;
 using Zan.Gui;
 using System;
+using Zan.Gui.DataTable;
 
-namespace Zan.Gui.DataTable;
+namespace Zan.Gui.DataTable.Grouping;
 
 // 小选区逐帧读取。大选区按计算版本和精确的选区边界分帧累加。
 internal class SelectionStatistics {

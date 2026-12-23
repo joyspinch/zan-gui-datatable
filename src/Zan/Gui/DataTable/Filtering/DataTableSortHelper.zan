@@ -1,6 +1,7 @@
 using System;
+using Zan.Gui.DataTable;
 
-namespace Zan.Gui.DataTable;
+namespace Zan.Gui.DataTable.Filtering;
 
 // 无状态颜色打包与稳定归并排序原语：统一承载表格全路径装饰归并、比较器归并与数值排名归并。
 internal static class DataTableSortHelper {

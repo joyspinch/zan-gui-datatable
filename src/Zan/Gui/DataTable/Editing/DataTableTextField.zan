@@ -1,8 +1,10 @@
 using System;
 using Zan.Gui;
 using Zan.Gui.Widget;
+using Zan.Gui.DataTable;
+using Zan.Gui.DataTable.Visual;
 
-namespace Zan.Gui.DataTable;
+namespace Zan.Gui.DataTable.Editing;
 
 internal class DataTableTextField : Input {
     // 按父类种类上报：序列化与自动化以 "Input" 识别本控件。

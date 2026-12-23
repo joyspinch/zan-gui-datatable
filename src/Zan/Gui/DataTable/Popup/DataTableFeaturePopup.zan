@@ -3,8 +3,11 @@ using System.Collections.Generic;
 using System.Text;
 using Zan.Gui;
 using Zan.Gui.Widget;
+using Zan.Gui.DataTable;
+using Zan.Gui.DataTable.Editing;
+using Zan.Gui.DataTable.Visual;
 
-namespace Zan.Gui.DataTable;
+namespace Zan.Gui.DataTable.Popup;
 
 // Feature panels are real trees. OverlayHost owns dismissal, focus and outside input.
 internal partial class DataTableFeaturePopup : Control {

@@ -2,6 +2,7 @@ using System;
 using Zan.Gui;
 using Zan.Gui.Widget;
 using Zan.Gui.Backend;
+using Zan.Gui.DataTable.Popup;
 
 namespace Zan.Gui.DataTable;
 
