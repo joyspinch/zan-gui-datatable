@@ -1,0 +1,133 @@
+using System.Collections.Generic;
+using System;
+using Zan.Gui.Widget;
+using Zan.Gui;
+namespace Zan.Gui.DataTable;
+
+internal partial class DataTableFeaturePopup {
+    internal class DataTableHeaderPanelCloser {
+        private weak DataTableFeaturePopup popup;
+        internal DataTableHeaderPanelCloser(DataTableFeaturePopup popup) { this.popup = popup; }
+        internal void Close() { if (popup != null) { popup.CloseFromCustom(); } }
+    }
+
+    internal class DataTablePopupPart {
+        internal string key;
+        internal Control control;
+        internal Rect rect;
+        internal DataTablePopupPart(string key, Control control, Rect rect) {
+            this.key = key; this.control = control; this.rect = rect;
+        }
+    }
+
+    internal class DataTablePopupRelay {
+        internal static TextArea MakeArea(DataTableFeaturePopup popup) {
+            TextArea a = new TextArea();
+            DataTablePopupRelay r = new DataTablePopupRelay(popup, 3, 0);
+            a.Change.Add(r.AreaEdited);
+            return a;
+        }
+        internal static Button MakeButton(DataTableFeaturePopup popup, int action, int argument) {
+            Button b = new Button("");
+            DataTablePopupRelay r = new DataTablePopupRelay(popup, action, argument);
+            b.Click.Add(r.Selected);
+            return b;
+        }
+        internal static Calendar MakeCalendar(DataTableFeaturePopup popup) {
+            Calendar c = new Calendar();
+            DataTablePopupRelay r = new DataTablePopupRelay(popup, 20, 0);
+            c.Confirmed.Add(r.DateChanged);
+            return c;
+        }
+        internal static Checkbox MakeCheck(DataTableFeaturePopup popup, int action, int argument) {
+            Checkbox c = new Checkbox(" ");
+            DataTablePopupRelay r = new DataTablePopupRelay(popup, action, argument);
+            c.Change.Add(r.Toggled);
+            return c;
+        }
+        internal static Input MakeInput(DataTableFeaturePopup popup, int field, string hint) {
+            Input inp = new Input(hint);
+            inp.Clearable = field == 1 || field == 2 || field == 10;
+            DataTablePopupRelay r = new DataTablePopupRelay(popup, field, 0);
+            inp.Change.Add(r.Edited);
+            return inp;
+        }
+        private weak DataTableFeaturePopup popup;
+        private int action;
+        private int argument;
+        internal DataTablePopupRelay(DataTableFeaturePopup popup, int action, int argument) {
+            this.popup = popup; this.action = action; this.argument = argument;
+        }
+        internal void Selected(Control sender) { if (popup != null) { popup.Execute(action, argument, false); } }
+        internal void Toggled(Control sender) { if (popup != null) { popup.Execute(action, argument, ((Checkbox)sender).IsChecked()); } }
+        internal void Edited(Control sender) { if (popup != null) { popup.TextChanged(action, ((Input)sender).GetText()); } }
+        internal void AreaEdited(Control sender) { if (popup != null) { popup.TextChanged(3, ((TextArea)sender).GetText()); } }
+        internal void RangeChanged(Control sender) {
+            if (popup != null) { popup.RangeChanged((Slider)sender); }
+        }
+        internal void Picked(Control sender) {
+            if (popup == null) { return; }
+            DateTime date = ((Calendar)sender).GetDate();
+            if (date == null) { popup.TextChanged(action, ""); return; }
+            int day = DateTime.DaysFromCivil(date.Year(), date.Month(), date.Day());
+            popup.TextChanged(action, DataTable.FormatDate(day, 0));
+        }
+        internal void DateChanged(Control sender) {
+            if (popup == null || popup.context == null || popup.state == null) { return; }
+            DateTime date = ((Calendar)sender).GetDate();
+            if (date == null) { popup.TextChanged(20, ""); return; }
+            int day = DateTime.DaysFromCivil(date.Year(), date.Month(), date.Day());
+            popup.TextChanged(20, DataTable.FormatDate(day,
+            DataTable.DateStoreFormat(popup.context.columns[popup.state.editCol])));
+        }
+    }
+
+    internal class DataTablePopupRows {
+        private weak DataTableFeaturePopup popup;
+        internal DataTablePopupRows(DataTableFeaturePopup popup) { this.popup = popup; }
+        internal Control Build(int index) { return popup != null ? popup.BuildRow(index) : new Label(""); }
+    }
+
+    internal class DataTablePopupVisual : Control {
+        public override string Kind() { return "DataTablePopupVisual"; }
+        private weak DataTableFeaturePopup popup;
+        internal DataTablePopupVisual(DataTableFeaturePopup popup) { this.InitControl("datatable-feature-visual"); this.popup = popup; }
+        public override void OnPaint(App app) {
+            if (popup == null || popup.state == null) { return; }
+            if (popup.kind == 5) { DataTable.RenderChart(app, bx, by, bw, bh, popup.state); }
+            else { DataTable.RenderExportUi(app, bx, by, bw, bh, popup.state); }
+        }
+    }
+
+    // 窗口高度不足时保留底部操作区。沿用 ScrollColumn 的裁剪、滚动和键盘焦点跟随。
+    internal class FilterPopupScroll : ScrollColumn {
+        internal List<DataTablePopupPart> fields = new List<DataTablePopupPart>();
+        internal int top;
+        internal int extent;
+        private int page = -1;
+
+        internal void Begin(int key, int start, int height) {
+            if (page != key) {
+                this.StopScrollAnimation();
+                scrollY = 0;
+                page = key;
+            }
+            top = start;
+            extent = height;
+            fields.Clear();
+        }
+
+        public override void Arrange(int x, int y, int w, int h) {
+            bx = x; by = y; bw = w; bh = h;
+            scrollExtentX = w;
+            scrollExtent = Math.Max(h, extent);
+            scrollY = Math.Max(0, Math.Min(scrollY, scrollExtent - h));
+            int origin = y - top - scrollY;
+            for (int i = 0; i < fields.Count; i++) {
+                DataTablePopupPart part = fields[i];
+                Rect r = part.rect;
+                part.control.Arrange(x + r.x, origin + r.y, r.width, r.height);
+            }
+        }
+    }
+}
