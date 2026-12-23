@@ -37,15 +37,9 @@ public class DataTableControl : DataTableHostBase {
     protected override DataSource HostSource() { return this.source; }
     protected override DataTableState HostState() { return this.state; }
 
-    public List<DataColumn> Columns {
-        get { return this.columns; }
-        set { this.Bind(value, this.source); }
-    }
+    public List<DataColumn> Columns { get { return this.columns; } set { this.Bind(value, this.source); } }
 
-    public DataSource ItemsSource {
-        get { return this.source; }
-        set { this.Bind(this.columns, value); }
-    }
+    public DataSource ItemsSource { get { return this.source; } set { this.Bind(this.columns, value); } }
 
     public DataTableState TableState {
         get { return this.state; }

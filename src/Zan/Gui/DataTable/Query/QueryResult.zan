@@ -109,8 +109,6 @@ public class QueryResult {
     int ServerRevision() { return this.serverRevision; }
     // 本页起始行索引。
     int Start() { return this.start; }
-    // 请求的页大小。
-    int RequestedCount() { return this.requestedCount; }
     // 请求使用的续页 token。
     string Cursor() { return this.cursor; }
     // 实际返回行数。

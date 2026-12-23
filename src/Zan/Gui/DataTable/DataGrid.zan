@@ -48,14 +48,9 @@ public class DataGrid<T> : DataTableHostBase {
     protected override DataTableState HostState() { return this.st; }
     protected override void BeforePrepareVisualTree() { this.SyncDescs(); }
 
-    public List<GridColumn<T>> Columns {
-        get { return this.gcols; }
-    }
+    public List<GridColumn<T>> Columns { get { return this.gcols; } }
 
-    public List<T> ItemsSource {
-        get { return this.data; }
-        set { this.Bind(value); }
-    }
+    public List<T> ItemsSource { get { return this.data; } set { this.Bind(value); } }
 
     public GridKey<T> KeySelector {
         get { return this.source.key; }

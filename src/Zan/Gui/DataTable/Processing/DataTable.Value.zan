@@ -421,21 +421,10 @@ public partial class DataTable {
     }
 
     // 月份的英文三字母缩写（Jan..Dec）；越界为空串。
-    public static string MonthAbbr(int m) {
-        if (m == 1) { return "Jan"; }
-        if (m == 2) { return "Feb"; }
-        if (m == 3) { return "Mar"; }
-        if (m == 4) { return "Apr"; }
-        if (m == 5) { return "May"; }
-        if (m == 6) { return "Jun"; }
-        if (m == 7) { return "Jul"; }
-        if (m == 8) { return "Aug"; }
-        if (m == 9) { return "Sep"; }
-        if (m == 10) { return "Oct"; }
-        if (m == 11) { return "Nov"; }
-        if (m == 12) { return "Dec"; }
-        return "";
-    }
+    static readonly string[] s_months = new string[] {
+        "", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+    };
+    public static string MonthAbbr(int m) { return (m >= 1 && m <= 12) ? DataTable.s_months[m] : ""; }
 
     // 按 `dateGroup` 对日期单元格分组的分桶标签：
     // 0 = 精确到日，1 = 年，2 = 年月，3 = 季度，4 = 星期。
@@ -453,16 +442,10 @@ public partial class DataTable {
     }
 
     // 星期几的英文名（Sunday..Saturday）；越界为空串。
-    public static string DayName(int dow) {
-        if (dow == 0) { return "Sunday"; }
-        if (dow == 1) { return "Monday"; }
-        if (dow == 2) { return "Tuesday"; }
-        if (dow == 3) { return "Wednesday"; }
-        if (dow == 4) { return "Thursday"; }
-        if (dow == 5) { return "Friday"; }
-        if (dow == 6) { return "Saturday"; }
-        return "";
-    }
+    static readonly string[] s_days = new string[] {
+        "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"
+    };
+    public static string DayName(int dow) { return (dow >= 0 && dow < 7) ? DataTable.s_days[dow] : ""; }
 
     // 在一串数字中插入千位分隔符。若字符串
     // 含有任何非数字字符则保持原样（以免破坏非数值单元格）。

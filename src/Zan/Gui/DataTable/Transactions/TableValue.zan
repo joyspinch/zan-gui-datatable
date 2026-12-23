@@ -35,8 +35,6 @@ public class TableValue {
     string AsText() { return this.text; }
     // 整数字段（kind=2/5 有效）。
     int AsInt() { return this.integer; }
-    // 实数字段（kind=3 有效）。
-    double AsReal() { return this.real; }
     // 布尔字段（kind=4 有效）。
     bool AsBool() { return this.truth; }
 

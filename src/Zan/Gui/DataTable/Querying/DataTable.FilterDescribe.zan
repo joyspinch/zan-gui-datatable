@@ -13,33 +13,23 @@ public partial class DataTable {
 
     // 比较运算符的符号（cmpMode 1..8；9/10 由 is empty/not empty 单独表达）。
     // 编号对齐 ColFilter 注释：1 >，2 >=，3 <，4 <=，5 =，6 <>，7 介于，8 不介于。
+    static readonly string[] s_cmpOpSyms = new string[] { "", ">", ">=", "<", "<=", "=", "<>" };
+    static readonly string[] s_presetEn = new string[] {
+        "", "Today", "Yesterday", "This week", "Last 7d", "This month",
+        "Last 30d", "Quarter", "This year", "YTD", "Past", "Future"
+    };
+    static readonly string[] s_presetZh = new string[] {
+        "", "今天", "昨天", "本周", "近 7 天", "本月",
+        "近 30 天", "本季度", "今年", "年初至今", "过去", "未来"
+    };
     public static string CmpOpText(int cmpMode) {
-        if (cmpMode == 1) { return ">"; }
-        if (cmpMode == 2) { return ">="; }
-        if (cmpMode == 3) { return "<"; }
-        if (cmpMode == 4) { return "<="; }
-        if (cmpMode == 5) { return "="; }
-        if (cmpMode == 6) { return "<>"; }
+        if (cmpMode >= 1 && cmpMode <= 6) { return DataTable.s_cmpOpSyms[cmpMode]; }
         if (cmpMode == 7) { return DataTable.T("between", "介于"); }
         if (cmpMode == 8) { return DataTable.T("not between", "不介于"); }
         return "";
     }
-
-    // 日期预设的短标签（datePreset 1..11，与 Rules 页芯片一致；
-    // 键与 FilterUI 芯片文案共用，语言包里一份译文两处生效）。
     public static string DatePresetText(int preset) {
-        if (preset == 1) { return DataTable.T("Today", "今天"); }
-        if (preset == 2) { return DataTable.T("Yesterday", "昨天"); }
-        if (preset == 3) { return DataTable.T("This week", "本周"); }
-        if (preset == 4) { return DataTable.T("Last 7d", "近 7 天"); }
-        if (preset == 5) { return DataTable.T("This month", "本月"); }
-        if (preset == 6) { return DataTable.T("Last 30d", "近 30 天"); }
-        if (preset == 7) { return DataTable.T("Quarter", "本季度"); }
-        if (preset == 8) { return DataTable.T("This year", "今年"); }
-        if (preset == 9) { return DataTable.T("YTD", "年初至今"); }
-        if (preset == 10) { return DataTable.T("Past", "过去"); }
-        if (preset == 11) { return DataTable.T("Future", "未来"); }
-        return "";
+        return (preset >= 1 && preset <= 11) ? DataTable.T(DataTable.s_presetEn[preset], DataTable.s_presetZh[preset]) : "";
     }
 
     // Top-N 模式的短标签（topMode 5/6；带 N 的四种
@@ -167,23 +157,16 @@ public partial class DataTable {
 
     // 单个条件的短文本，如 `region = EU`、`price > 100`、
     // `name contains a`；op 编号与 FilterCondition 的 0–11 一致。
+    static readonly string[] s_condBinarySyms = new string[] { "", " = ", " <> ", " > ", " >= ", " < ", " <= " };
     public static string DescribeCondition(FilterCondition c) {
-        string f = c.Field();
-        string a = c.ValueA();
-        string b = c.ValueB();
-        int op = c.Op();
+        string f = c.Field(); string a = c.ValueA(); int op = c.Op();
+        if (op >= 1 && op <= 6) { return f + DataTable.s_condBinarySyms[op] + a; }
+        if (op == 0) { return f + " " + DataTable.T("contains", "包含") + " " + a; }
+        if (op == 7) { return f + " " + DataTable.T("between", "介于") + " " + a + ".." + c.ValueB(); }
         if (op == 8) { return f + " " + DataTable.T("is empty", "为空"); }
         if (op == 9) { return f + " " + DataTable.T("not empty", "非空"); }
-        if (op == 0) { return f + " " + DataTable.T("contains", "包含") + " " + a; }
         if (op == 10) { return f + " " + DataTable.T("starts", "开头为") + " " + a; }
         if (op == 11) { return f + " " + DataTable.T("ends", "结尾为") + " " + a; }
-        if (op == 1) { return f + " = " + a; }
-        if (op == 2) { return f + " <> " + a; }
-        if (op == 3) { return f + " > " + a; }
-        if (op == 4) { return f + " >= " + a; }
-        if (op == 5) { return f + " < " + a; }
-        if (op == 6) { return f + " <= " + a; }
-        if (op == 7) { return f + " " + DataTable.T("between", "介于") + " " + a + ".." + b; }
         return f;
     }
 }

@@ -617,21 +617,4 @@ public partial class DataTable {
         return DateTime.FloorMod(days + 4, 7);
     }
 
-    // 分组排序归并的一趟合并（比较走 CmpGroupRow）。
-    public static void MergeGrp(DataTableState st, List<DataColumn> cols, DataSource src,
-                         int lo, int mid, int hi, List<int> tmp) {
-        int i = lo;
-        int j = mid;
-        int k = lo;
-        while (i < mid && j < hi) {
-            if (DataTable.CmpGroupRow(st, cols, src, st.order[i], st.order[j]) <= 0) {
-                tmp[k] = st.order[i]; i = i + 1;
-            } else { tmp[k] = st.order[j]; j = j + 1; }
-            k = k + 1;
-        }
-        while (i < mid) { tmp[k] = st.order[i]; i = i + 1; k = k + 1; }
-        while (j < hi) { tmp[k] = st.order[j]; j = j + 1; k = k + 1; }
-        int p = lo;
-        while (p < hi) { st.order[p] = tmp[p]; p = p + 1; }
-    }
 }

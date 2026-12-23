@@ -20,14 +20,9 @@ public class CardDetail : DetailProvider {
     // 创建空卡片，随后用 Add() 链式填充。
     public static CardDetail Of() { return new CardDetail(); }
 
-    public List<CardDetailItem> Items {
-        get { return this.items; }
-    }
+    public List<CardDetailItem> Items { get { return this.items; } }
 
-    public int MaxSlots {
-        get { return this.maxSlots; }
-        set { this.maxSlots = value; }
-    }
+    public int MaxSlots { get { return this.maxSlots; } set { this.maxSlots = value; } }
 
     // 装配一对标签/值。
     public void Add(string label, string value) { CardDetailItem it = new CardDetailItem(label, value); this.items.Add(it); }

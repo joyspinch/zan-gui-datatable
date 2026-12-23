@@ -19,8 +19,6 @@ public class DataPageCache {
         this.entries = new List<DataPageCacheEntry>();
     }
 
-    // 缓存字节预算。
-    int ByteBudget() { return this.byteBudget; }
     // 当前占用字节数。
     int Bytes() { return this.bytes; }
     // 缓存的页数。

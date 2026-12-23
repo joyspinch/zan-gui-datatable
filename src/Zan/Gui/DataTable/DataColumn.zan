@@ -221,95 +221,41 @@ public class DataColumn {
     }
 
     // ---- 声明式属性（支持 new DataColumn { Title = ..., Width = ..., ... }） ----
-    public string Title {
-        get { return this.title; }
-        set { this.title = value != null ? value : ""; }
-    }
+    public string Title { get { return this.title; } set { this.title = value != null ? value : ""; } }
 
-    public int Width {
-        get { return this.width; }
-        set { this.width = value; }
-    }
+    public int Width { get { return this.width; } set { this.width = value; } }
 
-    public string ColumnKey {
-        get { return this.field; }
-        set { this.field = value != null ? value : ""; }
-    }
+    public string ColumnKey { get { return this.field; } set { this.field = value != null ? value : ""; } }
 
-    public int CellType {
-        get { return this.cellType; }
-        set { this.cellType = value; }
-    }
+    public int CellType { get { return this.cellType; } set { this.cellType = value; } }
 
-    public int Alignment {
-        get { return this.align; }
-        set { this.align = value; }
-    }
+    public int Alignment { get { return this.align; } set { this.align = value; } }
 
-    public bool IsSortable {
-        get { return this.sortable; }
-        set { this.sortable = value; }
-    }
+    public bool IsSortable { get { return this.sortable; } set { this.sortable = value; } }
 
-    public bool IsFilterable {
-        get { return this.filterable; }
-        set { this.filterable = value; }
-    }
+    public bool IsFilterable { get { return this.filterable; } set { this.filterable = value; } }
 
-    public bool IsResizable {
-        get { return this.resizable; }
-        set { this.resizable = value; }
-    }
+    public bool IsResizable { get { return this.resizable; } set { this.resizable = value; } }
 
-    public bool IsEditable {
-        get { return this.editable; }
-        set { this.editable = value; }
-    }
+    public bool IsEditable { get { return this.editable; } set { this.editable = value; } }
 
-    public bool IsNumeric {
-        get { return this.numeric; }
-        set { this.numeric = value; }
-    }
+    public bool IsNumeric { get { return this.numeric; } set { this.numeric = value; } }
 
-    public bool IsBool {
-        get { return this.isBool; }
-        set { this.isBool = value; }
-    }
+    public bool IsBool { get { return this.isBool; } set { this.isBool = value; } }
 
-    public bool IsDate {
-        get { return this.isDate; }
-        set { this.isDate = value; }
-    }
+    public bool IsDate { get { return this.isDate; } set { this.isDate = value; } }
 
-    public int Freeze {
-        get { return this.freeze; }
-        set { this.freeze = value; }
-    }
+    public int Freeze { get { return this.freeze; } set { this.freeze = value; } }
 
-    public string BandPath {
-        get { return this.band; }
-        set { this.band = value != null ? value : ""; }
-    }
+    public string BandPath { get { return this.band; } set { this.band = value != null ? value : ""; } }
 
-    public string Description {
-        get { return this.description; }
-        set { this.description = value != null ? value : ""; }
-    }
+    public string Description { get { return this.description; } set { this.description = value != null ? value : ""; } }
 
-    public int SummaryKind {
-        get { return this.summary; }
-        set { this.summary = value; }
-    }
+    public int SummaryKind { get { return this.summary; } set { this.summary = value; } }
 
-    public string SummaryFormat {
-        get { return this.summaryFmt; }
-        set { this.summaryFmt = value != null ? value : ""; }
-    }
+    public string SummaryFormat { get { return this.summaryFmt; } set { this.summaryFmt = value != null ? value : ""; } }
 
-    public CellRenderer CellRenderer {
-        get { return this.renderer; }
-        set { this.renderer = value; }
-    }
+    public CellRenderer CellRenderer { get { return this.renderer; } set { this.renderer = value; } }
 
     public CellEditor CellEditor {
         get { return this.editor; }
@@ -326,20 +272,11 @@ public class DataColumn {
         }
     }
 
-    public string SlotName {
-        get { return this.slot; }
-        set { this.slot = value != null ? value : ""; }
-    }
+    public string SlotName { get { return this.slot; } set { this.slot = value != null ? value : ""; } }
 
-    public CellValidator Validator {
-        get { return this.validator; }
-        set { this.validator = value; }
-    }
+    public CellValidator Validator { get { return this.validator; } set { this.validator = value; } }
 
-    public CustomSummaryProvider CustomSummary {
-        get { return this.customSummary; }
-        set { this.customSummary = value; }
-    }
+    public CustomSummaryProvider CustomSummary { get { return this.customSummary; } set { this.customSummary = value; } }
 
     public string FieldName() { return this.field; }
 
@@ -570,158 +507,54 @@ public class DataColumn {
         return c;
     }
 
-    public static DataColumn HighlightGreater(DataColumn c, int threshold, int color) {
-        c.cfMode = 3;
-        c.cfThreshold = threshold;
-        c.cfValA = (double)threshold;
-        c.cfHasReal = false;
-        c.cfDynamicAvg = false;
+    static DataColumn ApplyCf(DataColumn c, int mode, int color, int defPreset) {
+        c.cfMode = mode;
         c.cfColor = color;
+        if (color == 0 && defPreset > 0 && c.cfStylePreset == 0) { c.cfStylePreset = defPreset; }
         return c;
     }
-
-    public static DataColumn HighlightGreaterReal(DataColumn c, double threshold, int color = 0) {
-        c.cfMode = 3;
-        c.cfValA = threshold;
-        c.cfThreshold = (int)threshold;
-        c.cfHasReal = true;
-        c.cfDynamicAvg = false;
-        c.cfColor = color;
-        if (color == 0 && c.cfStylePreset == 0) { c.cfStylePreset = 1; }
-        return c;
+    static DataColumn ApplyCfCmp(DataColumn c, int mode, double val, int thr, bool hasReal, int color, int defPreset) {
+        c.cfThreshold = thr; c.cfValA = val; c.cfHasReal = hasReal; c.cfDynamicAvg = false;
+        return DataColumn.ApplyCf(c, mode, color, defPreset);
+    }
+    static DataColumn ApplyCfRange(DataColumn c, double lo, double hi, bool invert, int color, int preset) {
+        c.cfValA = lo; c.cfValB = hi; c.cfHasReal = true; c.cfRankPct = invert;
+        return DataColumn.ApplyCf(c, 7, color, preset);
+    }
+    static DataColumn ApplyCfEq(DataColumn c, string target, bool invert, int color, int preset) {
+        c.cfText = target != null ? target : ""; c.cfValA = DataTable.ParseReal(c.cfText);
+        c.cfHasReal = true; c.cfRankPct = invert;
+        return DataColumn.ApplyCf(c, 8, color, preset);
     }
 
-    public static DataColumn HighlightLess(DataColumn c, int threshold, int color) {
-        c.cfMode = 4;
-        c.cfThreshold = threshold;
-        c.cfValA = (double)threshold;
-        c.cfHasReal = false;
-        c.cfDynamicAvg = false;
-        c.cfColor = color;
-        return c;
-    }
-
-    public static DataColumn HighlightLessReal(DataColumn c, double threshold, int color = 0) {
-        c.cfMode = 4;
-        c.cfValA = threshold;
-        c.cfThreshold = (int)threshold;
-        c.cfHasReal = true;
-        c.cfDynamicAvg = false;
-        c.cfColor = color;
-        if (color == 0 && c.cfStylePreset == 0) { c.cfStylePreset = 1; }
-        return c;
-    }
-
-    public static DataColumn HighlightAboveAverage(DataColumn c, int color = 0) {
-        c.cfMode = 3;
-        c.cfDynamicAvg = true;
-        c.cfColor = color;
-        if (color == 0 && c.cfStylePreset == 0) { c.cfStylePreset = 3; }
-        return c;
-    }
-
-    public static DataColumn HighlightBelowAverage(DataColumn c, int color = 0) {
-        c.cfMode = 4;
-        c.cfDynamicAvg = true;
-        c.cfColor = color;
-        if (color == 0 && c.cfStylePreset == 0) { c.cfStylePreset = 1; }
-        return c;
-    }
-
-    public static DataColumn HighlightBetween(DataColumn c, double lo, double hi, int color = 0) {
-        c.cfMode = 7;
-        c.cfValA = lo;
-        c.cfValB = hi;
-        c.cfHasReal = true;
-        c.cfRankPct = false;
-        c.cfColor = color;
-        if (color == 0 && c.cfStylePreset == 0) { c.cfStylePreset = 2; }
-        return c;
-    }
-
-    public static DataColumn HighlightNotBetween(DataColumn c, double lo, double hi, int color = 0) {
-        c.cfMode = 7;
-        c.cfValA = lo;
-        c.cfValB = hi;
-        c.cfHasReal = true;
-        c.cfRankPct = true;
-        c.cfColor = color;
-        if (color == 0 && c.cfStylePreset == 0) { c.cfStylePreset = 1; }
-        return c;
-    }
-
-    public static DataColumn HighlightEqual(DataColumn c, string target, int color = 0) {
-        c.cfMode = 8;
-        c.cfText = target != null ? target : "";
-        c.cfValA = DataTable.ParseReal(c.cfText);
-        c.cfHasReal = true;
-        c.cfRankPct = false;
-        c.cfColor = color;
-        if (color == 0 && c.cfStylePreset == 0) { c.cfStylePreset = 4; }
-        return c;
-    }
-
-    public static DataColumn HighlightNotEqual(DataColumn c, string target, int color = 0) {
-        c.cfMode = 8;
-        c.cfText = target != null ? target : "";
-        c.cfValA = DataTable.ParseReal(c.cfText);
-        c.cfHasReal = true;
-        c.cfRankPct = true;
-        c.cfColor = color;
-        if (color == 0 && c.cfStylePreset == 0) { c.cfStylePreset = 2; }
-        return c;
-    }
-
-    public static DataColumn HighlightContains(DataColumn c, string substr, int color = 0) {
-        return DataColumn.HighlightText(c, 0, substr, color);
-    }
-
+    public static DataColumn HighlightGreater(DataColumn c, int threshold, int color) { return DataColumn.ApplyCfCmp(c, 3, (double)threshold, threshold, false, color, 0); }
+    public static DataColumn HighlightGreaterReal(DataColumn c, double threshold, int color = 0) { return DataColumn.ApplyCfCmp(c, 3, threshold, (int)threshold, true, color, 1); }
+    public static DataColumn HighlightLess(DataColumn c, int threshold, int color) { return DataColumn.ApplyCfCmp(c, 4, (double)threshold, threshold, false, color, 0); }
+    public static DataColumn HighlightLessReal(DataColumn c, double threshold, int color = 0) { return DataColumn.ApplyCfCmp(c, 4, threshold, (int)threshold, true, color, 1); }
+    public static DataColumn HighlightAboveAverage(DataColumn c, int color = 0) { c.cfDynamicAvg = true; return DataColumn.ApplyCf(c, 3, color, 3); }
+    public static DataColumn HighlightBelowAverage(DataColumn c, int color = 0) { c.cfDynamicAvg = true; return DataColumn.ApplyCf(c, 4, color, 1); }
+    public static DataColumn HighlightBetween(DataColumn c, double lo, double hi, int color = 0) { return DataColumn.ApplyCfRange(c, lo, hi, false, color, 2); }
+    public static DataColumn HighlightNotBetween(DataColumn c, double lo, double hi, int color = 0) { return DataColumn.ApplyCfRange(c, lo, hi, true, color, 1); }
+    public static DataColumn HighlightEqual(DataColumn c, string target, int color = 0) { return DataColumn.ApplyCfEq(c, target, false, color, 4); }
+    public static DataColumn HighlightNotEqual(DataColumn c, string target, int color = 0) { return DataColumn.ApplyCfEq(c, target, true, color, 2); }
+    public static DataColumn HighlightContains(DataColumn c, string substr, int color = 0) { return DataColumn.HighlightText(c, 0, substr, color); }
     public static DataColumn HighlightText(DataColumn c, int textOp, string pattern, int color = 0) {
-        c.cfMode = 9;
-        c.cfTextOp = textOp >= 0 && textOp <= 3 ? textOp : 0;
-        c.cfText = pattern != null ? pattern : "";
-        c.cfColor = color;
-        if (color == 0 && c.cfStylePreset == 0) { c.cfStylePreset = 2; }
-        return c;
+        c.cfTextOp = textOp >= 0 && textOp <= 3 ? textOp : 0; c.cfText = pattern != null ? pattern : "";
+        return DataColumn.ApplyCf(c, 9, color, 2);
     }
-
     public static DataColumn HighlightFormula(DataColumn c, string expr, int stylePreset = 1, int color = 0) {
-        c.cfMode = 10;
         c.cfText = expr != null ? expr : "";
-        c.cfColor = color;
         if (color == 0 && stylePreset >= 1 && stylePreset <= 6) { c.cfStylePreset = stylePreset; }
-        else if (color == 0 && c.cfStylePreset == 0) { c.cfStylePreset = 1; }
-        return c;
+        return DataColumn.ApplyCf(c, 10, color, 1);
     }
-
-    public static DataColumn HighlightDuplicate(DataColumn c, int color = 0) {
-        c.cfMode = 11;
-        c.cfColor = color;
-        if (color == 0 && c.cfStylePreset == 0) { c.cfStylePreset = 1; }
-        return c;
-    }
-
-    public static DataColumn HighlightUnique(DataColumn c, int color = 0) {
-        c.cfMode = 12;
-        c.cfColor = color;
-        if (color == 0 && c.cfStylePreset == 0) { c.cfStylePreset = 3; }
-        return c;
-    }
-
+    public static DataColumn HighlightDuplicate(DataColumn c, int color = 0) { return DataColumn.ApplyCf(c, 11, color, 1); }
+    public static DataColumn HighlightUnique(DataColumn c, int color = 0) { return DataColumn.ApplyCf(c, 12, color, 3); }
     public static DataColumn HighlightBlank(DataColumn c, bool notBlank = false, int color = 0) {
-        c.cfMode = 13;
-        c.cfRankPct = notBlank;
-        c.cfColor = color;
-        if (color == 0 && c.cfStylePreset == 0) { c.cfStylePreset = notBlank ? 4 : 2; }
-        return c;
+        c.cfRankPct = notBlank; return DataColumn.ApplyCf(c, 13, color, notBlank ? 4 : 2);
     }
-
     public static DataColumn HighlightDateOccurring(DataColumn c, int datePreset, int color = 0) {
-        c.cfMode = 14;
         c.cfThreshold = datePreset >= 1 && datePreset <= 11 ? datePreset : 1;
-        c.cfColor = color;
-        if (color == 0 && c.cfStylePreset == 0) { c.cfStylePreset = 4; }
-        return c;
+        return DataColumn.ApplyCf(c, 14, color, 4);
     }
 
     public static DataColumn IconSet(DataColumn c, int iconSetKind = 0, bool reverse = false, bool hideText = false) {
@@ -772,19 +605,13 @@ public class DataColumn {
         return c;
     }
 
-    public static DataColumn TopRules(DataColumn c, int countOrPct, int color) {
-        if (countOrPct < 0) { c.cfMode = 5; c.cfThreshold = 0 - countOrPct; c.cfRankPct = true; }
-        else { c.cfMode = 5; c.cfThreshold = countOrPct; c.cfRankPct = false; }
-        c.cfColor = color;
+    static DataColumn RankRules(DataColumn c, int mode, int countOrPct, int color) {
+        c.cfMode = mode; c.cfRankPct = countOrPct < 0;
+        c.cfThreshold = countOrPct < 0 ? 0 - countOrPct : countOrPct; c.cfColor = color;
         return c;
     }
-
-    public static DataColumn BottomRules(DataColumn c, int countOrPct, int color) {
-        if (countOrPct < 0) { c.cfMode = 6; c.cfThreshold = 0 - countOrPct; c.cfRankPct = true; }
-        else { c.cfMode = 6; c.cfThreshold = countOrPct; c.cfRankPct = false; }
-        c.cfColor = color;
-        return c;
-    }
+    public static DataColumn TopRules(DataColumn c, int countOrPct, int color) { return DataColumn.RankRules(c, 5, countOrPct, color); }
+    public static DataColumn BottomRules(DataColumn c, int countOrPct, int color) { return DataColumn.RankRules(c, 6, countOrPct, color); }
 
     public static DataColumn NotResizable(DataColumn c) { c.resizable = false; return c; }
 
@@ -806,74 +633,26 @@ public class DataColumn {
         return c;
     }
 
-    public static DataColumn Link(string title, int width) {
+    static DataColumn MakeCol(string title, int width, int cellType, int align, bool interactive) {
         DataColumn c = new DataColumn(title, width);
-        c.cellType = 1;
+        c.cellType = cellType; c.align = align;
+        if (!interactive) { c.sortable = false; c.filterable = false; }
         return c;
     }
-
-    public static DataColumn TagCol(string title, int width, int tagType) {
-        DataColumn c = new DataColumn(title, width);
-        c.cellType = 2;
-        c.tagType = tagType;
-        c.align = 1;
-        return c;
-    }
-
-    public static DataColumn ProgressCol(string title, int width) {
-        DataColumn c = new DataColumn(title, width);
-        c.cellType = 3;
-        c.numeric = true;
-        return c;
-    }
-
-    public static DataColumn BadgeCol(string title, int width) {
-        DataColumn c = new DataColumn(title, width);
-        c.cellType = 4;
-        c.align = 1;
-        return c;
-    }
-
-    public static DataColumn ImageCol(string title, int width) {
-        DataColumn c = new DataColumn(title, width);
-        c.cellType = 5;
-        c.align = 1;
-        return c;
-    }
-
-    public static DataColumn IconCol(string title, int width) {
-        DataColumn c = new DataColumn(title, width);
-        c.cellType = 6;
-        c.align = 1;
-        c.sortable = false;
-        c.filterable = false;
-        return c;
-    }
-
+    public static DataColumn Link(string title, int width) { return DataColumn.MakeCol(title, width, 1, 0, true); }
+    public static DataColumn TagCol(string title, int width, int tagType) { DataColumn c = DataColumn.MakeCol(title, width, 2, 1, true); c.tagType = tagType; return c; }
+    public static DataColumn ProgressCol(string title, int width) { DataColumn c = DataColumn.MakeCol(title, width, 3, 0, true); c.numeric = true; return c; }
+    public static DataColumn BadgeCol(string title, int width) { return DataColumn.MakeCol(title, width, 4, 1, true); }
+    public static DataColumn ImageCol(string title, int width) { return DataColumn.MakeCol(title, width, 5, 1, true); }
+    public static DataColumn IconCol(string title, int width) { return DataColumn.MakeCol(title, width, 6, 1, false); }
     public static DataColumn ButtonCol(string title, int width, string icon, string cls) {
-        DataColumn c = new DataColumn(title, width);
-        c.cellType = 7;
-        c.align = 1;
-        c.btnIcon = icon;
-        c.btnClass = cls;
-        c.sortable = false;
-        c.filterable = false;
-        c.editable = false;
+        DataColumn c = DataColumn.MakeCol(title, width, 7, 1, false);
+        c.btnIcon = icon; c.btnClass = cls; c.editable = false;
         return c;
     }
-
     public static DataColumn SparklineCol(string title, int width, bool area) {
-        DataColumn c = new DataColumn(title, width);
-        c.cellType = 8;
-        c.align = 1;
-        c.btnIcon = "";
-        c.btnClass = "";
-        c.sparkArea = area;
-        c.sparkKind = 0;
-        c.sparkColor = 0;
-        c.sparkNegColor = 0;
-        c.sortable = false;
-        c.filterable = false;
+        DataColumn c = DataColumn.MakeCol(title, width, 8, 1, false);
+        c.btnIcon = ""; c.btnClass = ""; c.sparkArea = area;
         return c;
     }
 

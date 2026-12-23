@@ -317,10 +317,6 @@ public partial class DataTable {
         return DataTable.LerpColor(lowC, highC, pos, 1000);
     }
 
-    private static void PaintCfScaleExt(Canvas c, int lowC, int midC, int highC, double v, double cfLo, double cfHi,
-    bool usePercentile, ColumnCfExtents ext, int cx, int cy, int cw, int rowH) {
-        c.FillRect(cx, cy, cw, rowH, DataTable.CfScaleFillColor(lowC, midC, highC, v, cfLo, cfHi, usePercentile, ext));
-    }
 
     internal static void PaintCfIconGraphic(App app, Canvas c, int iconKind, int tier, int x, int y, int sz) {
         string glyph = "";

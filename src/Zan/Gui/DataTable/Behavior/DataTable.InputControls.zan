@@ -5,9 +5,6 @@ using Zan.Gui.Widget;
 namespace Zan.Gui.DataTable;
 
 public partial class DataTable {
-    internal static string CheckKey(int kind, int row, int column) {
-        return Convert.ToString(kind) + ":" + Convert.ToString(row) + ":" + Convert.ToString(column);
-    }
 
     private static Checkbox PreparePooledCheck(App app, DataTableState st,
     DataTableInputControls controls, ref int checkCursor,

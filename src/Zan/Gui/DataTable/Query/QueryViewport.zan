@@ -25,6 +25,4 @@ public class QueryViewport {
     int Count() { return this.count; }
     // 服务端续页 token；未使用时为空串。
     string Cursor() { return this.cursor; }
-    // 是否携带续页 token（可走 keyset/cursor 分页）。
-    bool UsesCursor() { return this.cursor.Length > 0; }
 }

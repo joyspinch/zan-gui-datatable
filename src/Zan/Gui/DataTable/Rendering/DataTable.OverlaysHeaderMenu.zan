@@ -36,19 +36,10 @@ public partial class DataTable {
     }
 
     // 预设色的显示名（蓝/浅蓝/绿/…）。
+    static readonly string[] s_swatchEn = new string[] { "Blue", "Light Blue", "Green", "Yellow", "Orange", "Mint", "Violet", "Raspberry", "Coral", "Red", "Gray" };
+    static readonly string[] s_swatchZh = new string[] { "蓝", "浅蓝", "绿", "黄", "橙", "薄荷", "紫", "梅红", "珊瑚", "红", "灰" };
     public static string SwatchName(int i) {
-        if (i == 0) { return DataTable.T("Blue", "蓝"); }
-        if (i == 1) { return DataTable.T("Light Blue", "浅蓝"); }
-        if (i == 2) { return DataTable.T("Green", "绿"); }
-        if (i == 3) { return DataTable.T("Yellow", "黄"); }
-        if (i == 4) { return DataTable.T("Orange", "橙"); }
-        if (i == 5) { return DataTable.T("Mint", "薄荷"); }
-        if (i == 6) { return DataTable.T("Violet", "紫"); }
-        if (i == 7) { return DataTable.T("Raspberry", "梅红"); }
-        if (i == 8) { return DataTable.T("Coral", "珊瑚"); }
-        if (i == 9) { return DataTable.T("Red", "红"); }
-        if (i == 10) { return DataTable.T("Gray", "灰"); }
-        return DataTable.T("Indigo", "靛");
+        return (i >= 0 && i <= 10) ? DataTable.T(DataTable.s_swatchEn[i], DataTable.s_swatchZh[i]) : DataTable.T("Indigo", "靛");
     }
 
     // 高亮规则的默认阈值：列数值的平均值（空列回退 0）。
@@ -66,13 +57,10 @@ public partial class DataTable {
     }
 
     // 当前聚合模式名（合计/平均/…），无则为空。
+    static readonly string[] s_aggEn = new string[] { "", "Sum", "Average", "Min", "Max", "Count" };
+    static readonly string[] s_aggZh = new string[] { "", "合计", "平均", "最小", "最大", "计数" };
     public static string AggLabel(int mode) {
-        if (mode == 1) { return DataTable.T("Sum", "合计"); }
-        if (mode == 2) { return DataTable.T("Average", "平均"); }
-        if (mode == 3) { return DataTable.T("Min", "最小"); }
-        if (mode == 4) { return DataTable.T("Max", "最大"); }
-        if (mode == 5) { return DataTable.T("Count", "计数"); }
-        return "";
+        return (mode >= 1 && mode <= 5) ? DataTable.T(DataTable.s_aggEn[mode], DataTable.s_aggZh[mode]) : "";
     }
 
     // 合计子菜单：聚合预设，当前模式带勾选（勾选在子项、父项只作展开入口）。
