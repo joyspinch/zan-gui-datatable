@@ -1,4 +1,5 @@
 using System;
+using System.Text;
 using Zan.Gui;
 using Zan.Gui.Widget;
 
@@ -140,19 +141,19 @@ public partial class DataTable {
     public static string DescribeGroup(FilterGroup g, int maxLen) {
         if (g == null) { return ""; }
         string joiner = g.IsAnd() ? " " + DataTable.T("AND", "且") + " " : " " + DataTable.T("OR", "或") + " ";
-        string s = "";
+        StringBuilder s = new StringBuilder();
         int cn = g.Conditions().Count;
         for (int i = 0; i < cn; i = i + 1) {
-            if (s.Length > 0) { s = s + joiner; }
-            s = s + DataTable.DescribeCondition(g.Conditions()[i]);
+            if (s.Length > 0) { s.Append(joiner); }
+            s.Append(DataTable.DescribeCondition(g.Conditions()[i]));
         }
         int gn = g.Groups().Count;
         for (int gi = 0; gi < gn; gi = gi + 1) {
-            if (s.Length > 0) { s = s + joiner; }
+            if (s.Length > 0) { s.Append(joiner); }
             string inner = DataTable.DescribeGroup(g.Groups()[gi], maxLen);
-            s = s + "(" + inner + ")";
+            s.Append("(").Append(inner).Append(")");
         }
-        return s;
+        return s.ToString();
     }
 
     // 单个条件的短文本，如 `region = EU`、`price > 100`、

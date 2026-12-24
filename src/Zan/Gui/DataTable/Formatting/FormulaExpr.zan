@@ -513,16 +513,16 @@ public class FormulaExpr {
             } else if (op >= 7 && op <= 13) {
                 int k = this.argc[i];
                 if (k < 1 || stack.Count < k) { return ""; }
-                string joined = "";
+                StringBuilder joined = new StringBuilder();
                 int baseIdx = stack.Count - k;
                 for (int a = 0; a < k; a = a + 1) {
-                    if (a > 0) { joined = joined + ","; }
-                    joined = joined + stack[baseIdx + a];
+                    if (a > 0) { joined.Append(","); }
+                    joined.Append(stack[baseIdx + a]);
                 }
                 for (int a = 1; a < k; a = a + 1) { stack.RemoveAt(stack.Count - 1); }
                 string fnName = FormulaExpr.ExcelMathFns[op - 7];
                 string suffix = ((op == 10 && k == 1) || op == 12) ? ",0)" : ")";
-                stack[stack.Count - 1] = fnName + "(" + joined + suffix;
+                stack[stack.Count - 1] = fnName + "(" + joined.ToString() + suffix;
             } else { return ""; }
         }
         return stack.Count == 1 ? stack[0] : "";

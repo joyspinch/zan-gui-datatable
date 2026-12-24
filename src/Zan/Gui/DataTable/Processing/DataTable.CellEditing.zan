@@ -1,6 +1,7 @@
 using Zan.Gui.Widget;
 using Zan.Gui;
 using System;
+using System.Text;
 
 namespace Zan.Gui.DataTable;
 
@@ -125,12 +126,12 @@ public partial class DataTable {
             else { next.Add(toks[i]); }
         }
         if (!found && item != null && item.Length > 0) { next.Add(item); }
-        string joined = "";
+        StringBuilder joined = new StringBuilder();
         for (int i = 0; i < next.Count; i = i + 1) {
-            if (i > 0) { joined = joined + ", "; }
-            joined = joined + next[i];
+            if (i > 0) { joined.Append(", "); }
+            joined.Append(next[i]);
         }
-        return joined;
+        return joined.ToString();
     }
 
     // 按键后重新筛选下拉列表，高亮保持在
