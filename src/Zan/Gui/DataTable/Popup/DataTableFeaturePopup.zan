@@ -209,6 +209,7 @@ internal partial class DataTableFeaturePopup : Control {
             int sc = DataTable.CfClearItemSwatchColor(st, context.columns, item);
             if (sc != 0) {
                 DataTableColorDot dot = new DataTableColorDot(sc);
+                dot.SetLabelTarget(enableChk);
                 dot.Width(14);
                 row.Add(dot);
             }
@@ -219,6 +220,7 @@ internal partial class DataTableFeaturePopup : Control {
                 lblTxt = lblTxt + " (" + hStr + ")";
             }
             Label desc = new Label(lblTxt);
+            desc.SetLabelTarget(enableChk);
             desc.Grow();
             row.Add(desc);
             string scopeTxt = DataTable.T("Cell", "格");
@@ -243,6 +245,7 @@ internal partial class DataTableFeaturePopup : Control {
                 if (cc == 0) { return check; }
                 Panel row = Panel.Row(); row.Pad(2); row.Gap(6);
                 DataTableColorDot dot = new DataTableColorDot(cc);
+                dot.SetLabelTarget(check);
                 dot.Width(14);
                 row.Add(dot);
                 check.Grow();
