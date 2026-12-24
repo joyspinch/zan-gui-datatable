@@ -59,8 +59,7 @@ public partial class DataTable {
                 if (kd == 2) { if (src.CellBool(row, col)) { v = 1; } }
                 else { v = src.CellNum(row, col); }
                 int slot = 0;
-                if (di.ContainsKey(v)) { slot = di[v]; }
-                else { slot = repRow.Count; di[v] = slot; repRow.Add(row); }
+                if (!di.TryGetValue(v, out slot)) { slot = repRow.Count; di[v] = slot; repRow.Add(row); }
                 rowSlot[p] = slot;
             }
         } else {
@@ -72,8 +71,7 @@ public partial class DataTable {
                 if (kd == 3) { v = DataTable.GroupValue(cols, src, row, col); }
                 else { v = src.CellText(row, col); }
                 int slot = 0;
-                if (ds.ContainsKey(v)) { slot = ds[v]; }
-                else { slot = repRow.Count; ds[v] = slot; repRow.Add(row); }
+                if (!ds.TryGetValue(v, out slot)) { slot = repRow.Count; ds[v] = slot; repRow.Add(row); }
                 rowSlot[p] = slot;
             }
         }
@@ -622,7 +620,7 @@ public partial class DataTable {
             DataTable.EmitDetail(st, src, row);
             if (!DataTable.IsTreeExpanded(st, src, row)) { continue; }
             List<int> childRows = null;
-            if (kids.ContainsKey(row)) { childRows = kids[row]; }
+            kids.TryGetValue(row, out childRows);
             if (childRows == null) { continue; }
             // 反向入栈使第一个子行先弹出。
             for (int k = childRows.Count - 1; k >= 0; k = k - 1) {
@@ -662,7 +660,7 @@ public partial class DataTable {
                 DataTable.EmitDetail(st, src, crow);
                 if (!DataTable.IsTreeExpanded(st, src, crow)) { continue; }
                 List<int> childRows = null;
-                if (kids.ContainsKey(crow)) { childRows = kids[crow]; }
+                kids.TryGetValue(crow, out childRows);
                 if (childRows == null) { continue; }
                 for (int k = childRows.Count - 1; k >= 0; k = k - 1) {
                     if (!visited.ContainsKey(childRows[k])) { stRow.Add(childRows[k]); stDepth.Add(depth + 1); }

@@ -115,8 +115,8 @@ public class BackgroundQuerySource : QueryDataSource {
             int row = replay ? e.snapshotRow : this.OriginalRow(e.row);
             if (!rows.HasCell(row, e.col)) { return false; }
             long key = (long)row * 4294967296L + (long)e.col;
-            if (pending.ContainsKey(key)) {
-                RowEdit prior = pending[key];
+            RowEdit prior = null;
+            if (pending.TryGetValue(key, out prior)) {
                 if (!replay || prior.after != e.before) { return false; }
                 prior.after = e.after;
             } else {

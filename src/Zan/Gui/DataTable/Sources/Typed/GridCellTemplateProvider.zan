@@ -21,9 +21,10 @@ public class GridCellTemplateProvider<T> : CellWidgetProvider {
         RowKey rk = src.GetRowKey(row);
         if (rk == null) { rk = RowKey.Legacy(row); }
         string k = rk.Canonical() + ":" + Convert.ToString(col);
-        if (this.pool.ContainsKey(k)) {
-            Control cached = this.pool[k];
-            if (cached != null) { cached.DataContext = item; return cached; }
+        Control cached = null;
+        if (this.pool.TryGetValue(k, out cached) && cached != null) {
+            cached.DataContext = item;
+            return cached;
         }
         if (this.pool.Count >= 2048) { this.pool.Clear(); }
         Control built = this.builder(item);

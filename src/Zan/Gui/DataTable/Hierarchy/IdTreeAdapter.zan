@@ -47,7 +47,8 @@ public class IdTreeAdapter : TreeAdapter {
         for (int r2 = 0; r2 < count; r2 = r2 + 1) {
             string pVal = src.CellText(r2, this.parentCol).Trim();
             int pRow = -1;
-            if (pVal.Length > 0 && pVal != "0" && pVal != "-1" && idToRow.ContainsKey(pVal)) { pRow = idToRow[pVal]; }
+            int foundParent = -1;
+            if (pVal.Length > 0 && pVal != "0" && pVal != "-1" && idToRow.TryGetValue(pVal, out foundParent)) { pRow = foundParent; }
             if (pRow >= 0 && pRow != r2) {
                 this.parentIndices[r2] = pRow;
                 this.childIndices[pRow].Add(r2);

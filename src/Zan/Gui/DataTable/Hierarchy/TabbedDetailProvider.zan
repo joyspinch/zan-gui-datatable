@@ -46,7 +46,7 @@ public class TabbedDetailProvider : DetailProvider {
         }
 
         int curTab = 0;
-        if (this.activeTabs.ContainsKey(row)) { curTab = this.activeTabs[row]; }
+        this.activeTabs.TryGetValue(row, out curTab);
         if (curTab >= this.tabTitles.Count) { curTab = 0; }
         tabsBar.Select(curTab);
 

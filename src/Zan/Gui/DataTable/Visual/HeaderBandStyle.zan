@@ -87,7 +87,8 @@ public partial class DataTable {
             List<BandSpan> spans = DataTable.BandRow(st, cols, f.viewportColumns, level);
             for (int i = 0; i < spans.Count; i++) {
                 BandSpan span = spans[i];
-                HeaderBandStyle style = st.bandStyles.ContainsKey(span.path) ? st.bandStyles[span.path] : null;
+                HeaderBandStyle style = null;
+                st.bandStyles.TryGetValue(span.path, out style);
                 int segment = span.from;
                 while (segment < span.to) {
                     FrameColumn start = f.viewportColumns[segment];

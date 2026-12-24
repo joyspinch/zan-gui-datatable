@@ -757,7 +757,8 @@ public partial class DataTable {
 
     public static int CfOrderPos(DataTableState st, int row) {
         if (st.cfOrderPos == null) { return 0 - 1; }
-        if (!st.cfOrderPos.ContainsKey(row)) { return 0 - 1; }
-        return st.cfOrderPos[row];
+        int pos = 0;
+        if (!st.cfOrderPos.TryGetValue(row, out pos)) { return 0 - 1; }
+        return pos;
     }
 }

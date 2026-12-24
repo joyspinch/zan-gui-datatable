@@ -32,7 +32,8 @@ public class TableSpanModel : CellSpanProvider {
 
     override CellSpan GetSpan(DataSource src, int row, int col) {
         string key = Convert.ToString(row) + "," + Convert.ToString(col);
-        if (this.spans.ContainsKey(key)) { return this.spans[key]; }
+        CellSpan spanHit = CellSpan.None();
+        if (this.spans.TryGetValue(key, out spanHit)) { return spanHit; }
         return CellSpan.None();
     }
 }
