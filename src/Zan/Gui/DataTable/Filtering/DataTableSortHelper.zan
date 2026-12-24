@@ -328,10 +328,10 @@ internal static class DataTableSortHelper {
 
     // 去重哈希表容量：不小于 2n 的最小 2 的幂（下限 16）。
     internal static int DistinctCapacity(int n) {
-        int cap = 16;
-        int need = n * 2;
-        while (cap < need) { cap = cap * 2; }
-        return cap;
+        long cap = 16L;
+        long need = (long)n * 2L;
+        while (cap < need && cap < 1073741824L) { cap = cap * 2L; }
+        return (int)cap;
     }
 
     // 字符串归并排序的一趟合并（src[lo..hi)）。
