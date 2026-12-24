@@ -17,4 +17,10 @@ public class FrameColumn {
         x = xx;
         band = b;
     }
+
+    internal void Set(int c, int xx, int b) {
+        column = c;
+        x = xx;
+        band = b;
+    }
 }

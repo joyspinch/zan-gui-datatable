@@ -447,6 +447,90 @@ public partial class DataTable {
     };
     public static string DayName(int dow) { return (dow >= 0 && dow < 7) ? DataTable.s_days[dow] : ""; }
 
+    private static byte[] s_fmtScratch;
+    private static byte[] s_digitRevScratch;
+    private static string[] s_fmtCacheRaw;
+    private static string[] s_fmtCachePrefix;
+    private static string[] s_fmtCacheSuffix;
+    private static int[] s_fmtCacheSig;
+    private static string[] s_fmtCacheOut;
+    private static int[] s_intCacheKey;
+    private static string[] s_intCacheVal;
+    private static readonly long[] s_pow10Long = new long[] {
+        1L, 10L, 100L, 1000L, 10000L, 100000L,
+        1000000L, 10000000L, 100000000L, 1000000000L,
+        10000000000L, 100000000000L, 1000000000000L
+    };
+
+    private static byte[] EnsureFmtScratch(int needed) {
+        byte[] buf = DataTable.s_fmtScratch;
+        if (buf == null || buf.Length < needed) {
+            int cap = needed < 128 ? 128 : needed;
+            buf = new byte[cap];
+            if (cap <= 512) { DataTable.s_fmtScratch = buf; }
+        }
+        return buf;
+    }
+
+    internal static string IntToStringCached(int v) {
+        if (v >= 0) {
+            if (DataTable.s_intCacheVal == null) {
+                DataTable.s_intCacheKey = new int[512];
+                DataTable.s_intCacheVal = new string[512];
+            }
+            int slot;
+            unchecked { slot = (int)(((uint)v * 2654435761U) >> 16) & 511; }
+            string hit = DataTable.s_intCacheVal[slot];
+            if (hit != null && DataTable.s_intCacheKey[slot] == v) { return hit; }
+            byte[] buf = DataTable.EnsureFmtScratch(16);
+            if (v == 0) {
+                buf[0] = (byte)48;
+                string z = buf.ToStr(0, 1);
+                DataTable.s_intCacheKey[slot] = 0;
+                DataTable.s_intCacheVal[slot] = z;
+                return z;
+            }
+            int p = 15;
+            int rem = v;
+            while (rem > 0) {
+                int q = rem / 10;
+                buf[p] = (byte)(48 + (rem - q * 10));
+                p = p - 1;
+                rem = q;
+            }
+            string s = buf.ToStr(p + 1, 15 - p);
+            DataTable.s_intCacheKey[slot] = v;
+            DataTable.s_intCacheVal[slot] = s;
+            return s;
+        }
+        return Convert.ToString(v);
+    }
+
+    internal static string FormatGroupedInt(int v) {
+        if (v == 0) { return "0"; }
+        if (v == -2147483648) { return "-2,147,483,648"; }
+        bool neg = v < 0;
+        int mag = neg ? (0 - v) : v;
+        if (!neg && mag < 1000) { return DataTable.IntToStringCached(mag); }
+        byte[] buf = DataTable.EnsureFmtScratch(24);
+        int p = 23;
+        int grp = 0;
+        while (mag > 0) {
+            if (grp == 3) {
+                buf[p] = (byte)44;
+                p = p - 1;
+                grp = 0;
+            }
+            int q = mag / 10;
+            buf[p] = (byte)(48 + (mag - q * 10));
+            p = p - 1;
+            grp = grp + 1;
+            mag = q;
+        }
+        if (neg) { buf[p] = (byte)45; p = p - 1; }
+        return buf.ToStr(p + 1, 23 - p);
+    }
+
     // 在一串数字中插入千位分隔符。若字符串
     // 含有任何非数字字符则保持原样（以免破坏非数值单元格）。
     public static string GroupDigits(string ipart) {
@@ -457,52 +541,206 @@ public partial class DataTable {
             if (cc < 48 || cc > 57) { return ipart; }
         }
         if (n <= 3) { return ipart; }
-        StringBuilder sb = new StringBuilder();
+        int outLen = n + (n - 1) / 3;
+        byte[] buf = DataTable.EnsureFmtScratch(outLen);
         int rem = n % 3;
         if (rem == 0) { rem = 3; }
-        sb.Append(ipart.Substring(0, rem));
-        for (int p = rem; p < n; p = p + 3) { sb.Append(","); sb.Append(ipart.Substring(p, 3)); }
-        return sb.ToString();
+        int dst = 0;
+        for (int i = 0; i < rem; i = i + 1) { buf[dst] = (byte)(ipart[i] & 255); dst = dst + 1; }
+        for (int p = rem; p < n; p = p + 3) {
+            buf[dst] = (byte)44;
+            buf[dst + 1] = (byte)(ipart[p] & 255);
+            buf[dst + 2] = (byte)(ipart[p + 1] & 255);
+            buf[dst + 3] = (byte)(ipart[p + 2] & 255);
+            dst = dst + 4;
+        }
+        return buf.ToStr(0, outLen);
+    }
+
+    private static string AssembleFormattedSlice(string src, int bodyStart, int dotPos, int endPos,
+                                                 bool neg, bool grouped, string prefix, string suffix) {
+        int pfxLen = prefix != null ? prefix.Length : 0;
+        int sfxLen = suffix != null ? suffix.Length : 0;
+        int intLen = dotPos - bodyStart;
+        int fracLen = endPos - dotPos;
+        bool canGroup = grouped && intLen > 3;
+        if (canGroup) {
+            for (int k = bodyStart; k < dotPos; k = k + 1) {
+                int cc = src[k] & 255;
+                if (cc < 48 || cc > 57) { canGroup = false; break; }
+            }
+        }
+        if (!neg && pfxLen == 0 && sfxLen == 0 && !canGroup && bodyStart == 0 && endPos == src.Length) {
+            return src;
+        }
+        int commas = canGroup ? ((intLen - 1) / 3) : 0;
+        int totalLen = (neg ? 1 : 0) + pfxLen + intLen + commas + fracLen + sfxLen;
+        byte[] buf = DataTable.EnsureFmtScratch(totalLen);
+        int dst = 0;
+        if (neg) { buf[dst] = (byte)45; dst = dst + 1; }
+        for (int i = 0; i < pfxLen; i = i + 1) { buf[dst] = (byte)(prefix[i] & 255); dst = dst + 1; }
+        if (canGroup) {
+            int rem = intLen % 3;
+            if (rem == 0) { rem = 3; }
+            for (int i = 0; i < rem; i = i + 1) { buf[dst] = (byte)(src[bodyStart + i] & 255); dst = dst + 1; }
+            for (int p = rem; p < intLen; p = p + 3) {
+                buf[dst] = (byte)44;
+                buf[dst + 1] = (byte)(src[bodyStart + p] & 255);
+                buf[dst + 2] = (byte)(src[bodyStart + p + 1] & 255);
+                buf[dst + 3] = (byte)(src[bodyStart + p + 2] & 255);
+                dst = dst + 4;
+            }
+        } else {
+            for (int i = bodyStart; i < dotPos; i = i + 1) { buf[dst] = (byte)(src[i] & 255); dst = dst + 1; }
+        }
+        for (int i = dotPos; i < endPos; i = i + 1) { buf[dst] = (byte)(src[i] & 255); dst = dst + 1; }
+        for (int i = 0; i < sfxLen; i = i + 1) { buf[dst] = (byte)(suffix[i] & 255); dst = dst + 1; }
+        return buf.ToStr(0, dst);
+    }
+
+    private static string FormatFixedRealCell(double v, int decimals, bool grouped, string prefix, string suffix) {
+        int dec = decimals > 12 ? 12 : decimals;
+        bool neg = v < 0.0;
+        double a = neg ? (0.0 - v) : v;
+        if (v != v || a >= 4503599627370496.0) {
+            string fb = DataTable.FormatReal(v, dec);
+            bool fbNeg = fb.Length > 0 && (int)fb[0] == 45;
+            int fbStart = fbNeg ? 1 : 0;
+            int fbDot = fb.Length;
+            for (int i = fbStart; i < fb.Length; i = i + 1) {
+                if ((int)fb[i] == 46) { fbDot = i; break; }
+            }
+            return DataTable.AssembleFormattedSlice(fb, fbStart, fbDot, fb.Length, fbNeg, grouped, prefix, suffix);
+        }
+        long iscale = DataTable.s_pow10Long[dec];
+        double scaled = a * (double)iscale;
+        long ip;
+        long fp;
+        bool nonZero;
+        if (scaled >= 4503599627370496.0) {
+            ip = (long)a;
+            fp = (long)((a - (double)ip) * (double)iscale + 0.5);
+            if (fp == iscale) { ip = ip + 1L; fp = 0L; }
+            nonZero = true;
+        } else {
+            long total = (long)(scaled + 0.5);
+            ip = total / iscale;
+            fp = total - ip * iscale;
+            nonZero = total != 0L;
+        }
+        bool showNeg = neg && nonZero;
+        byte[] revDigits = DataTable.s_digitRevScratch;
+        if (revDigits == null) { revDigits = new byte[24]; DataTable.s_digitRevScratch = revDigits; }
+        int dCount = 0;
+        if (ip == 0L) {
+            revDigits[0] = (byte)48;
+            dCount = 1;
+        } else {
+            long remIp = ip;
+            while (remIp > 0L) {
+                long q = remIp / 10L;
+                revDigits[dCount] = (byte)(48L + (remIp - q * 10L));
+                dCount = dCount + 1;
+                remIp = q;
+            }
+        }
+        int pfxLen = prefix != null ? prefix.Length : 0;
+        int sfxLen = suffix != null ? suffix.Length : 0;
+        int commas = (grouped && dCount > 3) ? ((dCount - 1) / 3) : 0;
+        int outLen = (showNeg ? 1 : 0) + pfxLen + dCount + commas + (dec > 0 ? (1 + dec) : 0) + sfxLen;
+        byte[] buf = DataTable.EnsureFmtScratch(outLen);
+        int dst = 0;
+        if (showNeg) { buf[dst] = (byte)45; dst = dst + 1; }
+        for (int i = 0; i < pfxLen; i = i + 1) { buf[dst] = (byte)(prefix[i] & 255); dst = dst + 1; }
+        for (int idx = dCount - 1; idx >= 0; idx = idx - 1) {
+            buf[dst] = revDigits[idx];
+            dst = dst + 1;
+            if (commas > 0 && idx > 0 && (idx % 3) == 0) {
+                buf[dst] = (byte)44;
+                dst = dst + 1;
+            }
+        }
+        if (dec > 0) {
+            buf[dst] = (byte)46;
+            dst = dst + 1;
+            long remFp = fp;
+            for (int fIdx = dec - 1; fIdx >= 0; fIdx = fIdx - 1) {
+                long qf = remFp / 10L;
+                buf[dst + fIdx] = (byte)(48L + (remFp - qf * 10L));
+                remFp = qf;
+            }
+            dst = dst + dec;
+        }
+        for (int i = 0; i < sfxLen; i = i + 1) { buf[dst] = (byte)(suffix[i] & 255); dst = dst + 1; }
+        return buf.ToStr(0, dst);
     }
 
     // 将列的显示格式应用于原始单元格值：可选的千位
     // 分组（整数部分）加前缀/后缀。符号和小数
     // 部分保持不变。fmt 关闭时原样返回原始值。
     public static string FormatCell(DataColumn col, string raw) {
-        // bool 列将所有可接受的拼写归一化为该列自己的
-        // 一对文本，混用“1”/“Yes”/“TRUE”也能读成同一套词汇。
-        // 复选框和字形样式直接绘制，不使用此文本。
         if (col.isBool) {
             if (DataTable.ParseBool(raw)) { return col.boolTrue; }
             return col.boolFalse;
         }
-        // 日期列从解析出的天数重新渲染，因此混合的存储
-        // 写法（“2026/7/6”、“20260706”）显示完全一致。
-        // 解析不出日期的文本按原样显示，而非留空。
         if (col.isDate) {
             int dk = DataTable.ParseDate(raw, col.dateOrder);
             if (dk == DataTable.NoDate()) { return raw; }
             return DataTable.FormatDate(dk, col.dateFmt);
         }
         if (col.fmt == 0) { return raw; }
+        if (raw == null || raw.Length == 0) { return ""; }
         if (col.numeric && !TableValue.IsNumber(raw)) { return raw; }
-        if (raw.Length == 0) { return raw; }
-        // 定点小数列从解析值重新渲染，使每个单元格
-        // 显示相同的小数位（“5” -> “5.00”），无论输入时如何书写。
-        if (col.decimals > 0) { raw = DataTable.FormatReal(DataTable.ParseReal(raw), col.decimals); }
-        string sign = "";
-        string body = raw;
-        if ((int)raw[0] == 45) { sign = "-"; body = raw.Substring(1); }
-        int dot = -1;
-        int i = 0;
-        while (i < body.Length) {
-            if ((int)body[i] == 46) { dot = i; i = body.Length; } else { i = i + 1; }
+
+        string pfx = col.prefix != null ? col.prefix : "";
+        string sfx = col.suffix != null ? col.suffix : "";
+        int dec = col.decimals;
+        int sig = (dec << 3) | (col.grouped ? 2 : 0) | (col.numeric ? 1 : 0);
+        int cacheSlot = -1;
+        int rawLen = raw.Length;
+        if (rawLen <= 48) {
+            if (DataTable.s_fmtCacheRaw == null) {
+                DataTable.s_fmtCacheRaw = new string[512];
+                DataTable.s_fmtCachePrefix = new string[512];
+                DataTable.s_fmtCacheSuffix = new string[512];
+                DataTable.s_fmtCacheSig = new int[512];
+                DataTable.s_fmtCacheOut = new string[512];
+            }
+            unchecked {
+                int h = (sig * 16777619) ^ (rawLen * 397) ^ (pfx.Length * 31) ^ sfx.Length;
+                for (int k = 0; k < rawLen; k = k + 1) { h = (h ^ (raw[k] & 255)) * 16777619; }
+                cacheSlot = h & 511;
+            }
+            if (DataTable.s_fmtCacheSig[cacheSlot] == sig
+                && DataTable.s_fmtCacheRaw[cacheSlot] == raw
+                && DataTable.s_fmtCachePrefix[cacheSlot] == pfx
+                && DataTable.s_fmtCacheSuffix[cacheSlot] == sfx) {
+                string cachedOut = DataTable.s_fmtCacheOut[cacheSlot];
+                if (cachedOut != null) { return cachedOut; }
+            }
         }
-        string ipart = body;
-        string fpart = "";
-        if (dot >= 0) { ipart = body.Substring(0, dot); fpart = body.Substring(dot); }
-        if (col.grouped) { ipart = DataTable.GroupDigits(ipart); }
-        return sign + col.prefix + ipart + fpart + col.suffix;
+
+        string formatted;
+        if (dec > 0) {
+            formatted = DataTable.FormatFixedRealCell(DataTable.ParseReal(raw), dec, col.grouped, pfx, sfx);
+        } else {
+            bool neg = (int)raw[0] == 45;
+            int bodyStart = neg ? 1 : 0;
+            int dot = rawLen;
+            for (int i = bodyStart; i < rawLen; i = i + 1) {
+                if ((int)raw[i] == 46) { dot = i; break; }
+            }
+            formatted = DataTable.AssembleFormattedSlice(raw, bodyStart, dot, rawLen, neg, col.grouped, pfx, sfx);
+        }
+
+        if (cacheSlot >= 0) {
+            DataTable.s_fmtCacheRaw[cacheSlot] = raw;
+            DataTable.s_fmtCachePrefix[cacheSlot] = pfx;
+            DataTable.s_fmtCacheSuffix[cacheSlot] = sfx;
+            DataTable.s_fmtCacheSig[cacheSlot] = sig;
+            DataTable.s_fmtCacheOut[cacheSlot] = formatted;
+        }
+        return formatted;
     }
 
     // ---- 内联单元格编辑 ----

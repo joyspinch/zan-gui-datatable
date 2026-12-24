@@ -705,6 +705,17 @@ public partial class DataTable {
         }
     }
 
+    private static string[] s_pctLabels;
+    private static string PercentLabel(int pct) {
+        if (DataTable.s_pctLabels == null) { DataTable.s_pctLabels = new string[101]; }
+        string hit = DataTable.s_pctLabels[pct];
+        if (hit == null) {
+            hit = Convert.ToString(pct) + "%";
+            DataTable.s_pctLabels[pct] = hit;
+        }
+        return hit;
+    }
+
     // 进度条单元格（cellType 3）。
     private static void DrawCellProgress(App app, string val, int cx, int cy, int rowH,
     int pad, int innerW, DataTableStyleSnapshot styles) {
@@ -713,7 +724,7 @@ public partial class DataTable {
         pct = Math.Clamp(pct, 0, 100);
         if (innerW <= 0) { return; }
         int smallFs = Style.FontFallback(app, "small");
-        string label = Ellipsis.Fit(Convert.ToString(pct) + "%", innerW, smallFs, "…", false);
+        string label = Ellipsis.Fit(DataTable.PercentLabel(pct), innerW, smallFs, "…", false);
         int labelW = Canvas.MeasureText(label, smallFs);
         if (labelW > 0 && labelW <= innerW) {
             StyleBox pctS = styles != null ? styles.cellSecondary : Style.Part(app, "datatable", "cell", "", "secondary",

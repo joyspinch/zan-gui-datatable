@@ -58,6 +58,7 @@ public class DataTableFrame {
     private int rightStart;
     private int middleOrigin;
     private List<FrameColumn> allColumns;
+    private List<FrameColumn> viewportColumnPool;
 
     // 保留显式取完整列序的兼容入口，控件交互直接使用列索引。
     List<FrameColumn> columns {
@@ -75,11 +76,14 @@ public class DataTableFrame {
 
     internal void SetColumns(FrameColumnIndex layout, int left, int right, int scroll) {
         this.index = layout;
+        this.allColumns = null;
         this.middleStart = left;
         this.rightStart = layout.order.Count - right;
         this.middleOrigin = this.bandX - scroll - layout.Offset(left);
         this.addColX = this.middleOrigin + layout.Offset(this.rightStart);
-        this.viewportColumns = new List<FrameColumn>();
+        if (this.viewportColumns == null) { this.viewportColumns = new List<FrameColumn>(16); }
+        else { this.viewportColumns.Clear(); }
+        if (this.viewportColumnPool == null) { this.viewportColumnPool = new List<FrameColumn>(16); }
         this.AppendBand(0, 0, left, this.firstDataX);
         this.AppendBand(1, left, this.rightStart, this.middleOrigin);
         this.AppendBand(2, this.rightStart, layout.order.Count, this.rightX - layout.Offset(this.rightStart));
@@ -94,7 +98,16 @@ public class DataTableFrame {
             int x = origin + this.index.Offset(pos);
             if (x >= right && this.index.monotone) { break; }
             if (x < right && origin + this.index.Offset(pos + 1) > left) {
-                this.viewportColumns.Add(new FrameColumn(this.index.order[pos], x, band));
+                int slot = this.viewportColumns.Count;
+                FrameColumn colSlot;
+                if (slot < this.viewportColumnPool.Count) {
+                    colSlot = this.viewportColumnPool[slot];
+                    colSlot.Set(this.index.order[pos], x, band);
+                } else {
+                    colSlot = new FrameColumn(this.index.order[pos], x, band);
+                    this.viewportColumnPool.Add(colSlot);
+                }
+                this.viewportColumns.Add(colSlot);
             }
         }
     }

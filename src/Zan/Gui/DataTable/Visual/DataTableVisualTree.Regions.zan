@@ -110,9 +110,7 @@ internal partial class DataTableVisualTree {
         if (action == 1) {
             region.a11yLabel = DataTable.T("Select all rows", "选择所有行");
         } else if (action == 13) {
-            if (prevAction != 13 || prevRow != row || region.a11yLabel == null || region.a11yLabel.Length == 0) {
-                region.a11yLabel = DataTable.TN("Select row {n}", row + 1, "选择第 {n} 行");
-            }
+            region.a11yLabel = "";
         } else if (!(prevAction == action && ((action >= 2 && action <= 6) || action == 30 || action == 31))) {
             region.a11yLabel = "";
         }
@@ -303,14 +301,16 @@ internal partial class DataTableVisualTree {
         int total = src.RowCount();
         if (!DataTableVisualTree.IsCurrentRender(st)) { return; }
         int count = st.ShowingPreview ? st.previewRows : (st.virtualRows ? st.virtualCount : st.order.Count);
-        string text = DataTable.T("Rows", "行数") + " " + DataTable.GroupDigits(Convert.ToString(count));
+        string text;
         if (count > 0 && lay.total == count && !st.paged && st.groupCols.Count == 0 && st.treeAdapter == null && st.detail == null) {
-            string first = DataTable.GroupDigits(Convert.ToString(lay.start + 1));
-            string last = DataTable.GroupDigits(Convert.ToString(Math.Min(count, lay.start + lay.visRows)));
+            string first = DataTable.FormatGroupedInt(lay.start + 1);
+            string last = DataTable.FormatGroupedInt(Math.Min(count, lay.start + lay.visRows));
             text = DataTable.T("Rows ", "第 ") + first + "–" + last + DataTable.T(" of ", " 行，共 ")
-                + DataTable.GroupDigits(Convert.ToString(count)) + DataTable.T("", " 行");
+                + DataTable.FormatGroupedInt(count) + DataTable.T("", " 行");
+        } else {
+            text = DataTable.T("Rows", "行数") + " " + DataTable.FormatGroupedInt(count);
         }
-        if (count != total) { text = text + " / " + DataTable.GroupDigits(Convert.ToString(total)); }
+        if (count != total) { text = text + " / " + DataTable.FormatGroupedInt(total); }
         int selected = 0;
         if (st.positions != null) { selected = st.positions.count; }
         else if (st.selectionModelAuthoritative && st.selectionModel != null) {

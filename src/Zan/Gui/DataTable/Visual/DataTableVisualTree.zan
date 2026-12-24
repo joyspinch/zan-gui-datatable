@@ -27,7 +27,11 @@ internal partial class DataTableVisualTree {
     List<DataColumn> columns;
     DataSource source;
     DataTableFrame frame;
+    private DataTableFrame framePoolA;
+    private DataTableFrame framePoolB;
     DataTableBodyLayout body;
+    private DataTableBodyLayout bodyPoolA;
+    private DataTableBodyLayout bodyPoolB;
     int revision;
     int scrollRow;
     int scrollX;
@@ -166,11 +170,23 @@ internal partial class DataTableVisualTree {
                     src = DataTable.TransposeViewSource(st, src);
                 }
                 if (this.generation != current) { return; }
+                DataTableFrame nextFrame = null;
+                DataTableBodyLayout nextBody = null;
+                if (!previousPreparing) {
+                    if (this.framePoolA == null) {
+                        this.framePoolA = new DataTableFrame();
+                        this.framePoolB = new DataTableFrame();
+                        this.bodyPoolA = new DataTableBodyLayout();
+                        this.bodyPoolB = new DataTableBodyLayout();
+                    }
+                    nextFrame = this.frame == this.framePoolA ? this.framePoolB : this.framePoolA;
+                    nextBody = this.body == this.bodyPoolA ? this.bodyPoolB : this.bodyPoolA;
+                }
                 this.computingFrame = true;
-                try { this.frame = DataTable.PrepareFrame(app, host.bx, host.by, host.bw, host.bh, cols, src, st); }
+                try { this.frame = DataTable.PrepareFrame(app, host.bx, host.by, host.bw, host.bh, cols, src, st, nextFrame); }
                 finally { this.computingFrame = false; }
                 if (this.generation != current) { return; }
-                this.body = DataTable.ComputeBodyLayout(app, this.frame.y, this.frame.viewH, this.frame, src, st);
+                this.body = DataTable.ComputeBodyLayoutInto(app, this.frame.y, this.frame.viewH, this.frame, src, st, nextBody);
                 if (this.generation != current) { return; }
                 DataTable.PrepareVisibleControls(app, host.bx, host.bw, this.frame, this.body, cols, src, st);
                 if (this.generation != current) { return; }

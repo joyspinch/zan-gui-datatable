@@ -39,7 +39,13 @@ public partial class DataTable {
     public static DataTableBodyLayout ComputeBodyLayout(App app, int y, int viewH,
     DataTableFrame f, DataSource src,
     DataTableState st) {
-        DataTableBodyLayout lay = new DataTableBodyLayout();
+        return DataTable.ComputeBodyLayoutInto(app, y, viewH, f, src, st, null);
+    }
+
+    internal static DataTableBodyLayout ComputeBodyLayoutInto(App app, int y, int viewH,
+    DataTableFrame f, DataSource src,
+    DataTableState st, DataTableBodyLayout reuseLay) {
+        DataTableBodyLayout lay = reuseLay != null ? reuseLay : new DataTableBodyLayout();
         lay.total = DataTable.DispCount(st);
         lay.summaryH = 0;
         if (st.showSummary) { lay.summaryH = f.rowH; }
@@ -413,7 +419,7 @@ public partial class DataTable {
                 && st.groupCols.Count == 0;
                 int numTextW = numW;
                 if (st.rowReorder && st.groupCols.Count == 0) { numTextW = numW - rowGripW; }
-                c.DrawTextCentered(cx2, ry, numTextW, rowH, Convert.ToString(DataTable.DispNo(st, oiRow)), rowInRange || rSel ? sIconSel.FgOr(0) : sHint.FgOr(0), Style.FontFallback(app, "small"));
+                c.DrawTextCentered(cx2, ry, numTextW, rowH, DataTable.IntToStringCached(DataTable.DispNo(st, oiRow)), rowInRange || rSel ? sIconSel.FgOr(0) : sHint.FgOr(0), Style.FontFallback(app, "small"));
 
                 if (showRowGrip) {
                     bool rgHot = rHover && app.mouseX >= rowGripX && app.mouseX < rowGripX + rowGripW;

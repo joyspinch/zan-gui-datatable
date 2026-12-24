@@ -17,6 +17,12 @@ internal class DataTableInputRegion : Control {
     internal weak DataTableState state;
 
     public override int InputFocusCapabilities() { return 0; }
+    public override string ResolveLazyA11yLabel() {
+        if (action == 13 && row >= 0) {
+            return DataTable.TN("Select row {n}", row + 1, "选择第 {n} 行");
+        }
+        return "";
+    }
     public override int PointerCursor() {
         if (this.IsDisabled()) { return -1; }
         if (action == 5) { return 4; }

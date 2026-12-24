@@ -78,7 +78,7 @@ public partial class DataTable {
 
     // Preparation computes geometry before routing and painting.
     internal static DataTableFrame PrepareFrame(App app, int x, int y, int viewW, int viewH,
-    List<DataColumn> cols, DataSource src, DataTableState st) {
+    List<DataColumn> cols, DataSource src, DataTableState st, DataTableFrame reuseFrame = null) {
         Theme t = app.theme;
 
         // 服务端数据源在帧间交付数据
@@ -191,7 +191,7 @@ public partial class DataTable {
         headerH = titleRowH + bandLevels * bandRowH;
         int titleTop = y + bandLevels * bandRowH;
 
-        DataTableFrame f = new DataTableFrame();
+        DataTableFrame f = reuseFrame != null ? reuseFrame : new DataTableFrame();
         f.y = y;
         f.viewH = viewH;
         f.numW = numW;
