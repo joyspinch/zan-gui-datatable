@@ -25,6 +25,7 @@ internal partial class DataTableFeaturePopup : Control {
     private List<DataTablePopupPart> previous;
     private FilterPopupScroll scrolling;
     private VirtualList list;
+    private DataTablePopupRows popupRows;
     private List<int> rowColumns = new List<int>();
     private List<string> rowValues = new List<string>();
     private string listStamp = "";
@@ -116,15 +117,6 @@ internal partial class DataTableFeaturePopup : Control {
         Place(key, button, x, y, w, h);
     }
 
-    private void AddRowBtn(Panel row, string text, int action, int arg, int w, bool disabled = false) {
-        Button btn = DataTablePopupRelay.MakeButton(this, action, arg);
-        btn.AddClass("small");
-        btn.SetText(text);
-        btn.Width(w);
-        if (disabled) { btn.Disabled = true; }
-        row.Add(btn);
-    }
-
     private void IconButtonAt(App app, string key, string iconName, int action, int argument,
     int x, int y, int w, int h, bool active) {
         Button button = (Button)Prior(key);
@@ -145,7 +137,7 @@ internal partial class DataTableFeaturePopup : Control {
         Place(key, input, x, y, w, h);
     }
 
-    private const string ValueCheckStyle = "padding-left: 6; padding-right: 6;";
+    internal const string ValueCheckStyle = "padding-left: 6; padding-right: 6;";
 
     private void CheckAt(string key, string text, bool value, int action, int argument,
     int x, int y, int w, int h, bool mixed = false) {
@@ -162,14 +154,36 @@ internal partial class DataTableFeaturePopup : Control {
 
     private void ListAt(App app, string stamp, int count, int rowHeight,
     int x, int y, int w, int h) {
-        if (list == null) { list = new VirtualList(); list.SetRowHeight(rowHeight); }
+        if (list == null) { list = new VirtualList(); }
+        list.SetRowHeight(rowHeight);
+        if (popupRows == null) { popupRows = new DataTablePopupRows(this); }
         if (stamp != listStamp) {
             listStamp = stamp;
-            DataTablePopupRows rows = new DataTablePopupRows(this);
-            list.SetRows(count, rows.Build);
+            list.SetRows(count, popupRows.Build, popupRows.Recycle);
             list.Refresh();
         }
         Place("list", list, x, y, w, h);
+    }
+
+    private void ComputeCfManageRowSpec(DataTableState st, int index,
+                                        out bool enabled, out int swatchColor,
+                                        out string lblTxt, out string scopeTxt,
+                                        out bool disUp, out bool disDown) {
+        CfClearItem item = st.cfClearItems[index];
+        ColumnCfRule rule = DataTable.CfItemRule(st, context.columns, item);
+        enabled = rule == null || !rule.paused;
+        swatchColor = DataTable.CfClearItemSwatchColor(st, context.columns, item);
+        lblTxt = DataTable.CfClearItemLabel(st, context.columns, item);
+        int hits = DataTable.CfCountRuleMatches(st, context.columns, context.source, item);
+        if (hits >= 0) {
+            string hStr = (hits >= 5000 && st.order.Count > 5000) ? "5000+" : Convert.ToString(hits);
+            lblTxt = lblTxt + " (" + hStr + ")";
+        }
+        scopeTxt = DataTable.T("Cell", "格");
+        if (rule != null && rule.applyToRow && rule.applyToGroup) { scopeTxt = DataTable.T("Row+Σ", "行+Σ"); }
+        else if (rule != null && rule.applyToRow) { scopeTxt = DataTable.T("Row", "整行"); }
+        disUp = !DataTable.CanMoveCfManagedItem(st, index, -1);
+        disDown = !DataTable.CanMoveCfManagedItem(st, index, 1);
     }
 
     internal Control BuildRow(int index) {
@@ -177,103 +191,140 @@ internal partial class DataTableFeaturePopup : Control {
         DataTableState st = state;
         if (kind == 2) {
             int col = rowColumns[index];
-            Panel row = Panel.Row(); row.Pad(0); row.Gap(2);
-            Checkbox check = DataTablePopupRelay.MakeCheck(this, 20, col);
-            check.SetLabel(context.columns[col].title);
-            check.SetChecked(!(col < st.colHidden.Count && st.colHidden[col]));
-            check.Grow(); row.Add(check);
-            Button left = DataTablePopupRelay.MakeButton(this, 21, col);
-            left.SetText("←"); left.Width(26); row.Add(left);
-            Button right = DataTablePopupRelay.MakeButton(this, 22, col);
-            right.SetText("→"); right.Width(26); row.Add(right);
-            return row;
+            bool shown = !(col < st.colHidden.Count && st.colHidden[col]);
+            return new PopupChooserRow(this, col, context.columns[col].title, shown);
         }
         if (kind == 3) {
             CfClearItem item = st.cfClearItems[index];
-            Checkbox check = DataTablePopupRelay.MakeCheck(this, 30, index);
-            check.SetLabel(DataTable.CfClearItemLabel(st, context.columns, item));
-            check.SetChecked(item.selected);
-            return check;
+            return new PopupRelayCheck(this, 30, index,
+                DataTable.CfClearItemLabel(st, context.columns, item), item.selected, false);
         }
         if (kind == 8) {
             if (index < 0 || index >= st.cfClearItems.Count) { return new Label(""); }
-            CfClearItem item = st.cfClearItems[index];
-            ColumnCfRule rule = DataTable.CfItemRule(st, context.columns, item);
-            bool enabled = rule == null || !rule.paused;
-            Panel row = Panel.Row(); row.Pad(2); row.Gap(4);
-            Checkbox enableChk = DataTablePopupRelay.MakeCheck(this, 88, index);
-            enableChk.SetLabel("");
-            enableChk.SetChecked(enabled);
-            enableChk.Width(22);
-            row.Add(enableChk);
-            int sc = DataTable.CfClearItemSwatchColor(st, context.columns, item);
-            if (sc != 0) {
-                DataTableColorDot dot = new DataTableColorDot(sc);
-                dot.SetLabelTarget(enableChk);
-                dot.Width(14);
-                row.Add(dot);
-            }
-            string lblTxt = DataTable.CfClearItemLabel(st, context.columns, item);
-            int hits = DataTable.CfCountRuleMatches(st, context.columns, context.source, item);
-            if (hits >= 0) {
-                string hStr = (hits >= 5000 && st.order.Count > 5000) ? "5000+" : Convert.ToString(hits);
-                lblTxt = lblTxt + " (" + hStr + ")";
-            }
-            Label desc = new Label(lblTxt);
-            desc.SetLabelTarget(enableChk);
-            desc.Grow();
-            row.Add(desc);
-            string scopeTxt = DataTable.T("Cell", "格");
-            if (rule != null && rule.applyToRow && rule.applyToGroup) { scopeTxt = DataTable.T("Row+Σ", "行+Σ"); }
-            else if (rule != null && rule.applyToRow) { scopeTxt = DataTable.T("Row", "整行"); }
-            AddRowBtn(row, scopeTxt, 93, index, 44);
-            AddRowBtn(row, DataTable.T("Dup", "复制"), 92, index, 42);
-            AddRowBtn(row, "↑", 89, index * 2, 24, !DataTable.CanMoveCfManagedItem(st, index, -1));
-            AddRowBtn(row, "↓", 89, index * 2 + 1, 24, !DataTable.CanMoveCfManagedItem(st, index, 1));
-            AddRowBtn(row, DataTable.T("Edit", "编辑"), 81, index, 44);
-            AddRowBtn(row, DataTable.T("Del", "删除"), 82, index, 44);
-            return row;
+            bool enabled = true;
+            int sc = 0;
+            string lblTxt = "";
+            string scopeTxt = "";
+            bool disUp = false;
+            bool disDown = false;
+            this.ComputeCfManageRowSpec(st, index, out enabled, out sc, out lblTxt, out scopeTxt, out disUp, out disDown);
+            return new PopupCfManageRow(this, index, enabled, sc, lblTxt, scopeTxt, disUp, disDown);
         }
         if (kind == 4) {
             DataColumn col = context.columns[state.editCol];
             string label = rowValues[index];
             int cc = DataTable.ChoiceColorOf(col, label);
+            bool hasPalette = col.choiceColors != null && col.choiceColors.Count > 0;
             if (col.editorKind == 4) {
-                Checkbox check = DataTablePopupRelay.MakeCheck(this, 41, index);
-                check.SetLabel(label);
-                check.SetChecked(DataTable.MultiChoiceHas(state.editBuf, label));
-                if (cc == 0) { return check; }
-                Panel row = Panel.Row(); row.Pad(2); row.Gap(6);
-                DataTableColorDot dot = new DataTableColorDot(cc);
-                dot.SetLabelTarget(check);
-                dot.Width(14);
-                row.Add(dot);
-                check.Grow();
-                row.Add(check);
-                return row;
+                bool chk = DataTable.MultiChoiceHas(state.editBuf, label);
+                if (!hasPalette && cc == 0) {
+                    return new PopupRelayCheck(this, 41, index, label, chk, false);
+                }
+                return new PopupChoiceDotRow(this, true, index, label, cc, chk);
             }
-            Button button = DataTablePopupRelay.MakeButton(this, 40, index);
-            button.SetText(label);
-            if (cc == 0) { return button; }
-            Panel srow = Panel.Row(); srow.Pad(2); srow.Gap(6);
-            DataTableColorDot sdot = new DataTableColorDot(cc);
-            sdot.Width(14);
-            srow.Add(sdot);
-            button.Grow();
-            srow.Add(button);
-            return srow;
+            if (!hasPalette && cc == 0) {
+                return new PopupRelayButton(this, 40, index, label, 0, false, false);
+            }
+            return new PopupChoiceDotRow(this, false, index, label, cc, false);
         }
         if (st.filterTab == 3 && rulePage == 2 && ruleDraft != null) {
             if (index >= rowValues.Count) { return new Label(""); }
-            Checkbox option = DataTablePopupRelay.MakeCheck(this, 26, index);
-            option.SetLabel(rowValues[index]); option.SetChecked(ruleDraft.IncludesState(rowValues[index]));
-            return option;
+            return new PopupRelayCheck(this, 26, index,
+                rowValues[index], ruleDraft.IncludesState(rowValues[index]), false);
         }
-        Checkbox valueCheck = DataTablePopupRelay.MakeCheck(this, 10, index);
-        valueCheck.SetLabel(rowValues[index]);
-        valueCheck.SetChecked(!st.filters[column].IsHidden(rowValues[index]));
-        valueCheck.SetInlineStyleCss(ValueCheckStyle);
-        return valueCheck;
+        return new PopupRelayCheck(this, 10, index,
+            rowValues[index], !st.filters[column].IsHidden(rowValues[index]), true);
+    }
+
+    internal Control RecycleRow(Control recycled, int index) {
+        if (!Current() || recycled == null) { return null; }
+        DataTableState st = state;
+        if (kind == 2) {
+            if (recycled is PopupChooserRow) {
+                int col = rowColumns[index];
+                bool shown = !(col < st.colHidden.Count && st.colHidden[col]);
+                PopupChooserRow row = (PopupChooserRow)recycled;
+                row.Rebind(this, col, context.columns[col].title, shown);
+                return row;
+            }
+            return null;
+        }
+        if (kind == 3) {
+            if (recycled is PopupRelayCheck) {
+                CfClearItem item = st.cfClearItems[index];
+                PopupRelayCheck check = (PopupRelayCheck)recycled;
+                check.Rebind(this, 30, index,
+                    DataTable.CfClearItemLabel(st, context.columns, item), item.selected, false);
+                return check;
+            }
+            return null;
+        }
+        if (kind == 8) {
+            if (index < 0 || index >= st.cfClearItems.Count) { return null; }
+            if (recycled is PopupCfManageRow) {
+                bool enabled = true;
+                int sc = 0;
+                string lblTxt = "";
+                string scopeTxt = "";
+                bool disUp = false;
+                bool disDown = false;
+                this.ComputeCfManageRowSpec(st, index, out enabled, out sc, out lblTxt, out scopeTxt, out disUp, out disDown);
+                PopupCfManageRow row = (PopupCfManageRow)recycled;
+                row.Rebind(this, index, enabled, sc, lblTxt, scopeTxt, disUp, disDown);
+                return row;
+            }
+            return null;
+        }
+        if (kind == 4) {
+            DataColumn col = context.columns[state.editCol];
+            string label = rowValues[index];
+            int cc = DataTable.ChoiceColorOf(col, label);
+            bool hasPalette = col.choiceColors != null && col.choiceColors.Count > 0;
+            if (col.editorKind == 4) {
+                bool chk = DataTable.MultiChoiceHas(state.editBuf, label);
+                if (!hasPalette && cc == 0) {
+                    if (recycled is PopupRelayCheck) {
+                        PopupRelayCheck check = (PopupRelayCheck)recycled;
+                        check.Rebind(this, 41, index, label, chk, false);
+                        return check;
+                    }
+                    return null;
+                }
+                if (recycled is PopupChoiceDotRow) {
+                    PopupChoiceDotRow row = (PopupChoiceDotRow)recycled;
+                    if (row.TryRebind(this, true, index, label, cc, chk)) { return row; }
+                }
+                return null;
+            }
+            if (!hasPalette && cc == 0) {
+                if (recycled is PopupRelayButton) {
+                    PopupRelayButton btn = (PopupRelayButton)recycled;
+                    btn.Rebind(this, 40, index, label, 0, false);
+                    return btn;
+                }
+                return null;
+            }
+            if (recycled is PopupChoiceDotRow) {
+                PopupChoiceDotRow srow = (PopupChoiceDotRow)recycled;
+                if (srow.TryRebind(this, false, index, label, cc, false)) { return srow; }
+            }
+            return null;
+        }
+        if (st.filterTab == 3 && rulePage == 2 && ruleDraft != null) {
+            if (index >= rowValues.Count) { return null; }
+            if (recycled is PopupRelayCheck) {
+                PopupRelayCheck option = (PopupRelayCheck)recycled;
+                option.Rebind(this, 26, index, rowValues[index], ruleDraft.IncludesState(rowValues[index]), false);
+                return option;
+            }
+            return null;
+        }
+        if (recycled is PopupRelayCheck) {
+            PopupRelayCheck valueCheck = (PopupRelayCheck)recycled;
+            valueCheck.Rebind(this, 10, index, rowValues[index], !st.filters[column].IsHidden(rowValues[index]), true);
+            return valueCheck;
+        }
+        return null;
     }
 
     private void PrepareEditor(App app) {

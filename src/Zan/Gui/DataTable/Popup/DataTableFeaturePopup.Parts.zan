@@ -3,6 +3,7 @@ using System;
 using Zan.Gui.Widget;
 using Zan.Gui;
 using Zan.Gui.DataTable;
+using Zan.Gui.DataTable.Visual;
 namespace Zan.Gui.DataTable.Popup;
 
 internal partial class DataTableFeaturePopup {
@@ -83,10 +84,246 @@ internal partial class DataTableFeaturePopup {
         }
     }
 
+    internal sealed class PopupRelayCheck : Checkbox {
+        private sealed class CheckRelay {
+            private weak PopupRelayCheck target;
+            internal CheckRelay(PopupRelayCheck owner) { target = owner; }
+            internal void Toggled(Control sender) {
+                PopupRelayCheck c = target;
+                if (c != null) { c.OnToggled(); }
+            }
+        }
+
+        public override string Kind() { return "Checkbox"; }
+        private weak DataTableFeaturePopup popup;
+        private int action;
+        private int argument;
+        private bool valuePad;
+        private bool rebinding;
+
+        internal PopupRelayCheck(DataTableFeaturePopup owner, int act, int arg,
+                                 string lbl, bool chk, bool pad) : base(" ") {
+            CheckRelay relay = new CheckRelay(this);
+            this.Change.Add(relay.Toggled);
+            this.Rebind(owner, act, arg, lbl, chk, pad);
+        }
+
+        internal void Rebind(DataTableFeaturePopup owner, int act, int arg,
+                             string lbl, bool chk, bool pad) {
+            rebinding = true;
+            try {
+                popup = owner;
+                action = act;
+                argument = arg;
+                string safe = lbl != null ? lbl : "";
+                if (this.Str() != safe) { this.SetLabel(safe); }
+                if (this.IsChecked() != chk) { this.SetChecked(chk); }
+                if (this.IsIndeterminate()) { this.Indeterminate.Set(false); }
+                if (valuePad != pad) {
+                    valuePad = pad;
+                    this.SetInlineStyleCss(pad ? DataTableFeaturePopup.ValueCheckStyle : "");
+                }
+            } finally {
+                rebinding = false;
+            }
+        }
+
+        internal void OnToggled() {
+            if (!rebinding && popup != null) {
+                popup.Execute(action, argument, this.IsChecked());
+            }
+        }
+    }
+
+    internal sealed class PopupRelayButton : Button {
+        private sealed class ButtonRelay {
+            private weak PopupRelayButton target;
+            internal ButtonRelay(PopupRelayButton owner) { target = owner; }
+            internal void Selected(Control sender) {
+                PopupRelayButton b = target;
+                if (b != null) { b.OnSelected(); }
+            }
+        }
+
+        public override string Kind() { return "Button"; }
+        private weak DataTableFeaturePopup popup;
+        private int action;
+        private int argument;
+
+        internal PopupRelayButton(DataTableFeaturePopup owner, int act, int arg,
+                                  string txt, int width, bool small, bool dis) : base("") {
+            if (small) { this.AddClass("small"); }
+            ButtonRelay relay = new ButtonRelay(this);
+            this.Click.Add(relay.Selected);
+            this.Rebind(owner, act, arg, txt, width, dis);
+        }
+
+        internal void Rebind(DataTableFeaturePopup owner, int act, int arg,
+                             string txt, int width, bool dis) {
+            popup = owner;
+            action = act;
+            argument = arg;
+            string safe = txt != null ? txt : "";
+            if (this.Label() != safe) { this.SetText(safe); }
+            if (width > 0) { this.Width(width); }
+            if (this.SelfDisabled() != dis) { this.Disabled = dis; }
+        }
+
+        internal void OnSelected() {
+            if (popup != null) { popup.Execute(action, argument, false); }
+        }
+    }
+
+    internal sealed class PopupChooserRow : Panel {
+        public override string Kind() { return "Panel"; }
+        private PopupRelayCheck check;
+        private PopupRelayButton left;
+        private PopupRelayButton right;
+
+        internal PopupChooserRow(DataTableFeaturePopup owner, int col, string title, bool shown) {
+            this.layout = 2;
+            this.Pad(0);
+            this.Gap(2);
+            check = new PopupRelayCheck(owner, 20, col, title, shown, false);
+            check.Grow();
+            this.Add(check);
+            left = new PopupRelayButton(owner, 21, col, "←", 26, false, false);
+            this.Add(left);
+            right = new PopupRelayButton(owner, 22, col, "→", 26, false, false);
+            this.Add(right);
+        }
+
+        internal void Rebind(DataTableFeaturePopup owner, int col, string title, bool shown) {
+            check.Rebind(owner, 20, col, title, shown, false);
+            left.Rebind(owner, 21, col, "←", 26, false);
+            right.Rebind(owner, 22, col, "→", 26, false);
+        }
+    }
+
+    internal sealed class PopupChoiceDotRow : Panel {
+        public override string Kind() { return "Panel"; }
+        private bool multi;
+        private DataTableColorDot dot;
+        private PopupRelayCheck check;
+        private PopupRelayButton button;
+
+        internal PopupChoiceDotRow(DataTableFeaturePopup owner, bool isMulti, int index,
+                                   string label, int dotColor, bool isChecked) {
+            multi = isMulti;
+            this.layout = 2;
+            this.Pad(2);
+            this.Gap(6);
+            dot = new DataTableColorDot(dotColor);
+            dot.Width(14);
+            dot.visible = dotColor != 0;
+            this.Add(dot);
+            if (isMulti) {
+                check = new PopupRelayCheck(owner, 41, index, label, isChecked, false);
+                check.Grow();
+                dot.SetLabelTarget(check);
+                this.Add(check);
+            } else {
+                button = new PopupRelayButton(owner, 40, index, label, 0, false, false);
+                button.Grow();
+                this.Add(button);
+            }
+        }
+
+        internal bool TryRebind(DataTableFeaturePopup owner, bool isMulti, int index,
+                                string label, int dotColor, bool isChecked) {
+            if (multi != isMulti) { return false; }
+            bool showDot = dotColor != 0;
+            if (dot.visible != showDot) {
+                dot.visible = showDot;
+                this.MarkLayoutDirty(false);
+            }
+            if (dot.color != dotColor) {
+                dot.color = dotColor;
+                dot.RequestRedraw();
+            }
+            if (isMulti) {
+                check.Rebind(owner, 41, index, label, isChecked, false);
+            } else {
+                button.Rebind(owner, 40, index, label, 0, false);
+            }
+            return true;
+        }
+    }
+
+    internal sealed class PopupCfManageRow : Panel {
+        public override string Kind() { return "Panel"; }
+        private PopupRelayCheck enableChk;
+        private DataTableColorDot dot;
+        private Label desc;
+        private PopupRelayButton scopeBtn;
+        private PopupRelayButton dupBtn;
+        private PopupRelayButton upBtn;
+        private PopupRelayButton downBtn;
+        private PopupRelayButton editBtn;
+        private PopupRelayButton delBtn;
+
+        internal PopupCfManageRow(DataTableFeaturePopup owner, int index, bool enabled,
+                                  int swatchColor, string lblTxt, string scopeTxt,
+                                  bool disUp, bool disDown) {
+            this.layout = 2;
+            this.Pad(2);
+            this.Gap(4);
+            enableChk = new PopupRelayCheck(owner, 88, index, "", enabled, false);
+            enableChk.Width(22);
+            this.Add(enableChk);
+            dot = new DataTableColorDot(swatchColor);
+            dot.SetLabelTarget(enableChk);
+            dot.Width(14);
+            dot.visible = swatchColor != 0;
+            this.Add(dot);
+            desc = new Label(lblTxt);
+            desc.SetLabelTarget(enableChk);
+            desc.Grow();
+            this.Add(desc);
+            scopeBtn = new PopupRelayButton(owner, 93, index, scopeTxt, 44, true, false);
+            dupBtn = new PopupRelayButton(owner, 92, index, DataTable.T("Dup", "复制"), 42, true, false);
+            upBtn = new PopupRelayButton(owner, 89, index * 2, "↑", 24, true, disUp);
+            downBtn = new PopupRelayButton(owner, 89, index * 2 + 1, "↓", 24, true, disDown);
+            editBtn = new PopupRelayButton(owner, 81, index, DataTable.T("Edit", "编辑"), 44, true, false);
+            delBtn = new PopupRelayButton(owner, 82, index, DataTable.T("Del", "删除"), 44, true, false);
+            this.Add(scopeBtn);
+            this.Add(dupBtn);
+            this.Add(upBtn);
+            this.Add(downBtn);
+            this.Add(editBtn);
+            this.Add(delBtn);
+        }
+
+        internal void Rebind(DataTableFeaturePopup owner, int index, bool enabled,
+                             int swatchColor, string lblTxt, string scopeTxt,
+                             bool disUp, bool disDown) {
+            enableChk.Rebind(owner, 88, index, "", enabled, false);
+            bool showDot = swatchColor != 0;
+            if (dot.visible != showDot) {
+                dot.visible = showDot;
+                this.MarkLayoutDirty(false);
+            }
+            if (dot.color != swatchColor) {
+                dot.color = swatchColor;
+                dot.RequestRedraw();
+            }
+            desc.SetText(lblTxt);
+            scopeBtn.Rebind(owner, 93, index, scopeTxt, 44, false);
+            dupBtn.Rebind(owner, 92, index, DataTable.T("Dup", "复制"), 42, false);
+            upBtn.Rebind(owner, 89, index * 2, "↑", 24, disUp);
+            downBtn.Rebind(owner, 89, index * 2 + 1, "↓", 24, disDown);
+            editBtn.Rebind(owner, 81, index, DataTable.T("Edit", "编辑"), 44, false);
+            delBtn.Rebind(owner, 82, index, DataTable.T("Del", "删除"), 44, false);
+        }
+    }
+
     internal class DataTablePopupRows {
         private weak DataTableFeaturePopup popup;
         internal DataTablePopupRows(DataTableFeaturePopup popup) { this.popup = popup; }
         internal Control Build(int index) { return popup != null ? popup.BuildRow(index) : new Label(""); }
+        internal Control Recycle(Control recycled, int index) {
+            return popup != null ? popup.RecycleRow(recycled, index) : null;
+        }
     }
 
     internal class DataTablePopupVisual : Control {
