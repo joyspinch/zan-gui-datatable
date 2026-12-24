@@ -1,6 +1,7 @@
 using Zan.Gui.Widget;
 using Zan.Gui;
 using System;
+using System.Text;
 using System.Threading;
 
 namespace Zan.Gui.DataTable;
@@ -151,19 +152,20 @@ public partial class DataTable {
 
     private static string UpperAsciiLocal(string s) {
         if (s == null || s.Length == 0) { return ""; }
-        string outStr = "";
+        StringBuilder sb = null;
         int segStart = 0;
         for (int i = 0; i < s.Length; i = i + 1) {
             int c = (int)s[i];
             if (c >= 97 && c <= 122) {
-                if (i > segStart) { outStr = outStr + s.Substring(segStart, i - segStart); }
-                outStr = outStr + ((char)(c - 32)).ToString();
+                if (sb == null) { sb = new StringBuilder(s.Length); }
+                if (i > segStart) { sb.Append(s.Substring(segStart, i - segStart)); }
+                sb.Append((char)(c - 32));
                 segStart = i + 1;
             }
         }
-        if (segStart == 0) { return s; }
-        if (segStart < s.Length) { outStr = outStr + s.Substring(segStart, s.Length - segStart); }
-        return outStr;
+        if (sb == null) { return s; }
+        if (segStart < s.Length) { sb.Append(s.Substring(segStart, s.Length - segStart)); }
+        return sb.ToString();
     }
 
     // 含字符串字面量、文本/空值函数或非数值列引用的混合求值路径。

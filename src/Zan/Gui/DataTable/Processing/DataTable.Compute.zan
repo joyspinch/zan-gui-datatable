@@ -1,4 +1,5 @@
 using System;
+using System.Text;
 using Zan.Gui;
 using Zan.Gui.DataTable.Sources.Background;
 
@@ -535,11 +536,16 @@ public partial class DataTable {
     public static string PathKey(DataTableState st, List<DataColumn> cols, DataSource src,
                           int rowIdx, int level) {
         string sep = Text.ByteChar(31);
-        string k = "";
-        for (int g = 0; g <= level && g < st.groupCols.Count; g = g + 1) {
-            k = k + DataTable.GroupValue(cols, src, rowIdx, st.groupCols[g]) + sep;
+        int limit = level + 1;
+        if (limit > st.groupCols.Count) { limit = st.groupCols.Count; }
+        if (limit <= 0) { return ""; }
+        if (limit == 1) { return DataTable.GroupValue(cols, src, rowIdx, st.groupCols[0]) + sep; }
+        StringBuilder sb = new StringBuilder(limit * 16);
+        for (int g = 0; g < limit; g = g + 1) {
+            sb.Append(DataTable.GroupValue(cols, src, rowIdx, st.groupCols[g]));
+            sb.Append(sep);
         }
-        return k;
+        return sb.ToString();
     }
 
     // 行在列 `gc` 上对其分组贡献的值。日期列
