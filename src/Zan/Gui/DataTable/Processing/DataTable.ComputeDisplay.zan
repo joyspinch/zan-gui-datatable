@@ -592,8 +592,12 @@ public partial class DataTable {
             if (parent < 0 || !orderPos.ContainsKey(parent)) {
                 roots.Add(row);
             } else {
-                if (!kids.ContainsKey(parent)) { kids[parent] = new List<int>(); }
-                kids[parent].Add(row);
+                List<int> bucket = null;
+                if (!kids.TryGetValue(parent, out bucket)) {
+                    bucket = new List<int>();
+                    kids[parent] = bucket;
+                }
+                bucket.Add(row);
             }
         }
         // 根按 order 次序排（RootAt 语义对懒加载源更直接，
