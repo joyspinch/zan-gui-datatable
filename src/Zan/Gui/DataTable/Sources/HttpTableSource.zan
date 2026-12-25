@@ -178,7 +178,7 @@ public class HttpTableSource : ServerDataSource {
             try {
                 File.WriteAllText(result.path, body);
             } catch (Exception ex) {
-                Console.WriteLine("HttpTableSource: cache write failed: "
+                Console.ErrorWriteLine("HttpTableSource: cache write failed: "
                     + ex.Message);
             }
         }
