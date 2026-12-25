@@ -4,12 +4,6 @@ using Zan.Gui.Widget;
 
 namespace Zan.Gui.DataTable;
 
-// 对应源行和原始列，独立于当前排序及显示列序。
-public class SourceCell {
-    public int row;
-    public int col;
-    public SourceCell(int row, int col) { this.row = row; this.col = col; DataTable.InstallPolledCells(); }
-}
 
 // DataTable 的虚拟数据源（DevExpress 风格的 ValueNeeded）。
 // 网格自身从不存储行——它按需为可见窗口拉取单元格，
