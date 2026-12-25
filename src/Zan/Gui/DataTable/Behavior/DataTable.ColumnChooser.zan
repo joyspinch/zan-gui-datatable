@@ -18,6 +18,7 @@ public partial class DataTable {
     // 打开/关闭列选择器弹层。打开时重置搜索与滚动，
     // 使每次展开都从完整列表开始。
     public static void SetColumnChooser(DataTableState st, bool open) {
+        if (open) { DataTable.InstallFeaturePopups(); }
         st.colChooserOpen = open;
         st.colChooserSearch = "";
         st.colChooserScroll = 0;

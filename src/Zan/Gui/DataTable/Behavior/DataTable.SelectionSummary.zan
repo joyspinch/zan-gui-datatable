@@ -77,7 +77,7 @@ public partial class DataTable {
                                 double frv = 0.0;
                                 if (mixed) { stats.footerSum = stats.footerSum + key; }
                                 else if (cols[rci].formula.Length > 0
-                                && DataTable.FormulaTryReal(cols, src, drow, rci, out frv)) {
+                                && DataTable.RunFormulaTryReal(cols, src, drow, rci, out frv)) {
                                     stats.footerSum = stats.footerSum + frv;
                                 } else if (cols[rci].formula.Length == 0 && cols[rci].decimals > 0) {
                                     stats.footerSum = stats.footerSum + src.CellReal(drow, rci);

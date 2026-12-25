@@ -20,7 +20,7 @@ public class DataTablePivotState {
     public List<double> cellMn;
     public List<DataColumn> viewCols;
     public DataSource inner;
-    public PivotDataSource source;
+    public DataSource source;
     public bool dirty;
     public int origCols;
     public List<DataColumn> origColsList;

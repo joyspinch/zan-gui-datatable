@@ -124,8 +124,23 @@ public partial class DataTable {
         }
     }
 
+    // 装配内置右键/表头/汇总菜单与特性弹窗（幂等）。
+    // DataTableControl 预设会自动装配；DataGrid<T> 可按需显式调用。
+    public static void InstallBuiltinMenus() {
+        DataTable.InstallFeaturePopups();
+        DataTable.InstallConditionalFormatting();
+        DataTable.InstallFilterStrip();
+        if (DataTable.sPrepareMenus == null) { DataTable.sPrepareMenus = DataTable.PrepareMenus; }
+        if (DataTable.sDispatchHeaderAction == null) { DataTable.sDispatchHeaderAction = DataTable.DispatchHeaderAction; }
+        if (DataTable.sDispatchRowAction == null) { DataTable.sDispatchRowAction = DataTable.DispatchRowAction; }
+        if (DataTable.sOpenHdrMenu == null) { DataTable.sOpenHdrMenu = DataTable.OpenHdrMenu; }
+        if (DataTable.sOpenRowMenu == null) { DataTable.sOpenRowMenu = DataTable.OpenRowMenu; }
+        if (DataTable.sOpenSummaryMenu == null) { DataTable.sOpenSummaryMenu = DataTable.OpenSummaryMenu; }
+    }
+
     // 菜单打开点更新模型，准备阶段挂入持久 RichMenu；结果由事件直接提交。
     public static void OpenRowMenu(DataTableState st) {
+        DataTable.InstallBuiltinMenus();
         st.ctxOpen = true;
         st.hdrCtxOpen = false;
         st.sumCtxOpen = false;
@@ -137,6 +152,7 @@ public partial class DataTable {
 
     // 表头列菜单打开（右键/长按打开点调用）。同上。
     public static void OpenHdrMenu(DataTableState st) {
+        DataTable.InstallBuiltinMenus();
         st.hdrCtxOpen = true;
         st.ctxOpen = false;
         st.sumCtxOpen = false;
@@ -150,6 +166,7 @@ public partial class DataTable {
     
     // 页脚汇总单元格点击打开聚合切换菜单（走 OverlayHost）。
     public static void OpenSummaryMenu(DataTableState st, int col, int x, int y) {
+        DataTable.InstallBuiltinMenus();
         st.sumCtxCol = col;
         st.sumCtxX = x;
         st.sumCtxY = y;

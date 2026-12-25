@@ -2,7 +2,6 @@ using System;
 using Zan.Gui;
 using Zan.Gui.Widget;
 using Zan.Gui.DataTable;
-using Zan.Gui.DataTable.Filtering;
 
 namespace Zan.Gui.DataTable.Editing;
 
@@ -46,8 +45,8 @@ internal class DataTableInputControls {
         }
         return input;
     }
-    internal Pagination pager;
+    internal Control pager;
     internal Control editor;
     internal string statusText = "";
-    internal FilterStrip strip;
+    internal object strip;
 }

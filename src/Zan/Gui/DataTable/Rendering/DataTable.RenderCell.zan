@@ -170,26 +170,33 @@ public partial class DataTable {
         int cellBgRef = sCell.BgOr(t.bgPrimary);
         bool isDarkTheme = cellBgRef != 0 && DataTable.ColorLuminance(cellBgRef) < 120;
         bool hasExtraCf = st != null && cc >= 0 && st.cfExtraRules != null && st.cfExtraRules.Count > 0;
-        ColumnCfRule primaryCf = DataTable.ActivePrimaryCf(st, col, cc);
+        ColumnCfRule primaryCf = DataTable.RunActivePrimaryCf(st, col, cc);
         if ((primaryCf != null || hasExtraCf) && !col.isBool
             && (col.cellType <= 2 || col.cellType == 4 || col.cellType == 6)) {
-            int updatedCfText = cfText;
-            int nextCx = cx;
-            int nextCw = cw;
-            bool done = DataTable.DrawCellConditionalFormat(app, col, val, cx, cy, cw, rowH, cfLo, cfHi,
-                rowIdx, cc, st, src, fs, pad, innerW, styles, isDarkTheme, cfText,
-                out updatedCfText, out nextCx, out nextCw, out cfBold, out cfItalic, out cfStrike, out cfHit);
-            cfText = updatedCfText;
+            DataTableCfCellCtx cfCtx = new DataTableCfCellCtx();
+            cfCtx.app = app; cfCtx.col = col; cfCtx.val = val;
+            cfCtx.cx = cx; cfCtx.cy = cy; cfCtx.cw = cw; cfCtx.rowH = rowH;
+            cfCtx.cfLo = cfLo; cfCtx.cfHi = cfHi;
+            cfCtx.rowIdx = rowIdx; cfCtx.cc = cc;
+            cfCtx.st = st; cfCtx.src = src;
+            cfCtx.fs = fs; cfCtx.pad = pad; cfCtx.innerW = innerW;
+            cfCtx.styles = styles; cfCtx.isDarkTheme = isDarkTheme; cfCtx.cfText = cfText;
+            bool done = DataTable.RunDrawCellCf(cfCtx);
+            cfText = cfCtx.cfText;
+            cfBold = cfCtx.bold;
+            cfItalic = cfCtx.italic;
+            cfStrike = cfCtx.strike;
+            cfHit = cfCtx.hit;
             if (done) { return; }
-            if (nextCx != cx || nextCw != cw) {
-                cx = nextCx;
-                cw = nextCw;
+            if (cfCtx.cx != cx || cfCtx.cw != cw) {
+                cx = cfCtx.cx;
+                cw = cfCtx.cw;
                 innerW = cw - pad * 2;
             }
         }
 
         if (col.isBool) { DataTable.DrawCellBool(app, col, val, cx, cy, cw, rowH, fs, pad, cfText, styles); return; }
-        if (col.cellType == 5) { DataTable.DrawCellImage(app, val, cx, cy, cw, rowH, pad, styles); return; }
+        if (col.cellType == 5) { DataTable.RunDrawCellImage(app, val, cx, cy, cw, rowH, pad, styles); return; }
         if (col.cellType == 3 && TableValue.IsNumber(val)) {
             DataTable.DrawCellProgress(app, val, cx, cy, rowH, pad, innerW, styles);
             return;
@@ -206,7 +213,7 @@ public partial class DataTable {
             DataTable.DrawCellIcon(app, val, cx, cy, cw, rowH, cfHit ? cfText : fgOverride, cfText, styles);
             return;
         }
-        if (col.cellType == 8) { DataTable.DrawCellSparkline(app, col, val, cx, cy, rowH, pad, innerW, st, styles); return; }
+        if (col.cellType == 8) { DataTable.RunDrawCellSparkline(app, col, val, cx, cy, rowH, pad, innerW, st, styles); return; }
         if (col.cellType == 7) { DataTable.DrawCellButton(app, col, val, cx, cy, cw, rowH, innerW, st); return; }
 
         int color = cfText;
@@ -505,6 +512,28 @@ public partial class DataTable {
             }
         }
         return false;
+    }
+
+    internal static bool DrawCellConditionalFormatSlot(DataTableCfCellCtx ctx) {
+        int cfTextOut = ctx.cfText;
+        int cxOut = ctx.cx;
+        int cwOut = ctx.cw;
+        bool boldOut = false;
+        bool italicOut = false;
+        bool strikeOut = false;
+        bool hitOut = false;
+        bool done = DataTable.DrawCellConditionalFormat(ctx.app, ctx.col, ctx.val, ctx.cx, ctx.cy, ctx.cw, ctx.rowH,
+            ctx.cfLo, ctx.cfHi, ctx.rowIdx, ctx.cc, ctx.st, ctx.src, ctx.fs, ctx.pad, ctx.innerW,
+            ctx.styles, ctx.isDarkTheme, ctx.cfText,
+            out cfTextOut, out cxOut, out cwOut, out boldOut, out italicOut, out strikeOut, out hitOut);
+        ctx.cfText = cfTextOut;
+        ctx.cx = cxOut;
+        ctx.cw = cwOut;
+        ctx.bold = boldOut;
+        ctx.italic = italicOut;
+        ctx.strike = strikeOut;
+        ctx.hit = hitOut;
+        return done;
     }
 
     private static bool DrawCellConditionalFormat(App app, DataColumn col, string val, int cx, int cy, int cw, int rowH,

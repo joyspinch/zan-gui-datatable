@@ -28,7 +28,7 @@ internal struct BodyPaintContext {
     internal int rgC1;
     internal int multiN;
     internal bool clipTextRows;
-    internal FormulaExpr[] frameFormulaExprs;
+    internal object[] frameFormulaExprs;
     internal int firstCell;
     internal int endCell;
 }
@@ -110,7 +110,7 @@ public partial class DataTable {
             }
             // 以完整列定位，按实际可见区域裁剪，横向滚动时数值跟随明细。
             c.PushClip(left, y, right - left, f.rowH);
-            int valueX = DataTable.DrawSummaryCellWithCf(app, c, st, cols[col], col, value, gReal,
+            int valueX = DataTable.RunDrawSummaryCellWithCf(app, c, st, cols[col], col, value, gReal,
                 cell.x, y, width, f.rowH, pad, f.fs, color);
             firstValueX = Math.Min(firstValueX, Math.Min(right, valueX));
             c.PopClip();
@@ -172,7 +172,7 @@ public partial class DataTable {
     DataTableFrame f, DataTableBodyLayout lay,
     List<DataColumn> cols, DataSource src,
     DataTableState st) {
-        if (st.virtualRows) { DataTable.RefreshRemoteCfViewport(st, cols, src); }
+        if (st.virtualRows) { DataTable.RunRefreshRemoteCfViewport(st, cols, src); }
         Canvas c = app.canvas;
         bool touchUi = app.TouchDevice();
         int numW = f.numW;
@@ -238,17 +238,17 @@ public partial class DataTable {
         // 仅对普通文本格按行裁剪。跨行合并、编辑、业务回调和冻结列超宽时保留完整流程。
         bool clipTextRows = DataTable.CanClipTextRows(st, f);
         // 按视口槽位缓存表达式，公式内部仍按原始列号解析依赖。
-        FormulaExpr[] frameFormulaExprs = null;
+        object[] frameFormulaExprs = null;
         for (int slot = 0; slot < viewportColumns.Count; slot++) {
             int col = viewportColumns[slot].column;
             DataColumn column = cols[col];
             if (!DataTable.CanClipTextColumn(column)) { clipTextRows = false; }
             if (column.formula.Length == 0) { continue; }
             if (frameFormulaExprs == null) {
-                frameFormulaExprs = new FormulaExpr[viewportColumns.Count];
+                frameFormulaExprs = new object[viewportColumns.Count];
                 if (st.formulaScratch == null) { st.formulaScratch = new List<double>(); }
             }
-            frameFormulaExprs[slot] = DataTable.FormulaExprOf(cols, col);
+            frameFormulaExprs[slot] = DataTable.RunFormulaExprOf(cols, col);
         }
 
         // 视口槽按左冻结、滚动、右冻结排列。文本可能越过列边界，按实际绘制的带区裁剪。
@@ -400,7 +400,7 @@ public partial class DataTable {
             }
             int cfRowBg = 0;
             int cfRowFg = 0;
-            if (st.cfAnyRowRule && DataTable.CfEvaluateRowStyle(st, cols, src, rowIdx, out cfRowBg, out cfRowFg)) {
+            if (st.cfAnyRowRule && DataTable.RunCfEvaluateRowStyle(st, cols, src, rowIdx, out cfRowBg, out cfRowFg)) {
                 if (!DataTableVisualTree.IsCurrentRender(st)) { return; }
                 if (cfRowFg != 0) {
                     if (rStyle == null) { rStyle = RowStyle.Create(0, cfRowFg); }
@@ -647,7 +647,7 @@ public partial class DataTable {
                     string cellText = src.CellText(rowIdx, cc);
                     if (!DataTableVisualTree.IsCurrentRender(st)) { return; }
                     if (ctx.frameFormulaExprs != null && ctx.frameFormulaExprs[coi] != null && cols[cc].formula.Length > 0) {
-                        cellText = DataTable.FormulaTextScratch(ctx.frameFormulaExprs[coi], cols[cc], src, rowIdx, st.formulaScratch);
+                        cellText = DataTable.RunFormulaTextScratch(ctx.frameFormulaExprs[coi], cols[cc], src, rowIdx, st.formulaScratch);
                         if (!DataTableVisualTree.IsCurrentRender(st)) { return; }
                     }
                     int mu = 0;

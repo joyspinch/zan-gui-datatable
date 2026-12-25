@@ -503,6 +503,7 @@ public partial class DataTable {
     }
 
     public static void SortByCf(DataTableState st, int col, bool matchedFirst = true) {
+        DataTable.InstallConditionalFormatting();
         if (st != null && col >= 0) { DataTable.SortBy(st, col, matchedFirst ? 3 : 4); }
     }
 
@@ -520,6 +521,16 @@ public partial class DataTable {
         if (r.italic) { italicAcc = true; }
         if (r.strikeout) { strikeAcc = true; }
         if (r.borderMode > borderAcc) { borderAcc = r.borderMode; }
+    }
+
+    internal static bool CfEvaluateRowStyleSlot(DataTableState st, List<DataColumn> cols, DataSource src,
+    int rowIdx, DataTableCfRowOut res) {
+        int bg = 0;
+        int fg = 0;
+        bool hit = DataTable.CfEvaluateRowStyle(st, cols, src, rowIdx, out bg, out fg);
+        res.bg = bg;
+        res.fg = fg;
+        return hit;
     }
 
     public static bool CfEvaluateRowStyle(DataTableState st, List<DataColumn> cols, DataSource src,
@@ -888,6 +899,7 @@ public partial class DataTable {
 
     // ---- 运行时规则操作门面 ----
     internal static void SetCfRuleCore(DataTableState st, int col, ColumnCfRule rule, bool recordUndo, bool notify) {
+        DataTable.InstallConditionalFormatting();
         if (st == null || col < 0 || rule == null) { return; }
         if (recordUndo) { DataTable.PushCfUndo(st, st.activeColumns); }
         if (st.cfRules == null) { st.cfRules = new List<ColumnCfRule>(); }
@@ -909,6 +921,7 @@ public partial class DataTable {
     }
 
     public static void AddCfExtraRule(DataTableState st, int col, ColumnCfRule rule) {
+        DataTable.InstallConditionalFormatting();
         if (st == null || col < 0 || rule == null || rule.mode == 0) { return; }
         DataTable.PushCfUndo(st, st.activeColumns);
         if (st.cfExtraRules == null) { st.cfExtraRules = new List<ColumnCfRule>(); }

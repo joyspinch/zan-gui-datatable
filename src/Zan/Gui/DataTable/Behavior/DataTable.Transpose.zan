@@ -23,6 +23,7 @@ public partial class DataTable {
         if (cols.Count == 0 || src == null || src.Previewing()) { return false; }
         if (st.pivotView) { DataTable.ExitPivot(st); }
         if (st.transposeView) { return true; }
+        if (DataTable.sTransposeEnsure == null) { DataTable.sTransposeEnsure = DataTable.TransposeEnsure; }
         st.transposeView = true;
         st.trOrigCols = cols.Count;
         st.trOrigColsList = cols;

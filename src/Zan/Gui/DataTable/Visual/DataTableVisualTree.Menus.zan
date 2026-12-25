@@ -37,8 +37,8 @@ internal partial class DataTableVisualTree {
             st.tipOi = -1; st.hdrTipCol = -1; return;
         }
         // Closing states participate too: a hidden feature must retire its old popup.
-        DataTable.PrepareMenus(app, st, columns, source, host.bx, host.by, host.bw, host.bh);
-        DataTable.PrepareFeaturePopups(app, st, columns, source, host.bx, host.by, host.bw, host.bh);
+        DataTable.RunPrepareMenus(app, st, columns, source, host.bx, host.by, host.bw, host.bh);
+        DataTable.RunPrepareFeaturePopups(app, st, columns, source, host.bx, host.by, host.bw, host.bh);
         if (this.Current(st)) { this.PrepareHover(app, st); }
     }
     internal static bool IsEffectivelyVisible(Control node) {
@@ -58,9 +58,9 @@ internal partial class DataTableVisualTree {
         if (header) {
             int col = st.hdrCtxCol;
             if (col < 0 || col >= columns.Count) { return; }
-            DataTable.DispatchHeaderAction(app, st, columns, source, col, action);
+            DataTable.RunDispatchHeaderAction(app, st, columns, source, col, action);
             if (st.dirty) { DataTable.Recompute(st, columns, source); }
-        } else { DataTable.DispatchRowAction(app, st, columns, source, action); }
+        } else { DataTable.RunDispatchRowAction(app, st, columns, source, action); }
         app.RequestRedraw();
     }
 
@@ -103,7 +103,7 @@ internal partial class DataTableVisualTree {
                 st.hdrCtxX = e.x;
                 st.hdrCtxY = e.y;
                 st.hitCol = col;
-                DataTable.OpenHdrMenu(st);
+                DataTable.RunOpenHdrMenu(st);
                 e.Handle();
                 this.PrepareInputMenus(app);
                 app.RequestRedraw();
@@ -135,7 +135,7 @@ internal partial class DataTableVisualTree {
         st.RowContext.Raise(st.host);
         // RowContext may rebind/retire this table or open its own overlay.
         if (generation != current || preparedState != st || !e.GestureRouteCurrent()) { return true; }
-        if (!st.externalRowMenu) { DataTable.OpenRowMenu(st); this.PrepareInputMenus(app); }
+        if (!st.externalRowMenu) { DataTable.RunOpenRowMenu(st); this.PrepareInputMenus(app); }
         app.RequestRedraw();
         return true;
     }

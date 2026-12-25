@@ -79,3 +79,12 @@ public delegate Control GridTemplate<T>(T row);
 
 // 整行样式判断委托：(src, rowIdx) => RowStyle (为 null 表示走默认行样式)
 public delegate RowStyle RowStyleFunc(DataSource src, int rowIdx);
+
+// DataGrid 运行期反射字段回退与默认行构造功能槽位（Layer 1 可选特性）
+public delegate string GridReflectRawFn(object row, DataColumn desc);
+public delegate bool GridReflectNumFn(object row, string field, out int val);
+public delegate bool GridReflectRealFn(object row, string field, out double val);
+public delegate bool GridReflectBoolFn(object row, string field, out bool val);
+public delegate void GridReflectSetFn(object row, DataColumn desc, string val);
+public delegate object GridReflectCreateRowFn(object sample);
+public delegate List<DataColumn> GridJsonParseColsFn(string json);

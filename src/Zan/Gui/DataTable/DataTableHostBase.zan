@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using System;
 using Zan.Gui;
 using Zan.Gui.Widget;
-using Zan.Gui.DataTable.Sources.Background;
 using Zan.Gui.DataTable.Visual;
 
 namespace Zan.Gui.DataTable;
@@ -151,6 +150,7 @@ public class DataTableHostBase : Control {
         set {
             DataTableState s = this.HostState();
             if (s == null || s.showFilterRow == value) { return; }
+            if (value) { DataTable.InstallFilterStrip(); }
             s.showFilterRow = value;
             if (!value) { s.filterRowFocusCol = -1; }
             bool changed = DataTable.QuickFilterColumns(s.filterRowText, s.filterRowText.Count) != null
@@ -167,6 +167,7 @@ public class DataTableHostBase : Control {
         set {
             DataTableState s = this.HostState();
             if (s == null || s.showFilterPanel == value) { return; }
+            if (value) { DataTable.InstallFilterStrip(); }
             s.showFilterPanel = value;
             DataTable.InvalidateView(s);
             if (this.App != null) { this.App.RequestRedraw(); }
@@ -209,12 +210,12 @@ public class DataTableHostBase : Control {
 
     public ContextMenuFunc ContextMenuProvider {
         get { DataTableState s = this.HostState(); return s != null ? DataTable.GetContextMenuFunc(s) : null; }
-        set { DataTableState s = this.HostState(); if (s != null) { DataTable.SetContextMenuFunc(s, value); } }
+        set { DataTableState s = this.HostState(); if (s != null) { s.contextMenuFunc = value; } }
     }
 
     public HeaderMenuFunc HeaderMenuProvider {
         get { DataTableState s = this.HostState(); return s != null ? DataTable.GetHeaderMenuFunc(s) : null; }
-        set { DataTableState s = this.HostState(); if (s != null) { DataTable.SetHeaderMenuFunc(s, value); } }
+        set { DataTableState s = this.HostState(); if (s != null) { s.headerMenuFunc = value; } }
     }
 
     public HeaderPanelFunc HeaderPanelProvider {
@@ -279,38 +280,7 @@ public class DataTableHostBase : Control {
 
     // 仅在帧前使用已准备好的几何。任何一个坐标不能安全裁剪时，调用方升级整帧。
     internal bool TryPollCells(DataTableState st, DataSource src) {
-        App owner = this.App;
-        List<DataColumn> cols = this.HostColumns();
-        if (owner == null || this.visualTree == null || cols == null || st != this.HostState()
-            || src != this.HostSource() || st.pollFilters == null || st.keyProvider != null
-            || st.openMenu >= 0 || st.ExportUiOpen() || st.dirty || st.dispDirty
-            || st.virtualRows || st.pollSourceRows != src.RowCount()) { return false; }
-        bool grouped = st.groupCols.Count > 0;
-        if (grouped) {
-            if (st.dispFlat || st.projection == null || !PolledGroups.Supports(st, cols)) { return false; }
-        } else if (!st.dispFlat || st.projection != null) { return false; }
-        List<SourceCell> cells = src.PollChangedCells();
-        if (cells == null || cells.Count == 0) { return false; }
-        List<int> affected = null;
-        foreach (SourceCell cell in cells) {
-            if (cell == null || cell.row < 0 || cell.row >= st.pollSourceRows || cell.col < 0 || cell.col >= cols.Count
-                || !this.visualTree.TryInvalidateCell(owner, cols, src, st, cell.row, cell.col, grouped)) { return false; }
-            int mode = grouped ? DataTable.GetAggregate(st, cell.col) : 0;
-            if (st.pollFilters.IndexOf(cell.col) >= 0 || DataTable.SortIndexOf(st, cell.col) >= 0
-                || (grouped && (st.groupCols.IndexOf(cell.col) >= 0 || (mode >= 1 && mode <= 4)))) {
-                if (affected == null) { affected = new List<int>(); }
-                if (affected.IndexOf(cell.row) < 0) {
-                    if (affected.Count >= PolledOrder.MaxRows) { return false; }
-                    affected.Add(cell.row);
-                }
-            }
-        }
-        // 先验证整批，再修改行序。若位置或成员改变，整帧请求覆盖旧位置的局部损伤。
-        if (affected != null && !PolledOrder.TryUpdate(st, cols, src, affected, cells, owner)) { return false; }
-        st.contentRevision++;
-        st.pvDirty = true;
-        st.trDirty = true;
-        return true;
+        return DataTable.RunTryPollCells(this, this.App, this.visualTree, this.HostColumns(), this.HostSource(), this.HostState(), st, src);
     }
 
     public void Refresh() {

@@ -435,6 +435,28 @@ public partial class DataTable {
         return DataTable.FormulaEval(e, src, row, out v);
     }
 
+    internal static object FormulaExprOfSlot(List<DataColumn> cols, int col) {
+        return DataTable.FormulaExprOf(cols, col);
+    }
+
+    internal static bool FormulaEvalScratchSlot(object expr, DataSource src, int row, List<double> scratch) {
+        double v = 0.0;
+        if (!DataTable.FormulaEvalScratch((FormulaExpr)expr, src, row, scratch, out v)) { return false; }
+        if (scratch != null && scratch.Count > 0) { scratch[0] = v; }
+        return true;
+    }
+
+    internal static string FormulaTextScratchSlot(object expr, DataColumn col, DataSource src, int row, List<double> scratch) {
+        return DataTable.FormulaTextScratch((FormulaExpr)expr, col, src, row, scratch);
+    }
+
+    internal static bool FormulaTryRealSlot(List<DataColumn> cols, DataSource src, int row, int col, double[] outVal) {
+        double v = 0.0;
+        bool ok = DataTable.FormulaTryReal(cols, src, row, col, out v);
+        if (outVal != null && outVal.Length > 0) { outVal[0] = v; }
+        return ok;
+    }
+
     // 每列表达式编译缓存（Mutex 保护 + 最多 4 张表的循环槽位）。
     static nint sFormulaLock;
     static List<FormulaCacheEntry> sFormulaCacheList;

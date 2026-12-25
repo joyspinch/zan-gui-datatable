@@ -13,6 +13,7 @@ public partial class DataTable {
     // 共用，保证两条入口的初始状态一致。
     public static void OpenFilterMenu(DataTableState st, List<DataColumn> cols,
     DataSource src, int col) {
+        DataTable.InstallFeaturePopups();
         st.openMenu = col;
         st.menuCache = null; st.menuFirstPage = null;
         st.menuSearchDue = 0L;

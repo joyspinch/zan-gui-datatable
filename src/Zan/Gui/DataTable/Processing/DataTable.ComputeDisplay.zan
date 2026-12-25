@@ -204,7 +204,7 @@ public partial class DataTable {
             bool mixed = cols[col].numeric && TableValue.Mixed(cols[col], src);
             int dec = cols[col].decimals;
             bool fcol = cols[col].formula.Length > 0;
-            FormulaExpr fexpr = fcol ? DataTable.FormulaExprOf(cols, col) : null;
+            object fexpr = fcol ? DataTable.RunFormulaExprOf(cols, col) : null;
             List<double> fstack = fcol ? new List<double>() : null;
             double s = 0.0;
             double mn = 0.0;
@@ -229,7 +229,7 @@ public partial class DataTable {
             while (k < hi && k < st.order.Count) {
                 double v = 0.0;
                 if (fcol) {
-                    if (fexpr == null || !DataTable.FormulaEvalScratch(fexpr, src, st.order[k], fstack, out v)) { v = 0.0; }
+                    if (fexpr == null || !DataTable.RunFormulaEvalScratch(fexpr, src, st.order[k], fstack, out v)) { v = 0.0; }
                 }
                 else if (mixed) {
                     if (!src.TryCellNumber(st.order[k], col, out v)) { k++; continue; }
@@ -323,8 +323,8 @@ public partial class DataTable {
         // 与 GroupValue 的分桶一致。
         if (cols[gc].formula.Length > 0) {
             return DataTable.CompareStr(
-                DataTable.FormulaText(cols, src, ra, gc),
-                DataTable.FormulaText(cols, src, rb, gc)) == 0;
+                DataTable.RunFormulaText(cols, src, ra, gc),
+                DataTable.RunFormulaText(cols, src, rb, gc)) == 0;
         }
         return DataTable.CompareStr(src.CellText(ra, gc), src.CellText(rb, gc)) == 0;
     }

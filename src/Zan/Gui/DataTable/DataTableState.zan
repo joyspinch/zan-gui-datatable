@@ -271,9 +271,12 @@ public class DataTableState {
     bool dragMoved;  // 指针移动足够远，变为重排拖拽
     bool rowGripDrag;  // 本次行拖拽由行号右侧的专用手柄发起
     bool rowSelDrag;  // 正在行号列上拖动多选行
-    public RichMenu ctxRetainedMenu;
-    public RichMenu hdrRetainedMenu;
-    public RichMenu sumRetainedMenu;
+    internal Control ctxRetainedMenuHost;
+    internal Control hdrRetainedMenuHost;
+    internal Control sumRetainedMenuHost;
+    public RichMenu ctxRetainedMenu { get { return this.ctxRetainedMenuHost as RichMenu; } set { this.ctxRetainedMenuHost = value; } }
+    public RichMenu hdrRetainedMenu { get { return this.hdrRetainedMenuHost as RichMenu; } set { this.hdrRetainedMenuHost = value; } }
+    public RichMenu sumRetainedMenu { get { return this.sumRetainedMenuHost as RichMenu; } set { this.sumRetainedMenuHost = value; } }
     bool ctxOpen;  // 右键上下文菜单已打开
     bool externalRowMenu;  // 行右键交给外部菜单处理
     int ctxX;  // 上下文菜单锚点 X
@@ -372,7 +375,8 @@ public class DataTableState {
     // 透视与转置互斥：进入其一先退出另一个。
     bool transposeView;  // 表格当前显示转置投影
     List<DataColumn> trViewCols;  // 生成列（0 号 = 列标题列）
-    TransposeDataSource trSource;  // 包装源（行列互换的 CellText）
+    internal DataSource trSourceHost;  // 包装源（行列互换的 CellText）
+    internal TransposeDataSource trSource { get { return this.trSourceHost as TransposeDataSource; } set { this.trSourceHost = value; } }
     DataSource trInner;  // 进入视图时的源引用
     List<DataColumn> trOrigColsList;  // 进入视图时的原始列引用
     int trOrigCols;  // 进入视图时的列数（退出时裁掉生成槽位）
@@ -410,7 +414,7 @@ public class DataTableState {
     public List<double> pvCellMn { get { return pivot.cellMn; } set { pivot.cellMn = value; } }
     public List<DataColumn> pvViewCols { get { return pivot.viewCols; } set { pivot.viewCols = value; } }
     public DataSource pvInner { get { return pivot.inner; } set { pivot.inner = value; } }
-    public PivotDataSource pvSource { get { return pivot.source; } set { pivot.source = value; } }
+    public PivotDataSource pvSource { get { return pivot.source as PivotDataSource; } set { pivot.source = value; } }
     public bool pvDirty { get { return pivot.dirty; } set { pivot.dirty = value; } }
     public int pvOrigCols { get { return pivot.origCols; } set { pivot.origCols = value; } }
     public List<DataColumn> pvOrigColsList { get { return pivot.origColsList; } set { pivot.origColsList = value; } }
@@ -636,7 +640,8 @@ public class DataTableState {
     internal DataTableVisualTree visualTree;
     internal weak DataTableVisualTree retainedTree;
     internal DataTableInputControls inputControls;
-    internal DataTableFeaturePopup featurePopup;
+    internal Control featurePopupHost;
+    internal DataTableFeaturePopup featurePopup { get { return this.featurePopupHost as DataTableFeaturePopup; } set { this.featurePopupHost = value; } }
     // 兼容的源索引列表；新 API 以 expandedKeys 为权威身份。
     List<int> expandedRows;
     List<RowKey> expandedKeys;
@@ -892,7 +897,7 @@ public class DataTableState {
         this.pivotAgg = 0;
         this.transposeView = false;
         this.trViewCols = new List<DataColumn>();
-        this.trSource = null;
+        this.trSourceHost = null;
         this.trInner = null;
         this.trOrigColsList = null;
         this.trOrigCols = 0;

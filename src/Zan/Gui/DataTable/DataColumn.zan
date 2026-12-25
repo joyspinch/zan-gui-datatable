@@ -344,6 +344,7 @@ public class DataColumn {
     public static DataColumn Formula(DataColumn c, string expr) {
         c.formula = expr;
         if (expr.Length > 0) {
+            DataTable.InstallFormula();
             c.numeric = true;
             c.align = 2;
             c.editable = false;
@@ -427,6 +428,7 @@ public class DataColumn {
     }
 
     public ColumnCfRule EnsureCf() {
+        DataTable.InstallConditionalFormatting();
         if (this.cfRule == null) {
             this.cfRule = new ColumnCfRule();
             this.cfRule.columnField = this.field != null ? this.field : "";
@@ -624,7 +626,10 @@ public class DataColumn {
     public static DataColumn TagCol(string title, int width, int tagType) { DataColumn c = DataColumn.MakeCol(title, width, 2, 1, true); c.tagType = tagType; return c; }
     public static DataColumn ProgressCol(string title, int width) { DataColumn c = DataColumn.MakeCol(title, width, 3, 0, true); c.numeric = true; return c; }
     public static DataColumn BadgeCol(string title, int width) { return DataColumn.MakeCol(title, width, 4, 1, true); }
-    public static DataColumn ImageCol(string title, int width) { return DataColumn.MakeCol(title, width, 5, 1, true); }
+    public static DataColumn ImageCol(string title, int width) {
+        DataTable.InstallImageCell();
+        return DataColumn.MakeCol(title, width, 5, 1, true);
+    }
     public static DataColumn IconCol(string title, int width) { return DataColumn.MakeCol(title, width, 6, 1, false); }
     public static DataColumn ButtonCol(string title, int width, string icon, string cls) {
         DataColumn c = DataColumn.MakeCol(title, width, 7, 1, false);
@@ -632,18 +637,21 @@ public class DataColumn {
         return c;
     }
     public static DataColumn SparklineCol(string title, int width, bool area) {
+        DataTable.InstallSparklineCell();
         DataColumn c = DataColumn.MakeCol(title, width, 8, 1, false);
         c.btnIcon = ""; c.btnClass = ""; c.sparkArea = area;
         return c;
     }
 
     public static DataColumn SparkKind(DataColumn c, int kind) {
+        DataTable.InstallSparklineCell();
         if (kind < 0 || kind > 2) { kind = 0; }
         c.sparkKind = kind;
         return c;
     }
 
     public static DataColumn SparkColors(DataColumn c, int posColor, int negColor) {
+        DataTable.InstallSparklineCell();
         c.sparkColor = posColor;
         c.sparkNegColor = negColor;
         return c;

@@ -115,7 +115,7 @@ public partial class DataTable {
                     if (sc < st.summaryText.Count) { stxt = st.summaryText[sc]; }
                     if (sc < st.aggReal.Count) { sReal = st.aggReal[sc]; }
                 }
-                DataTable.DrawSummaryCellWithCf(app, c, st, cols[sc], sc, stxt, sReal,
+                DataTable.RunDrawSummaryCellWithCf(app, c, st, cols[sc], sc, stxt, sReal,
                     sx, sumY, cw, summaryH, t.paddingMedium, fs, sCellBox.FgOr(0));
             }
             if (sBand >= 0) { c.PopClip(); }
@@ -129,7 +129,7 @@ public partial class DataTable {
             int totalPages = 1;
             if (total > 0) { totalPages = (total + visRows - 1) / visRows; }
             int cur = st.pageModel.Get();
-            Pagination pager = st.inputControls != null ? st.inputControls.pager : null;
+            Control pager = st.inputControls != null ? st.inputControls.pager : null;
             if (pager != null) { pager.RenderTree(app); }
             int pgY = fY + (pagerH - t.heightMedium) / 2;
             int from = (cur - 1) * visRows + 1;
@@ -153,9 +153,9 @@ public partial class DataTable {
             if (controls != null) {
                 c.DrawText(summaryLeft, sbTy, controls.statusText, sFooter.FgOr(0), sbFs);
                 if (!st.showFilterPanel && !st.pivotView && controls.strip != null) {
-                    controls.strip.Render(app, st);
+                    int stripEndX = DataTable.RunFilterStripRender(controls.strip, app, st);
                     if (!DataTableVisualTree.IsCurrentRender(st)) { return; }
-                    summaryLeft = controls.strip.endX + app.Scale(16);
+                    summaryLeft = stripEndX + app.Scale(16);
                 } else { summaryLeft += Canvas.MeasureText(controls.statusText, sbFs) + app.Scale(16); }
             }
 

@@ -137,8 +137,8 @@ public partial class DataTable {
             int sc = sk.col;
             if (sc >= 0 && sc < cols.Count) {
                 if (sk.dir == 3 || sk.dir == 4) {
-                    int pa = DataTable.CfMatchPriority(st, cols, src, ra, sc);
-                    int pb = DataTable.CfMatchPriority(st, cols, src, rb, sc);
+                    int pa = DataTable.RunCfMatchPriority(st, cols, src, ra, sc);
+                    int pb = DataTable.RunCfMatchPriority(st, cols, src, rb, sc);
                     int cp = pa < pb ? (0 - 1) : (pa > pb ? 1 : 0);
                     if (sk.dir == 4) { cp = 0 - cp; }
                     if (cp != 0) { return cp; }
@@ -149,8 +149,8 @@ public partial class DataTable {
                 // 计算列：比较公式值（实数）而非源文本。
                 double fa;
                 double fb;
-                if (DataTable.FormulaTryReal(cols, src, ra, sc, out fa)) {
-                    if (DataTable.FormulaTryReal(cols, src, rb, sc, out fb)) {
+                if (DataTable.RunFormulaTryReal(cols, src, ra, sc, out fa)) {
+                    if (DataTable.RunFormulaTryReal(cols, src, rb, sc, out fb)) {
                         int cr = fa < fb ? 0 - 1 : (fa > fb ? 1 : 0);
                         if (sk.dir == 2) { cr = 0 - cr; }
                         if (cr != 0) { return cr; }
@@ -221,16 +221,16 @@ public partial class DataTable {
         List<string> skey = new List<string>();
         List<double> rkey = new List<double>();
         // 计算列：预取编译表达式并复用求值栈，消除 O(n) 锁竞争与堆分配。
-        FormulaExpr fexpr = fcol ? DataTable.FormulaExprOf(cols, sc) : null;
+        object fexpr = fcol ? DataTable.RunFormulaExprOf(cols, sc) : null;
         List<double> fstack = fcol ? new List<double>() : null;
         for (int q = 0; q < n; q = q + 1) {
             if ((q & 1023) == 0 && token != null && token.IsCancelled()) { return; }
             if (cfSort) {
-                nkey.Add(DataTable.CfMatchPriority(st, cols, src, st.order[q], sc));
+                nkey.Add(DataTable.RunCfMatchPriority(st, cols, src, st.order[q], sc));
             }
             else if (fcol) {
                 double fv = 0.0;
-                if (fexpr == null || !DataTable.FormulaEvalScratch(fexpr, src, st.order[q], fstack, out fv)) { fv = 0.0; }
+                if (fexpr == null || !DataTable.RunFormulaEvalScratch(fexpr, src, st.order[q], fstack, out fv)) { fv = 0.0; }
                 rkey.Add(fv);
             }
             else if (mixed) {
@@ -361,14 +361,14 @@ public partial class DataTable {
         // 计算列：去重集合取公式文本（与显示一致）；循环外预取表达式并复用求值栈。
         // 求值失败的行显示空，不为集合筛选提供候选。
         bool fcol = DataTable.IsFormula(cols, col);
-        FormulaExpr fExpr = fcol ? DataTable.FormulaExprOf(cols, col) : null;
+        object fExpr = fcol ? DataTable.RunFormulaExprOf(cols, col) : null;
         List<double> fStack = fcol ? new List<double>() : null;
         i = 0;
         while (i < nrows) {
             int row = st.order[i];
             string v;
             if (fcol) {
-                v = DataTable.FormulaTextScratch(fExpr, cols[col], src, row, fStack);
+                v = DataTable.RunFormulaTextScratch(fExpr, cols[col], src, row, fStack);
             } else { v = src.CellText(row, col); }
             if (v.Length > 0) { DataTable.DistinctAdd(vals, slots, v); }
             i = i + 1;

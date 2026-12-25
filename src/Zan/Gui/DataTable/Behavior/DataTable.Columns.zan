@@ -571,13 +571,13 @@ public partial class DataTable {
         int w = Canvas.MeasureText(cols[col].title, fs);
         // 计算列：autofit 度量公式显示文本（与渲染一致）；循环外预取编译结果并复用求值栈。
         bool fcol = DataTable.IsFormula(cols, col);
-        FormulaExpr fExpr = fcol ? DataTable.FormulaExprOf(cols, col) : null;
+        object fExpr = fcol ? DataTable.RunFormulaExprOf(cols, col) : null;
         List<double> fStack = fcol ? new List<double>() : null;
         int totalRows = st.order.Count;
         int maxHeadScan = totalRows < 200 ? totalRows : 200;
         for (int i = 0; i < maxHeadScan; i = i + 1) {
             string cell = src.CellText(st.order[i], col);
-            if (fcol) { cell = DataTable.FormulaTextScratch(fExpr, cols[col], src, st.order[i], fStack); }
+            if (fcol) { cell = DataTable.RunFormulaTextScratch(fExpr, cols[col], src, st.order[i], fStack); }
             int cw = Canvas.MeasureText(DataTable.FormatCell(cols[col], cell), fs);
             if (cw > w) { w = cw; }
         }
@@ -587,7 +587,7 @@ public partial class DataTable {
             if (vEnd > totalRows) { vEnd = totalRows; }
             for (int i = vStart; i < vEnd; i = i + 1) {
                 string cell = src.CellText(st.order[i], col);
-                if (fcol) { cell = DataTable.FormulaTextScratch(fExpr, cols[col], src, st.order[i], fStack); }
+                if (fcol) { cell = DataTable.RunFormulaTextScratch(fExpr, cols[col], src, st.order[i], fStack); }
                 int cw = Canvas.MeasureText(DataTable.FormatCell(cols[col], cell), fs);
                 if (cw > w) { w = cw; }
             }
@@ -658,7 +658,7 @@ public partial class DataTable {
             ColFilter f = st.filters[i];
             if (f.Active()) {
                 if (!DataTable.CellPassesCol(f, cols[i], DataTable.CellTextRouted(cols, src, row, i), today)) { return false; }
-                if (f.cfMatchOnly && !DataTable.CfColumnMatchesRow(st, cols, src, row, i)) { return false; }
+                if (f.cfMatchOnly && !DataTable.RunCfColumnMatchesRow(st, cols, src, row, i)) { return false; }
             }
         }
         return true;
@@ -677,7 +677,7 @@ public partial class DataTable {
     // 筛选谓词的单元格文本：计算列取公式显示文本（与渲染
     // 一致），普通列走源读取。
     public static string CellTextRouted(List<DataColumn> cols, DataSource src, int row, int col) {
-        string fv = DataTable.FormulaText(cols, src, row, col);
+        string fv = DataTable.RunFormulaText(cols, src, row, col);
         if (fv != null) { return fv; }
         return src.CellText(row, col);
     }

@@ -1,0 +1,13 @@
+namespace Zan.Gui.DataTable;
+
+// Layer 0 静态功能槽位：解耦 DataGrid/GridSource/GridColumn 核心路径与运行期对象反射。
+// 未显式启用 `GridReflect.Enable()` 时所有槽位保持 null，闭世界 DCE 可彻底裁剪全量反射元数据。
+public class GridReflectHooks {
+    public static GridReflectRawFn RawSlot = null;
+    public static GridReflectNumFn NumSlot = null;
+    public static GridReflectRealFn RealSlot = null;
+    public static GridReflectBoolFn BoolSlot = null;
+    public static GridReflectSetFn SetSlot = null;
+    public static GridReflectCreateRowFn CreateRowSlot = null;
+    public static GridJsonParseColsFn ParseColumnsJsonSlot = null;
+}

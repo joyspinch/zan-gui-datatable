@@ -8,7 +8,7 @@ namespace Zan.Gui.DataTable;
 public class SourceCell {
     public int row;
     public int col;
-    public SourceCell(int row, int col) { this.row = row; this.col = col; }
+    public SourceCell(int row, int col) { this.row = row; this.col = col; DataTable.InstallPolledCells(); }
 }
 
 // DataTable 的虚拟数据源（DevExpress 风格的 ValueNeeded）。

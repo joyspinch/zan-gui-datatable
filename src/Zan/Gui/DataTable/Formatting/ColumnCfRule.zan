@@ -252,7 +252,11 @@ public class ColumnCfRule {
     public void ApplyToColumn(DataColumn c) {
         if (c == null) { return; }
         if (this.off || this.mode == 0) { c.cfRule = null; return; }
-        c.EnsureCf().CopyFrom(this);
+        if (c.cfRule == null) {
+            c.cfRule = new ColumnCfRule();
+            c.cfRule.columnField = c.field != null ? c.field : "";
+        }
+        c.cfRule.CopyFrom(this);
     }
 
     public static ColumnCfRule FromColumn(DataColumn c, int colIndex = -1) {

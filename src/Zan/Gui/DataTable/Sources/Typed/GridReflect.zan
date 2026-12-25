@@ -1,0 +1,78 @@
+using System;
+
+namespace Zan.Gui.DataTable;
+
+// Layer 1 可选特性：为动态 HTML / JSON 列配置与无 lambda 实体绑定启用运行期反射读写与默认行构造。
+public class GridReflect {
+    public static void Enable() {
+        GridReflectHooks.RawSlot = GridReflect.ReadRaw;
+        GridReflectHooks.NumSlot = GridReflect.TryReadNum;
+        GridReflectHooks.RealSlot = GridReflect.TryReadReal;
+        GridReflectHooks.BoolSlot = GridReflect.TryReadBool;
+        GridReflectHooks.SetSlot = GridReflect.WriteCell;
+        GridReflectHooks.CreateRowSlot = GridReflect.CreateRow;
+    }
+
+    private static string ReadRaw(object obj, DataColumn desc) {
+        if (obj == null || desc == null || desc.field == null || desc.field == "") { return ""; }
+        string fname = desc.field;
+        if (!obj.HasField(fname)) { return ""; }
+        if (desc.numeric) {
+            if (desc.decimals > 0) { return DataTable.FormatReal(obj.GetFieldDouble(fname), desc.decimals); }
+            return Convert.ToString(obj.GetFieldInt(fname));
+        }
+        if (desc.isBool) {
+            if (obj.GetFieldBool(fname)) { return desc.boolTrue; }
+            return desc.boolFalse;
+        }
+        string sval = obj.GetFieldString(fname);
+        return sval != null ? sval : "";
+    }
+
+    private static bool TryReadNum(object obj, string fname, out int val) {
+        val = 0;
+        if (obj == null || fname == null || fname == "") { return false; }
+        if (obj.HasField(fname)) { val = obj.GetFieldInt(fname); return true; }
+        return false;
+    }
+
+    private static bool TryReadReal(object obj, string fname, out double val) {
+        val = 0.0;
+        if (obj == null || fname == null || fname == "") { return false; }
+        if (obj.HasField(fname)) { val = obj.GetFieldDouble(fname); return true; }
+        return false;
+    }
+
+    private static bool TryReadBool(object obj, string fname, out bool val) {
+        val = false;
+        if (obj == null || fname == null || fname == "") { return false; }
+        if (obj.HasField(fname)) { val = obj.GetFieldBool(fname); return true; }
+        return false;
+    }
+
+    private static void WriteCell(object obj, DataColumn desc, string v) {
+        if (obj == null || desc == null || desc.field == null || desc.field == "") { return; }
+        string fname = desc.field;
+        if (!obj.HasField(fname)) { return; }
+        if (desc.numeric) {
+            if (desc.decimals > 0) {
+                obj.SetFieldDouble(fname, DataTable.ParseReal(v));
+            } else { obj.SetFieldInt(fname, DataTable.ParseInt(v)); }
+        } else if (desc.isBool) {
+            obj.SetFieldBool(fname, DataTable.ParseBool(v));
+        } else { obj.SetFieldString(fname, v); }
+    }
+
+    private static object CreateRow(object sample) {
+        if (sample == null) { return null; }
+        TypeInfo ti = sample.GetType();
+        if (ti.Name != "string" && ti.Name != "object") {
+            try {
+                return ti.CreateInstance();
+            } catch (Exception _ex) {
+                // best-effort: ignore non-fatal fallback/cleanup failure
+            }
+        }
+        return null;
+    }
+}

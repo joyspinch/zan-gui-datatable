@@ -84,20 +84,7 @@ public partial class DataTable {
             }
         }
         if (st.paged) {
-            int totalPages = VirtualScrollHost.CalcTotalPages(lay.total, lay.visRows);
-            if (controls.pager == null) { controls.pager = new Pagination(totalPages, st.pageModel); }
-            controls.pager.Page = st.pageModel;
-            controls.pager.SetTotal(totalPages);
-            controls.pager.MeasureTree(app);
-            if (!DataTableVisualTree.IsCurrentRender(st)) { return; }
-            int width = controls.pager.prefW > 0 ? controls.pager.prefW : app.Scale(160);
-            int px = x + (viewW - width) / 2;
-            if (px < x + app.theme.paddingMedium) { px = x + app.theme.paddingMedium; }
-            int py = lay.bodyTop + lay.bodyH + lay.bottomPinnedH + lay.summaryH
-            + (lay.pagerH - app.theme.heightMedium) / 2;
-            DataTableVisualTree.SetVisibleClip(st, x, py, viewW, app.theme.heightMedium);
-            DataTableVisualTree.LayoutControl(app, st, controls.pager, 6, -1, -1,
-            px, py, width, app.theme.heightMedium);
+            DataTable.RunPreparePager(app, x, viewW, lay, st, controls);
             if (!DataTableVisualTree.IsCurrentRender(st)) { return; }
         }
         controls.editor = null;

@@ -1,0 +1,47 @@
+using System;
+using Zan.Gui;
+using Zan.Gui.Widget;
+using Zan.Gui.DataTable.Editing;
+using Zan.Gui.DataTable.Visual;
+
+namespace Zan.Gui.DataTable;
+
+// DataTable 分页控件特性（Layer 1 Feature）：
+// 仅在启用分页（InstallPager / SetPaged / DataTableControl 预设）时装配，
+// 未分页的精简表格在 --publish 裁剪后不会拉入 Pagination 控件。
+public partial class DataTable {
+    public static void InstallPager() {
+        if (DataTable.sPreparePager == null) {
+            DataTable.sPreparePager = DataTable.PreparePagerControl;
+        }
+    }
+
+    public static void SetPaged(DataTableState st, bool paged) {
+        if (st == null) { return; }
+        if (paged) { DataTable.InstallPager(); }
+        st.paged = paged;
+        DataTable.InvalidateView(st);
+    }
+
+    private static void PreparePagerControl(App app, int x, int viewW, DataTableBodyLayout lay,
+    DataTableState st, DataTableInputControls controls) {
+        int totalPages = VirtualScrollHost.CalcTotalPages(lay.total, lay.visRows);
+        Pagination pager = controls.pager as Pagination;
+        if (pager == null) {
+            pager = new Pagination(totalPages, st.pageModel);
+            controls.pager = pager;
+        }
+        pager.Page = st.pageModel;
+        pager.SetTotal(totalPages);
+        pager.MeasureTree(app);
+        if (!DataTableVisualTree.IsCurrentRender(st)) { return; }
+        int width = pager.prefW > 0 ? pager.prefW : app.Scale(160);
+        int px = x + (viewW - width) / 2;
+        if (px < x + app.theme.paddingMedium) { px = x + app.theme.paddingMedium; }
+        int py = lay.bodyTop + lay.bodyH + lay.bottomPinnedH + lay.summaryH
+        + (lay.pagerH - app.theme.heightMedium) / 2;
+        DataTableVisualTree.SetVisibleClip(st, x, py, viewW, app.theme.heightMedium);
+        DataTableVisualTree.LayoutControl(app, st, pager, 6, -1, -1,
+        px, py, width, app.theme.heightMedium);
+    }
+}

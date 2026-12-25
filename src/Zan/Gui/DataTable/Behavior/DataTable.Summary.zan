@@ -297,7 +297,7 @@ public partial class DataTable {
             bool mixed = cols[bc].numeric && TableValue.Mixed(cols[bc], src);
             int count = 0;
             bool fcol = cols[bc].formula.Length > 0;
-            FormulaExpr fexpr = fcol ? DataTable.FormulaExprOf(cols, bc) : null;
+            object fexpr = fcol ? DataTable.RunFormulaExprOf(cols, bc) : null;
             List<double> fstack = fcol ? new List<double>() : null;
             double s = 0.0;
             double mn = 0.0;
@@ -306,7 +306,7 @@ public partial class DataTable {
                 if ((k & 4095) == 0 && token != null && token.IsCancelled()) { return; }
                 double v = 0.0;
                 if (fcol) {
-                    if (fexpr == null || !DataTable.FormulaEvalScratch(fexpr, src, st.order[k], fstack, out v)) { v = 0.0; }
+                    if (fexpr == null || !DataTable.RunFormulaEvalScratch(fexpr, src, st.order[k], fstack, out v)) { v = 0.0; }
                 }
                 else if (mixed) {
                     if (!src.TryCellNumber(st.order[k], bc, out v)) { continue; }
@@ -333,7 +333,7 @@ public partial class DataTable {
     public static void FinalizeSummary(DataTableState st, List<DataColumn> cols,
                                 List<double> sumV, List<double> minV,
                                 List<double> maxV, int n, DataSource src, List<int> valid = null) {
-        if (st.pivotView) { DataTable.PivotFinalizeSummary(st, cols); return; }
+        if (st.pivotView) { DataTable.RunPivotFinalizeSummary(st, cols); return; }
         int nc = cols.Count;
         st.aggValue.Clear();
         st.aggReal.Clear();
@@ -505,7 +505,7 @@ public partial class DataTable {
 
     internal static bool CfAllowsCellClip(DataTableState st, List<DataColumn> cols) {
         if (st != null && st.cfAnyRowRule) { return false; }
-        return DataTable.CfIsPureCellLocalTable(st, cols);
+        return DataTable.RunCfIsPureCellLocalTable(st, cols);
     }
 
     private static void AccumCfRuleNeeds(int mode, bool dynAvg, bool custThresh, bool usePct, int thresh, bool rankPct, int n,
@@ -596,13 +596,13 @@ public partial class DataTable {
                 bool mixed = cols[col].numeric && TableValue.Mixed(cols[col], src);
                 bool realCol = cols[col].decimals > 0;
                 bool fcol = cols[col].formula.Length > 0;
-                FormulaExpr fexpr = fcol ? DataTable.FormulaExprOf(cols, col) : null;
+                object fexpr = fcol ? DataTable.RunFormulaExprOf(cols, col) : null;
                 List<double> fstack = fcol ? new List<double>() : null;
                 for (int k = 0; k < n; k = k + 1) {
                     if ((k & 4095) == 0 && token != null && token.IsCancelled()) { return; }
                     double v = 0.0;
                     if (fcol) {
-                        if (fexpr == null || !DataTable.FormulaEvalScratch(fexpr, src, st.order[k], fstack, out v)) { v = 0.0; }
+                        if (fexpr == null || !DataTable.RunFormulaEvalScratch(fexpr, src, st.order[k], fstack, out v)) { v = 0.0; }
                     }
                     else if (mixed || !cols[col].numeric) {
                         if (!src.TryCellNumber(st.order[k], col, out v)) { continue; }
@@ -633,14 +633,14 @@ public partial class DataTable {
                 st.cfRankOffsets.Add(targetOff);
                 bool realCol2 = cols[col].decimals > 0;
                 bool fcol2 = cols[col].formula.Length > 0;
-                FormulaExpr fexpr2 = fcol2 ? DataTable.FormulaExprOf(cols, col) : null;
+                object fexpr2 = fcol2 ? DataTable.RunFormulaExprOf(cols, col) : null;
                 List<double> fstack2 = fcol2 ? new List<double>() : null;
                 List<double> vals = new List<double>(n);
                 for (int k = 0; k < n; k = k + 1) {
                     if ((k & 4095) == 0 && token != null && token.IsCancelled()) { return; }
                     double v = 0.0;
                     if (fcol2) {
-                        if (fexpr2 == null || !DataTable.FormulaEvalScratch(fexpr2, src, st.order[k], fstack2, out v)) { v = 0.0; }
+                        if (fexpr2 == null || !DataTable.RunFormulaEvalScratch(fexpr2, src, st.order[k], fstack2, out v)) { v = 0.0; }
                     }
                     else if (realCol2 || !cols[col].numeric) { v = src.CellReal(st.order[k], col); }
                     else { v = (double)src.CellNum(st.order[k], col); }

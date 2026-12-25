@@ -197,7 +197,7 @@ public partial class DataTable {
         }
         while (!sparse && st.positions == null && st.selected.Count < src.RowCount()) { st.selected.Add(false); st.selectedRev = st.selectedRev + 1; }
         // 列数变化时列引用可能重新绑定。公式文本由 FormulaExprOf 按需核对。
-        if (colsChanged) { DataTable.DropFormulaEntry(cols); }
+        if (colsChanged) { DataTable.RunDropFormulaEntry(cols); }
         // 新绑定或外部刷新后，键快照必须与当前源重新对齐。
         if (sparse) { return; }
         int keyCount = DataTable.PositionKeys(st, src) ? st.positionKeyCount : st.rowKeys.Count;

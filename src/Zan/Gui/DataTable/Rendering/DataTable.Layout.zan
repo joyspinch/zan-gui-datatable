@@ -315,7 +315,7 @@ public partial class DataTable {
                         int ag = c.Int("agg", 0);
                         if (ag >= 0 && ag <= 6) { st.aggMode[ci] = ag; }
                         string af = c.Str("aggFormula", "");
-                        if (af.Length > 0 && ci < cols.Count) { cols[ci].formula = af; }
+                        if (af.Length > 0 && ci < cols.Count) { DataTable.InstallFormula(); cols[ci].formula = af; }
                         st.filterRowText[ci] = c.Str("frow", "");
                         st.filters[ci].Reset();
                         JsonValue fj = c.Get("filter");
@@ -371,6 +371,7 @@ public partial class DataTable {
     }
 
     public static void CfRuleFromJson(ColumnCfRule r, JsonValue o, int colIndex) {
+        DataTable.InstallConditionalFormatting();
         if (r == null || o == null) { return; }
         r.Reset();
         r.column = colIndex;

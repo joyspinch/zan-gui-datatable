@@ -127,9 +127,9 @@ internal partial class DataTableVisualTree {
         int filterH = f.panelY - host.by;
         DataTableInputControls controls = st.inputControls;
         if (filterH > 0) {
-            if (controls.strip == null) { controls.strip = new FilterStrip(); }
-            controls.strip.Prepare(app, st, f, cols, DataTable.FilterChips(st, cols),
-                x + app.Scale(8), host.by + app.Scale(3), x + w - app.Scale(8), filterH - app.Scale(6), true);
+            controls.strip = DataTable.RunFilterStripPrepare(controls.strip, app, st, f, cols,
+                DataTable.FilterChips(st, cols), x + app.Scale(8), host.by + app.Scale(3),
+                x + w - app.Scale(8), filterH - app.Scale(6), true);
         } else if (!st.showStatusBar) { controls.strip = null; }
         if (st.showSelect) { this.Region(app, st, "all", 1, -1, -1, x + f.numW, f.y, f.selW, f.headerH); }
         string moveSuffix = DataTable.T(", move column", "，移动列");
@@ -355,8 +355,8 @@ internal partial class DataTableVisualTree {
         controls.statusText = statusWidth < app.Scale(50) ? "" : DataTable.Truncate(text, font, statusWidth);
         if (controls.statusText != "") { left += Canvas.MeasureText(controls.statusText, font) + app.Scale(12); }
         int y = lay.bodyTop + lay.bodyH + lay.bottomPinnedH + lay.summaryH + lay.pagerH + app.Scale(3);
-        if (controls.strip == null) { controls.strip = new FilterStrip(); }
-        controls.strip.Prepare(app, st, f, cols, chips, left, y, right, lay.statusBarH - app.Scale(6), false);
+        controls.strip = DataTable.RunFilterStripPrepare(controls.strip, app, st, f, cols, chips,
+            left, y, right, lay.statusBarH - app.Scale(6), false);
     }
 
     private int GroupSlot(App app, List<DataColumn> cols, DataTableState st, int pointerX) {
@@ -481,10 +481,10 @@ internal partial class DataTableVisualTree {
                 DataTable.CycleSort(st, col, Modifiers.HasShift(e.modifiers)); st.dirty = true; st.Sort.Raise(st.host);
             } else if (action == 4) {
                 if (st.openMenu == col) { st.openMenu = -1; }
-                else { DataTable.OpenFilterMenu(st, context.columns, context.source, col); }
+                else { DataTable.RunOpenFilterMenu(st, context.columns, context.source, col); }
             } else if (action == 6) {
                 DataTable.ToggleBand(st, context.columns, region.path); st.BandToggled.Raise(st.host);
-            } else if (action == 7) { DataTable.SetColumnChooser(st, !st.colChooserOpen); }
+            } else if (action == 7) { DataTable.RunSetColumnChooser(st, !st.colChooserOpen); }
             else if (action == 9) { DataTable.UngroupOne(st, col); st.GroupChanged.Raise(st.host); }
             else if (action == 12) {
                 GroupRow group = st.groups[region.row];
@@ -506,7 +506,7 @@ internal partial class DataTableVisualTree {
             } else if (action == 28) { st.edPopOpen = !st.edPopOpen; }
             else if (action == 30) { st.AddColumn.Raise(st.host); }
             else if (action == 31) {
-                DataTable.OpenSummaryMenu(st, col, region.bx, region.by);
+                DataTable.RunOpenSummaryMenu(st, col, region.bx, region.by);
                 this.PrepareInputMenus(app);
             }
             else if (action == 18) {

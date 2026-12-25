@@ -47,9 +47,9 @@ public class GridSource<T> : DataSource {
         if (col < 0 || col >= this.cols.Count || !this.Row(row)) { return 0; }
         GridColumn<T> gc = this.cols[col];
         if (gc.num != null) { return gc.num(this.data[row]); }
-        if (this.data[row] != null && gc.desc != null && gc.desc.field != null && gc.desc.field != "") {
-            object obj = (object)this.data[row];
-            if (obj.HasField(gc.desc.field)) { return obj.GetFieldInt(gc.desc.field); }
+        if (GridReflectHooks.NumSlot != null && this.data[row] != null && gc.desc != null && gc.desc.field != null && gc.desc.field != "") {
+            int rv = 0;
+            if (GridReflectHooks.NumSlot((object)this.data[row], gc.desc.field, out rv)) { return rv; }
         }
         return DataTable.ParseInt(this.CellText(row, col));
     }
@@ -58,9 +58,9 @@ public class GridSource<T> : DataSource {
         if (col < 0 || col >= this.cols.Count || !this.Row(row)) { return 0.0; }
         GridColumn<T> gc = this.cols[col];
         if (gc.real != null) { return gc.real(this.data[row]); }
-        if (this.data[row] != null && gc.desc != null && gc.desc.field != null && gc.desc.field != "") {
-            object obj = (object)this.data[row];
-            if (obj.HasField(gc.desc.field)) { return obj.GetFieldDouble(gc.desc.field); }
+        if (GridReflectHooks.RealSlot != null && this.data[row] != null && gc.desc != null && gc.desc.field != null && gc.desc.field != "") {
+            double rv = 0.0;
+            if (GridReflectHooks.RealSlot((object)this.data[row], gc.desc.field, out rv)) { return rv; }
         }
         return DataTable.ParseReal(this.CellText(row, col));
     }
@@ -69,9 +69,9 @@ public class GridSource<T> : DataSource {
         if (col < 0 || col >= this.cols.Count || !this.Row(row)) { return false; }
         GridColumn<T> gc = this.cols[col];
         if (gc.truth != null) { return gc.truth(this.data[row]); }
-        if (this.data[row] != null && gc.desc != null && gc.desc.field != null && gc.desc.field != "") {
-            object obj = (object)this.data[row];
-            if (obj.HasField(gc.desc.field)) { return obj.GetFieldBool(gc.desc.field); }
+        if (GridReflectHooks.BoolSlot != null && this.data[row] != null && gc.desc != null && gc.desc.field != null && gc.desc.field != "") {
+            bool rv = false;
+            if (GridReflectHooks.BoolSlot((object)this.data[row], gc.desc.field, out rv)) { return rv; }
         }
         return DataTable.ParseBool(this.CellText(row, col));
     }
@@ -81,18 +81,8 @@ public class GridSource<T> : DataSource {
         if (!this.Row(row)) { return; }
         GridColumn<T> gc = this.cols[col];
         if (gc.setter != null) { gc.setter(this.data[row], v); return; }
-        if (this.data[row] != null && gc.desc != null && gc.desc.field != null && gc.desc.field != "") {
-            object obj = (object)this.data[row];
-            string fname = gc.desc.field;
-            if (obj.HasField(fname)) {
-                if (gc.desc.numeric) {
-                    if (gc.desc.decimals > 0) {
-                        obj.SetFieldDouble(fname, DataTable.ParseReal(v));
-                    } else { obj.SetFieldInt(fname, DataTable.ParseInt(v)); }
-                } else if (gc.desc.isBool) {
-                    obj.SetFieldBool(fname, DataTable.ParseBool(v));
-                } else { obj.SetFieldString(fname, v); }
-            }
+        if (GridReflectHooks.SetSlot != null && this.data[row] != null && gc.desc != null && gc.desc.field != null && gc.desc.field != "") {
+            GridReflectHooks.SetSlot((object)this.data[row], gc.desc, v);
         }
     }
 

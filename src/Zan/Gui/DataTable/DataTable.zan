@@ -219,7 +219,7 @@ public partial class DataTable {
                 // 计算列：图表取公式值四舍五入；普通列走源文本。
                 int v;
                 double fv;
-                if (DataTable.FormulaTryReal(cols, src, ri, valCol, out fv)) {
+                if (DataTable.RunFormulaTryReal(cols, src, ri, valCol, out fv)) {
                     v = (int)(fv + (fv >= 0.0 ? 0.5 : -0.5));
                 } else { v = DataTable.ParseIntLoose(src.CellText(ri, valCol)); }
                 string lab = Convert.ToString(n + 1);

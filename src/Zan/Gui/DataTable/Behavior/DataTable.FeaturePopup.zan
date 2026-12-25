@@ -7,6 +7,18 @@ using Zan.Gui.DataTable.Popup;
 namespace Zan.Gui.DataTable;
 
 public partial class DataTable {
+    public static void InstallFeaturePopups() {
+        if (DataTable.sPrepareFeaturePopups == null) {
+            DataTable.sPrepareFeaturePopups = DataTable.PrepareFeaturePopups;
+        }
+        if (DataTable.sOpenFilterMenu == null) {
+            DataTable.sOpenFilterMenu = DataTable.OpenFilterMenu;
+        }
+        if (DataTable.sSetColumnChooser == null) {
+            DataTable.sSetColumnChooser = DataTable.SetColumnChooser;
+        }
+    }
+
     internal static void PrepareFeaturePopups(App app, DataTableState st, List<DataColumn> cols,
     DataSource src, int x, int y, int viewW, int viewH) {
         if (st == null || st.retainedTree == null) { return; }

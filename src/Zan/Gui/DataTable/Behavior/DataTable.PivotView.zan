@@ -24,6 +24,9 @@ public partial class DataTable {
         if (valueCol < 0 || valueCol >= cols.Count || valueCol == rowCol) { return false; }
         if (colDim == rowCol || colDim == valueCol || colDim >= cols.Count) { colDim = -1; }
         if (agg < 0 || agg > 4) { agg = 0; }
+        if (DataTable.sPivotEnsure == null) { DataTable.sPivotEnsure = DataTable.PivotEnsure; }
+        if (DataTable.sPivotFinalizeSummary == null) { DataTable.sPivotFinalizeSummary = DataTable.PivotFinalizeSummary; }
+        if (DataTable.sSetPivotAgg == null) { DataTable.sSetPivotAgg = DataTable.SetPivotAgg; }
         if (st.transposeView) { DataTable.ExitTranspose(st); }
         if (!st.pivotView) {
             // 快照原视图的查询状态，退出时原样恢复。逐列
@@ -269,7 +272,7 @@ public partial class DataTable {
                 }
             }
             double fv;
-            if (!DataTable.FormulaTryReal(cols, src, row, valCol, out fv)) {
+            if (!DataTable.RunFormulaTryReal(cols, src, row, valCol, out fv)) {
                 if (!TableValue.TryNumber(src.CellText(row, valCol), out fv) && st.pivotAgg != 2) { ri++; continue; }
             }
             raw.Add((double)gi);

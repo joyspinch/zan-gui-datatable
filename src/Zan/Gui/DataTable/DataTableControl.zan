@@ -20,6 +20,8 @@ public class DataTableControl : DataTableHostBase {
 
     public void InitGrid(List<DataColumn> cols, DataSource src, DataTableState st) {
         this.InitControl("datatable");
+        DataTable.InstallBuiltinMenus();
+        DataTable.InstallPager();
         this.columns = cols != null ? cols : new List<DataColumn>();
         this.source = src;
         this.state = st != null ? st : new DataTableState();

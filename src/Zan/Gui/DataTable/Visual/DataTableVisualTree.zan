@@ -161,13 +161,13 @@ internal partial class DataTableVisualTree {
             this.columnCount = cols != null ? cols.Count : 0;
             if (cols != null && src != null && st != null) {
                 if (st.pivotView) {
-                    DataTable.PivotEnsure(st, cols, src);
-                    cols = DataTable.PivotViewCols(st);
-                    src = DataTable.PivotViewSource(st, src);
+                    DataTable.RunPivotEnsure(st, cols, src);
+                    if (st.pvViewCols != null) { cols = st.pvViewCols; }
+                    if (st.pivot != null && st.pivot.source != null) { src = st.pivot.source; }
                 } else if (st.transposeView) {
-                    DataTable.TransposeEnsure(st);
-                    cols = st.trViewCols;
-                    src = DataTable.TransposeViewSource(st, src);
+                    DataTable.RunTransposeEnsure(st);
+                    if (st.trViewCols != null) { cols = st.trViewCols; }
+                    if (st.trSourceHost != null) { src = st.trSourceHost; }
                 }
                 if (this.generation != current) { return; }
                 DataTableFrame nextFrame = null;

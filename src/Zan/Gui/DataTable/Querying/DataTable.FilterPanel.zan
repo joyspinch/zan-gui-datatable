@@ -95,13 +95,13 @@ public partial class DataTable {
         c.FillRect(x, y, viewW, h, sPanel.BgOr(0));
         c.FillRect(x, y + h - 1, viewW, 1, sGrid.BgOr(0));
         c.PushClip(x, y, viewW, h);
-        FilterStrip strip = st.inputControls.strip;
-        if (strip == null || strip.empty) {
+        object strip = st.inputControls.strip;
+        if (DataTable.RunFilterStripEmpty(strip)) {
             int fs = Style.FontFallback(app, "small");
             StyleBox hint = Style.Part(app, "datatable", "hint", "", "", "", Style.SNormal());
             c.DrawText(x + app.Scale(10), Canvas.CenterTextY(y, h, fs),
                 DataTable.T("No active filters", "暂无筛选条件"), hint.FgOr(0), fs);
-        } else { strip.Render(app, st); }
+        } else { DataTable.RunFilterStripRender(strip, app, st); }
         c.PopClip();
     }
 
@@ -140,7 +140,7 @@ public partial class DataTable {
         int kind = chip.Kind();
         if (kind == 0) {
             int col = chip.Col();
-            if (col >= 0 && col < cols.Count) { DataTable.OpenFilterMenu(st, cols, src, col); }
+            if (col >= 0 && col < cols.Count) { DataTable.RunOpenFilterMenu(st, cols, src, col); }
         } else if (kind == 1) {
             int col2 = chip.Col();
             if (col2 >= 0 && col2 < cols.Count) { st.filterRowFocusCol = col2; }
@@ -150,7 +150,7 @@ public partial class DataTable {
             // 引用缺失则只标脏，下一帧用新鲜原始列重建。
             List<DataColumn> orig = st.pvOrigColsList;
             if (orig != null && st.pvInner != null) {
-                DataTable.SetPivotAgg(st, orig, st.pvInner, (st.pivotAgg + 1) % 5);
+                DataTable.RunSetPivotAgg(st, orig, st.pvInner, (st.pivotAgg + 1) % 5);
             } else {
                 st.pivotAgg = (st.pivotAgg + 1) % 5;
                 st.pvDirty = true;

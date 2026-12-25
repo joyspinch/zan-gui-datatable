@@ -1,0 +1,489 @@
+using System;
+using System.Collections.Generic;
+using Zan.Gui;
+using Zan.Gui.DataTable.Editing;
+using Zan.Gui.DataTable.Filtering;
+using Zan.Gui.DataTable.Sources.Background;
+using Zan.Gui.DataTable.Visual;
+
+namespace Zan.Gui.DataTable;
+
+// 包内分层解耦（Layer 0 Core 静态功能槽）：
+// DataTable 核心渲染与可视树主干只通过本槽位分发重功能（右键/表头/汇总菜单、
+// 筛选/列选择/条件格式/导出弹窗、透视/转置投影、分页控件、图片/迷你图单元格、
+// 条件格式引擎、公式引擎），不直接硬引用这些特性模块。
+// 未启用对应特性时，--publish 闭世界裁剪会自动整支消除未用代码；
+// 调用对应功能入口或使用 DataTableControl 预设时自动按需装配，100% 向后兼容。
+internal delegate void DataTableOverlayPrepFn(App app, DataTableState st, List<DataColumn> cols,
+    DataSource src, int x, int y, int viewW, int viewH);
+internal delegate void DataTableHeaderActionFn(App app, DataTableState st, List<DataColumn> cols,
+    DataSource src, int col, int action);
+internal delegate void DataTableRowActionFn(App app, DataTableState st, List<DataColumn> cols,
+    DataSource src, int action);
+internal delegate void DataTableStateActionFn(DataTableState st);
+internal delegate void DataTableSummaryMenuFn(DataTableState st, int col, int x, int y);
+internal delegate void DataTableFilterMenuFn(DataTableState st, List<DataColumn> cols,
+    DataSource src, int col);
+internal delegate void DataTableColumnChooserFn(DataTableState st, bool open);
+internal delegate void DataTablePivotEnsureFn(DataTableState st, List<DataColumn> cols, DataSource src);
+internal delegate void DataTablePivotSummaryFn(DataTableState st, List<DataColumn> cols);
+internal delegate void DataTableSetPivotAggFn(DataTableState st, List<DataColumn> cols, DataSource src, int agg);
+internal delegate void DataTablePagerPrepFn(App app, int x, int viewW, DataTableBodyLayout lay,
+    DataTableState st, DataTableInputControls controls);
+
+// Pack A: 图片单元格（cellType 5）与迷你图单元格（cellType 8）
+internal delegate void DataTableDrawCellImageFn(App app, string val, int cx, int cy, int cw, int rowH,
+    int pad, DataTableStyleSnapshot styles);
+internal delegate void DataTableDrawCellSparklineFn(App app, DataColumn col, string val, int cx, int cy,
+    int rowH, int pad, int innerW, DataTableState st, DataTableStyleSnapshot styles);
+
+// Pack C: 条件格式引擎
+internal class DataTableCfCellCtx {
+    public App app;
+    public DataColumn col;
+    public string val;
+    public int cx;
+    public int cy;
+    public int cw;
+    public int rowH;
+    public double cfLo;
+    public double cfHi;
+    public int rowIdx;
+    public int cc;
+    public DataTableState st;
+    public DataSource src;
+    public int fs;
+    public int pad;
+    public int innerW;
+    public DataTableStyleSnapshot styles;
+    public bool isDarkTheme;
+    public int cfText;
+    public bool bold;
+    public bool italic;
+    public bool strike;
+    public bool hit;
+}
+
+internal class DataTableCfRowOut {
+    public int bg;
+    public int fg;
+}
+
+internal delegate bool DataTableDrawCellCfFn(DataTableCfCellCtx ctx);
+internal delegate int DataTableDrawSummaryCfFn(App app, Canvas c, DataTableState st, DataColumn col, int colIdx,
+    string displayText, double realVal, int x, int y, int w, int h, int pad, int fs, int defaultFg);
+internal delegate bool DataTableCfRowStyleFn(DataTableState st, List<DataColumn> cols, DataSource src,
+    int rowIdx, DataTableCfRowOut res);
+internal delegate bool DataTableRefreshRemoteCfFn(DataTableState st, List<DataColumn> cols, DataSource src);
+internal delegate void DataTableComputeColStatsFn(DataTableState st, List<DataColumn> cols, DataSource src,
+    QueryRequestToken token);
+internal delegate void DataTableRemoteColStatsFn(DataTableState st, List<DataColumn> cols, DataSource src,
+    QueryResult result);
+internal delegate bool DataTableCfColBoolFn(DataTableState st, DataColumn col, int colIdx);
+internal delegate bool DataTableCfRowMatchFn(DataTableState st, List<DataColumn> cols, DataSource src,
+    int rowIdx, int colIdx);
+internal delegate int DataTableCfPriorityFn(DataTableState st, List<DataColumn> cols, DataSource src,
+    int rowIdx, int colIdx);
+internal delegate bool DataTableCfPureLocalFn(DataTableState st, List<DataColumn> cols);
+internal delegate ColumnCfRule DataTableActivePrimaryCfFn(DataTableState st, DataColumn dc, int col);
+
+// Pack D: 公式引擎（用 object 承载 FormulaExpr，避免核心层直接引用 FormulaExpr 类型）
+internal delegate object DataTableFormulaExprOfFn(List<DataColumn> cols, int col);
+internal delegate bool DataTableFormulaEvalScratchFn(object expr, DataSource src, int row, List<double> scratch);
+internal delegate string DataTableFormulaTextScratchFn(object expr, DataColumn col, DataSource src, int row,
+    List<double> scratch);
+internal delegate string DataTableFormulaTextFn(List<DataColumn> cols, DataSource src, int row, int col);
+internal delegate bool DataTableFormulaTryRealFn(List<DataColumn> cols, DataSource src, int row, int col,
+    double[] outVal);
+internal delegate void DataTableDropFormulaFn(List<DataColumn> cols);
+
+// Pack E: 筛选芯片条（FilterStrip）
+internal delegate object DataTableFilterStripPrepareFn(object strip, App app, DataTableState st,
+    DataTableFrame frame, List<DataColumn> cols, List<FilterChip> chips,
+    int left, int y, int right, int height, bool panel);
+internal delegate int DataTableFilterStripRenderFn(object strip, App app, DataTableState st);
+internal delegate bool DataTableFilterStripEmptyFn(object strip);
+
+// Pack F: 增量轮询单元格排序/分组（PolledOrder / PolledGroups）
+internal delegate bool DataTableTryPollCellsFn(DataTableHostBase host, App owner,
+    DataTableVisualTree visualTree, List<DataColumn> cols, DataSource hostSrc,
+    DataTableState hostSt, DataTableState st, DataSource src);
+
+public partial class DataTable {
+    internal static DataTableOverlayPrepFn sPrepareMenus;
+    internal static DataTableOverlayPrepFn sPrepareFeaturePopups;
+    internal static DataTableHeaderActionFn sDispatchHeaderAction;
+    internal static DataTableRowActionFn sDispatchRowAction;
+    internal static DataTableStateActionFn sOpenHdrMenu;
+    internal static DataTableStateActionFn sOpenRowMenu;
+    internal static DataTableSummaryMenuFn sOpenSummaryMenu;
+    internal static DataTableFilterMenuFn sOpenFilterMenu;
+    internal static DataTableColumnChooserFn sSetColumnChooser;
+    internal static DataTablePivotEnsureFn sPivotEnsure;
+    internal static DataTablePivotSummaryFn sPivotFinalizeSummary;
+    internal static DataTableSetPivotAggFn sSetPivotAgg;
+    internal static DataTableStateActionFn sTransposeEnsure;
+    internal static DataTablePagerPrepFn sPreparePager;
+
+    // Pack A slots
+    internal static DataTableDrawCellImageFn sDrawCellImage;
+    internal static DataTableDrawCellSparklineFn sDrawCellSparkline;
+
+    // Pack C slots
+    internal static DataTableDrawCellCfFn sDrawCellCf;
+    internal static DataTableDrawSummaryCfFn sDrawSummaryCellWithCf;
+    internal static DataTableCfRowStyleFn sCfEvaluateRowStyle;
+    internal static DataTableRefreshRemoteCfFn sRefreshRemoteCfViewport;
+    internal static DataTableComputeColStatsFn sComputeColStatsCore;
+    internal static DataTableRemoteColStatsFn sRemoteColStats;
+    internal static DataTableCfColBoolFn sCfColumnNeedsSetPassForFilter;
+    internal static DataTableCfRowMatchFn sCfColumnMatchesRow;
+    internal static DataTableCfPriorityFn sCfMatchPriority;
+    internal static DataTableCfPureLocalFn sCfIsPureCellLocalTable;
+    internal static DataTableActivePrimaryCfFn sActivePrimaryCf;
+
+    // Pack D slots
+    internal static DataTableFormulaExprOfFn sFormulaExprOf;
+    internal static DataTableFormulaEvalScratchFn sFormulaEvalScratch;
+    internal static DataTableFormulaTextScratchFn sFormulaTextScratch;
+    internal static DataTableFormulaTextFn sFormulaText;
+    internal static DataTableFormulaTryRealFn sFormulaTryReal;
+    internal static DataTableDropFormulaFn sDropFormulaEntry;
+
+    // Pack E slots
+    internal static DataTableFilterStripPrepareFn sFilterStripPrepare;
+    internal static DataTableFilterStripRenderFn sFilterStripRender;
+    internal static DataTableFilterStripEmptyFn sFilterStripEmpty;
+
+    // Pack F slots
+    internal static DataTableTryPollCellsFn sTryPollCells;
+
+    internal static void RunPrepareMenus(App app, DataTableState st, List<DataColumn> cols,
+    DataSource src, int x, int y, int viewW, int viewH) {
+        DataTableOverlayPrepFn fn = DataTable.sPrepareMenus;
+        if (fn != null) { fn(app, st, cols, src, x, y, viewW, viewH); }
+    }
+
+    internal static void RunPrepareFeaturePopups(App app, DataTableState st, List<DataColumn> cols,
+    DataSource src, int x, int y, int viewW, int viewH) {
+        DataTableOverlayPrepFn fn = DataTable.sPrepareFeaturePopups;
+        if (fn != null) { fn(app, st, cols, src, x, y, viewW, viewH); }
+    }
+
+    internal static void RunDispatchHeaderAction(App app, DataTableState st, List<DataColumn> cols,
+    DataSource src, int col, int action) {
+        DataTableHeaderActionFn fn = DataTable.sDispatchHeaderAction;
+        if (fn != null) { fn(app, st, cols, src, col, action); }
+    }
+
+    internal static void RunDispatchRowAction(App app, DataTableState st, List<DataColumn> cols,
+    DataSource src, int action) {
+        DataTableRowActionFn fn = DataTable.sDispatchRowAction;
+        if (fn != null) { fn(app, st, cols, src, action); }
+    }
+
+    internal static void RunOpenHdrMenu(DataTableState st) {
+        DataTableStateActionFn fn = DataTable.sOpenHdrMenu;
+        if (fn != null) { fn(st); }
+    }
+
+    internal static void RunOpenRowMenu(DataTableState st) {
+        DataTableStateActionFn fn = DataTable.sOpenRowMenu;
+        if (fn != null) { fn(st); }
+    }
+
+    internal static void RunOpenSummaryMenu(DataTableState st, int col, int x, int y) {
+        DataTableSummaryMenuFn fn = DataTable.sOpenSummaryMenu;
+        if (fn != null) { fn(st, col, x, y); }
+    }
+
+    internal static void RunOpenFilterMenu(DataTableState st, List<DataColumn> cols,
+    DataSource src, int col) {
+        DataTableFilterMenuFn fn = DataTable.sOpenFilterMenu;
+        if (fn != null) { fn(st, cols, src, col); }
+    }
+
+    internal static void RunSetColumnChooser(DataTableState st, bool open) {
+        DataTableColumnChooserFn fn = DataTable.sSetColumnChooser;
+        if (fn != null) { fn(st, open); }
+    }
+
+    internal static void RunPivotEnsure(DataTableState st, List<DataColumn> cols, DataSource src) {
+        DataTablePivotEnsureFn fn = DataTable.sPivotEnsure;
+        if (fn != null) { fn(st, cols, src); }
+    }
+
+    internal static void RunPivotFinalizeSummary(DataTableState st, List<DataColumn> cols) {
+        DataTablePivotSummaryFn fn = DataTable.sPivotFinalizeSummary;
+        if (fn != null) { fn(st, cols); }
+    }
+
+    internal static void RunSetPivotAgg(DataTableState st, List<DataColumn> cols, DataSource src, int agg) {
+        DataTableSetPivotAggFn fn = DataTable.sSetPivotAgg;
+        if (fn != null) { fn(st, cols, src, agg); }
+    }
+
+    internal static void RunTransposeEnsure(DataTableState st) {
+        DataTableStateActionFn fn = DataTable.sTransposeEnsure;
+        if (fn != null) { fn(st); }
+    }
+
+    internal static void RunPreparePager(App app, int x, int viewW, DataTableBodyLayout lay,
+    DataTableState st, DataTableInputControls controls) {
+        DataTablePagerPrepFn fn = DataTable.sPreparePager;
+        if (fn != null) { fn(app, x, viewW, lay, st, controls); }
+    }
+
+    // ---- Pack A: 图片 / 迷你图单元格按需装配 ----
+    public static void InstallImageCell() {
+        if (DataTable.sDrawCellImage == null) { DataTable.sDrawCellImage = DataTable.DrawCellImage; }
+    }
+
+    public static void InstallSparklineCell() {
+        if (DataTable.sDrawCellSparkline == null) { DataTable.sDrawCellSparkline = DataTable.DrawCellSparkline; }
+    }
+
+    internal static void RunDrawCellImage(App app, string val, int cx, int cy, int cw, int rowH,
+    int pad, DataTableStyleSnapshot styles) {
+        DataTableDrawCellImageFn fn = DataTable.sDrawCellImage;
+        if (fn != null) { fn(app, val, cx, cy, cw, rowH, pad, styles); }
+    }
+
+    internal static void RunDrawCellSparkline(App app, DataColumn col, string val, int cx, int cy, int rowH,
+    int pad, int innerW, DataTableState st, DataTableStyleSnapshot styles) {
+        DataTableDrawCellSparklineFn fn = DataTable.sDrawCellSparkline;
+        if (fn != null) { fn(app, col, val, cx, cy, rowH, pad, innerW, st, styles); }
+    }
+
+    // ---- Pack C: 条件格式引擎按需装配 ----
+    public static void InstallConditionalFormatting() {
+        if (DataTable.sDrawCellCf == null) { DataTable.sDrawCellCf = DataTable.DrawCellConditionalFormatSlot; }
+        if (DataTable.sDrawSummaryCellWithCf == null) { DataTable.sDrawSummaryCellWithCf = DataTable.DrawSummaryCellWithCf; }
+        if (DataTable.sCfEvaluateRowStyle == null) { DataTable.sCfEvaluateRowStyle = DataTable.CfEvaluateRowStyleSlot; }
+        if (DataTable.sRefreshRemoteCfViewport == null) { DataTable.sRefreshRemoteCfViewport = DataTable.RefreshRemoteCfViewport; }
+        if (DataTable.sComputeColStatsCore == null) { DataTable.sComputeColStatsCore = DataTable.ComputeColStatsCore; }
+        if (DataTable.sRemoteColStats == null) { DataTable.sRemoteColStats = DataTable.RemoteColStats; }
+        if (DataTable.sCfColumnNeedsSetPassForFilter == null) { DataTable.sCfColumnNeedsSetPassForFilter = DataTable.CfColumnNeedsSetPassForFilter; }
+        if (DataTable.sCfColumnMatchesRow == null) { DataTable.sCfColumnMatchesRow = DataTable.CfColumnMatchesRow; }
+        if (DataTable.sCfMatchPriority == null) { DataTable.sCfMatchPriority = DataTable.CfMatchPriority; }
+        if (DataTable.sCfIsPureCellLocalTable == null) { DataTable.sCfIsPureCellLocalTable = DataTable.CfIsPureCellLocalTable; }
+        if (DataTable.sActivePrimaryCf == null) { DataTable.sActivePrimaryCf = DataTable.ActivePrimaryCf; }
+        DataTable.InstallFormula();
+    }
+
+    internal static ColumnCfRule RunActivePrimaryCf(DataTableState st, DataColumn dc, int col) {
+        DataTableActivePrimaryCfFn fn = DataTable.sActivePrimaryCf;
+        return fn != null ? fn(st, dc, col) : null;
+    }
+
+    internal static bool RunDrawCellCf(DataTableCfCellCtx ctx) {
+        DataTableDrawCellCfFn fn = DataTable.sDrawCellCf;
+        if (fn != null) { return fn(ctx); }
+        ctx.bold = false;
+        ctx.italic = false;
+        ctx.strike = false;
+        ctx.hit = false;
+        return false;
+    }
+
+    internal static int RunDrawSummaryCellWithCf(App app, Canvas c, DataTableState st, DataColumn col, int colIdx,
+    string displayText, double realVal, int x, int y, int w, int h, int pad, int fs, int defaultFg) {
+        DataTableDrawSummaryCfFn fn = DataTable.sDrawSummaryCellWithCf;
+        if (fn != null) {
+            return fn(app, c, st, col, colIdx, displayText, realVal, x, y, w, h, pad, fs, defaultFg);
+        }
+        if (col == null || w <= pad * 2) { return x + w; }
+        return DataTable.DrawSummaryText(c, displayText, col.align, x, y, w, h, pad, fs, defaultFg);
+    }
+
+    internal static bool RunCfEvaluateRowStyle(DataTableState st, List<DataColumn> cols, DataSource src,
+    int rowIdx, out int rowBg, out int rowFg) {
+        DataTableCfRowStyleFn fn = DataTable.sCfEvaluateRowStyle;
+        if (fn == null) { rowBg = 0; rowFg = 0; return false; }
+        DataTableCfRowOut res = new DataTableCfRowOut();
+        bool hit = fn(st, cols, src, rowIdx, res);
+        rowBg = res.bg;
+        rowFg = res.fg;
+        return hit;
+    }
+
+    internal static bool RunRefreshRemoteCfViewport(DataTableState st, List<DataColumn> cols, DataSource src) {
+        DataTableRefreshRemoteCfFn fn = DataTable.sRefreshRemoteCfViewport;
+        return fn != null && fn(st, cols, src);
+    }
+
+    internal static void RunComputeColStatsCore(DataTableState st, List<DataColumn> cols, DataSource src,
+    QueryRequestToken token) {
+        DataTableComputeColStatsFn fn = DataTable.sComputeColStatsCore;
+        if (fn != null) { fn(st, cols, src, token); }
+    }
+
+    internal static void RunRemoteColStats(DataTableState st, List<DataColumn> cols, DataSource src,
+    QueryResult result) {
+        DataTableRemoteColStatsFn fn = DataTable.sRemoteColStats;
+        if (fn != null) { fn(st, cols, src, result); }
+    }
+
+    internal static bool RunCfColumnNeedsSetPassForFilter(DataTableState st, DataColumn col, int colIdx) {
+        DataTableCfColBoolFn fn = DataTable.sCfColumnNeedsSetPassForFilter;
+        return fn != null && fn(st, col, colIdx);
+    }
+
+    internal static bool RunCfColumnMatchesRow(DataTableState st, List<DataColumn> cols, DataSource src,
+    int rowIdx, int colIdx) {
+        DataTableCfRowMatchFn fn = DataTable.sCfColumnMatchesRow;
+        return fn != null && fn(st, cols, src, rowIdx, colIdx);
+    }
+
+    internal static int RunCfMatchPriority(DataTableState st, List<DataColumn> cols, DataSource src,
+    int rowIdx, int colIdx) {
+        DataTableCfPriorityFn fn = DataTable.sCfMatchPriority;
+        return fn != null ? fn(st, cols, src, rowIdx, colIdx) : 999999;
+    }
+
+    internal static bool RunCfIsPureCellLocalTable(DataTableState st, List<DataColumn> cols) {
+        DataTableCfPureLocalFn fn = DataTable.sCfIsPureCellLocalTable;
+        return fn == null || fn(st, cols);
+    }
+
+    // ---- Pack D: 公式引擎按需装配 ----
+    public static void InstallFormula() {
+        if (DataTable.sFormulaExprOf == null) { DataTable.sFormulaExprOf = DataTable.FormulaExprOfSlot; }
+        if (DataTable.sFormulaEvalScratch == null) { DataTable.sFormulaEvalScratch = DataTable.FormulaEvalScratchSlot; }
+        if (DataTable.sFormulaTextScratch == null) { DataTable.sFormulaTextScratch = DataTable.FormulaTextScratchSlot; }
+        if (DataTable.sFormulaText == null) { DataTable.sFormulaText = DataTable.FormulaText; }
+        if (DataTable.sFormulaTryReal == null) { DataTable.sFormulaTryReal = DataTable.FormulaTryRealSlot; }
+        if (DataTable.sDropFormulaEntry == null) { DataTable.sDropFormulaEntry = DataTable.DropFormulaEntry; }
+    }
+
+    internal static void RunDropFormulaEntry(List<DataColumn> cols) {
+        DataTableDropFormulaFn fn = DataTable.sDropFormulaEntry;
+        if (fn != null) { fn(cols); }
+    }
+
+    internal static object RunFormulaExprOf(List<DataColumn> cols, int col) {
+        DataTableFormulaExprOfFn fn = DataTable.sFormulaExprOf;
+        return fn != null ? fn(cols, col) : null;
+    }
+
+    internal static bool RunFormulaEvalScratch(object expr, DataSource src, int row, List<double> scratch, out double val) {
+        DataTableFormulaEvalScratchFn fn = DataTable.sFormulaEvalScratch;
+        if (fn == null || expr == null) { val = 0.0; return false; }
+        if (fn(expr, src, row, scratch)) {
+            val = scratch != null && scratch.Count > 0 ? scratch[0] : 0.0;
+            return true;
+        }
+        val = 0.0;
+        return false;
+    }
+
+    internal static string RunFormulaTextScratch(object expr, DataColumn col, DataSource src, int row, List<double> scratch) {
+        DataTableFormulaTextScratchFn fn = DataTable.sFormulaTextScratch;
+        return fn != null ? fn(expr, col, src, row, scratch) : "";
+    }
+
+    internal static string RunFormulaText(List<DataColumn> cols, DataSource src, int row, int col) {
+        DataTableFormulaTextFn fn = DataTable.sFormulaText;
+        return fn != null ? fn(cols, src, row, col) : null;
+    }
+
+    internal static bool RunFormulaTryReal(List<DataColumn> cols, DataSource src, int row, int col, out double v) {
+        DataTableFormulaTryRealFn fn = DataTable.sFormulaTryReal;
+        if (fn == null) { v = 0.0; return false; }
+        double[] box = new double[1];
+        bool ok = fn(cols, src, row, col, box);
+        v = box[0];
+        return ok;
+    }
+
+    // ---- Pack E: 筛选芯片条按需装配 ----
+    public static void InstallFilterStrip() {
+        if (DataTable.sFilterStripPrepare == null) { DataTable.sFilterStripPrepare = DataTable.FilterStripPrepareSlot; }
+        if (DataTable.sFilterStripRender == null) { DataTable.sFilterStripRender = DataTable.FilterStripRenderSlot; }
+        if (DataTable.sFilterStripEmpty == null) { DataTable.sFilterStripEmpty = DataTable.FilterStripEmptySlot; }
+    }
+
+    private static object FilterStripPrepareSlot(object stripObj, App app, DataTableState st,
+    DataTableFrame frame, List<DataColumn> cols, List<FilterChip> chips,
+    int left, int y, int right, int height, bool panel) {
+        FilterStrip strip = stripObj as FilterStrip;
+        if (strip == null) { strip = new FilterStrip(); }
+        strip.Prepare(app, st, frame, cols, chips, left, y, right, height, panel);
+        return strip;
+    }
+
+    private static int FilterStripRenderSlot(object stripObj, App app, DataTableState st) {
+        FilterStrip strip = stripObj as FilterStrip;
+        if (strip == null) { return 0; }
+        strip.Render(app, st);
+        return strip.endX;
+    }
+
+    private static bool FilterStripEmptySlot(object stripObj) {
+        FilterStrip strip = stripObj as FilterStrip;
+        return strip == null || strip.empty;
+    }
+
+    internal static object RunFilterStripPrepare(object strip, App app, DataTableState st,
+    DataTableFrame frame, List<DataColumn> cols, List<FilterChip> chips,
+    int left, int y, int right, int height, bool panel) {
+        DataTableFilterStripPrepareFn fn = DataTable.sFilterStripPrepare;
+        return fn != null ? fn(strip, app, st, frame, cols, chips, left, y, right, height, panel) : null;
+    }
+
+    internal static int RunFilterStripRender(object strip, App app, DataTableState st) {
+        DataTableFilterStripRenderFn fn = DataTable.sFilterStripRender;
+        return fn != null ? fn(strip, app, st) : 0;
+    }
+
+    internal static bool RunFilterStripEmpty(object strip) {
+        DataTableFilterStripEmptyFn fn = DataTable.sFilterStripEmpty;
+        return fn == null || fn(strip);
+    }
+
+    // ---- Pack F: 增量轮询单元格排序/分组按需装配 ----
+    public static void InstallPolledCells() {
+        if (DataTable.sTryPollCells == null) { DataTable.sTryPollCells = DataTable.TryPollCellsSlot; }
+    }
+
+    private static bool TryPollCellsSlot(DataTableHostBase host, App owner,
+    DataTableVisualTree visualTree, List<DataColumn> cols, DataSource hostSrc,
+    DataTableState hostSt, DataTableState st, DataSource src) {
+        if (owner == null || visualTree == null || cols == null || st != hostSt
+            || src != hostSrc || st.pollFilters == null || st.keyProvider != null
+            || st.openMenu >= 0 || st.ExportUiOpen() || st.dirty || st.dispDirty
+            || st.virtualRows || st.pollSourceRows != src.RowCount()) { return false; }
+        bool grouped = st.groupCols.Count > 0;
+        if (grouped) {
+            if (st.dispFlat || st.projection == null || !PolledGroups.Supports(st, cols)) { return false; }
+        } else if (!st.dispFlat || st.projection != null) { return false; }
+        List<SourceCell> cells = src.PollChangedCells();
+        if (cells == null || cells.Count == 0) { return false; }
+        List<int> affected = null;
+        foreach (SourceCell cell in cells) {
+            if (cell == null || cell.row < 0 || cell.row >= st.pollSourceRows || cell.col < 0 || cell.col >= cols.Count
+                || !visualTree.TryInvalidateCell(owner, cols, src, st, cell.row, cell.col, grouped)) { return false; }
+            int mode = grouped ? DataTable.GetAggregate(st, cell.col) : 0;
+            if (st.pollFilters.IndexOf(cell.col) >= 0 || DataTable.SortIndexOf(st, cell.col) >= 0
+                || (grouped && (st.groupCols.IndexOf(cell.col) >= 0 || (mode >= 1 && mode <= 4)))) {
+                if (affected == null) { affected = new List<int>(); }
+                if (affected.IndexOf(cell.row) < 0) {
+                    if (affected.Count >= PolledOrder.MaxRows) { return false; }
+                    affected.Add(cell.row);
+                }
+            }
+        }
+        if (affected != null && !PolledOrder.TryUpdate(st, cols, src, affected, cells, owner)) { return false; }
+        st.contentRevision++;
+        st.pvDirty = true;
+        st.trDirty = true;
+        return true;
+    }
+
+    internal static bool RunTryPollCells(DataTableHostBase host, App owner,
+    DataTableVisualTree visualTree, List<DataColumn> cols, DataSource hostSrc,
+    DataTableState hostSt, DataTableState st, DataSource src) {
+        DataTableTryPollCellsFn fn = DataTable.sTryPollCells;
+        return fn != null && fn(host, owner, visualTree, cols, hostSrc, hostSt, st, src);
+    }
+}
