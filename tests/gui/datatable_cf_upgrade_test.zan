@@ -271,7 +271,8 @@ class Program {
         Assert(sheetXml.Contains("<x14:negativeFillColor") && sheetXml.Contains("<x14:axisColor"), "phase5 x14 negative/axis colors");
 
         // Verify end-to-end streaming ExportXlsxSnapshot writes a valid zip (.xlsx)
-        string tmp = "/tmp/zan_cf_upgrade_test_" + Environment.ProcessId.ToString() + ".xlsx";
+        Directory.CreateDirectory("build/_probe");
+        string tmp = "build/_probe/zan_cf_upgrade_test_" + Environment.ProcessId.ToString() + ".xlsx";
         try {
             Assert(DataTableXlsx.ExportXlsxSnapshot(snap, cols, src, tmp, null), "phase5 ExportXlsxSnapshot");
             byte[] raw = File.ReadAllBytes(tmp);
