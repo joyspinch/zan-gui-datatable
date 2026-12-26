@@ -800,7 +800,7 @@ public partial class DataTable {
             }
         }
         if (c.validator != null) {
-            string customErr = c.validator.Validate(c, v, -1, -1);
+            CellValidator? cv = c.validator; string customErr = cv != null ? cv.Validate(c, v, -1, -1) : "";
             if (customErr != null && customErr.Length > 0) { return customErr; }
         }
         return "";
@@ -837,7 +837,7 @@ public partial class DataTable {
             }
         }
         if (c.validator != null) {
-            string customErr = c.validator.Validate(c, v, rowIdx, col);
+            CellValidator? cv = c.validator; string customErr = cv != null ? cv.Validate(c, v, rowIdx, col) : "";
             if (customErr != null && customErr.Length > 0) { return customErr; }
         }
         return "";

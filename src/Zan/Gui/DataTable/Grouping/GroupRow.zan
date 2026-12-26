@@ -18,8 +18,8 @@ public class GroupRow {
     internal int checkModelVersion;
     internal int checkState;
     // 只为增量分组的平均列按列序保留原始和，避免将已除过的均值乘回人数造成误差。
-    internal List<double> averageSums;
-    public string key;
+    internal List<double> averageSums = new List<double>();
+    public string key = "";
     public bool collapsed;
     public List<GroupAggregateEntry> aggregates;  // 强类型分组逐列聚合实体列表
     // 叶子组的兼容成员列表。UsesGroupRanges() 为 true 的源不复制成员，

@@ -76,7 +76,7 @@ public class TableTransaction {
     }
 
     // 第 index 个 mutation 的复制值；越界返回 null。
-    public TableMutation At(int index) {
+    public TableMutation? At(int index) {
         if (index < 0 || index >= this.mutations.Count) { return null; }
         TableMutation m = this.mutations[index];
         return TableMutation.Cell(m.MutationId(), m.Key(), m.Column(),

@@ -30,10 +30,10 @@ internal class FilterStrip {
 
     internal void Advance() { first = next; }
 
-    private void Place(App app, DataTableState st, string key, FilterChip chip, string caption,
+    private void Place(App app, DataTableState st, string key, FilterChip? chip, string caption,
     string label, int x, int y, int width, int height, bool passive) {
         if (width <= 0 || !DataTableVisualTree.IsCurrentRender(st)) { return; }
-        Control control = null;
+        Control control;
         prior.TryGetValue(key, out control);
         if (passive) {
             Label text = control as Label;
@@ -76,7 +76,7 @@ internal class FilterStrip {
         return i;
     }
 
-    internal void Prepare(App app, DataTableState st, DataTableFrame frame, List<DataColumn> cols, List<FilterChip> chips,
+    internal void Prepare(App app, DataTableState? st, DataTableFrame frame, List<DataColumn>? cols, List<FilterChip> chips,
     int left, int y, int right, int height, bool panel) {
         items.Clear();
         Dict<string, Control> spare = prior;
@@ -85,7 +85,7 @@ internal class FilterStrip {
         current.Clear();
         endX = left;
         empty = chips.Count == 0;
-        if (empty || height <= 0 || right <= left) { this.Reset(); return; }
+        if (st == null || cols == null || empty || height <= 0 || right <= left) { this.Reset(); return; }
         int font = Style.FontFallback(app, "small");
         int gap = app.Scale(6);
         int close = app.Scale(22);
@@ -148,14 +148,14 @@ internal class FilterStrip {
 }
 
 internal class FilterStripButton : Button {
-    internal weak DataTableVisualTree tree;
-    internal FilterChip chip;
+    internal weak DataTableVisualTree? tree;
+    internal FilterChip? chip;
     internal int revision;
     private int pressedRevision;
     private bool remove;
-    private string pressedLabel;
+    private string pressedLabel = "";
 
-    internal FilterStripButton(string key, FilterChip condition) {
+    internal FilterStripButton(string key, FilterChip? condition) {
         this.name = key;
         this.Size = "tiny";
         this.remove = key.StartsWith("filter-remove:");
@@ -180,11 +180,11 @@ internal class FilterStripButton : Button {
     public override void OnClick(RoutedEventArgs e) {
         if (this.IsDisabled()) { return; }
         base.OnClick(e);
-        DataTableVisualTree owner = tree;
+        DataTableVisualTree? owner = tree;
         if (owner == null || this.parent == null || this.App == null || !e.GestureRouteCurrent()) { return; }
         if (e.keyboardApp == null && (pressedRevision != revision || pressedLabel != this.a11yLabel
             || this.App.window.EventButton() != 0)) { return; }
-        DataTableInputContext context = owner.InputContext();
+        DataTableInputContext? context = owner.InputContext();
         if (context == null || context.state.host != this.parent) { return; }
         DataTableState st = context.state;
         Control host = this.parent;
@@ -195,18 +195,22 @@ internal class FilterStripButton : Button {
         owner.InputChanged();
         this.App.RequestRedraw();
         if (this.name == "filter-more") {
-            FilterStrip fs = st.inputControls.strip as FilterStrip;
+            DataTableInputControls? icStrip = st.inputControls;
+            FilterStrip? fs = icStrip != null ? icStrip.strip as FilterStrip : null;
             if (fs != null) { fs.Advance(); }
         } else if (this.name == "filter-clear") {
             DataTable.ClearAllFilters(st);
-            st.FilterChanged.Raise(st.host);
-        } else if (chip != null && remove) {
-            bool filter = chip.Kind() != 3;
-            DataTable.RemoveFilterChip(st, chip);
-            if (filter) { st.FilterChanged.Raise(st.host); }
-        } else if (chip != null) {
-            if (chip.Kind() == 0 || chip.Kind() == 1) { context.frame.RevealColumn(st, chip.Col()); }
-            DataTable.OpenFilterChip(st, context.columns, context.source, chip);
+            st.RaiseEvent(st.FilterChanged);
+        } else {
+            FilterChip? ch = this.chip;
+            if (ch != null && remove) {
+                bool filter = ch.Kind() != 3;
+                DataTable.RemoveFilterChip(st, ch);
+                if (filter) { st.RaiseEvent(st.FilterChanged); }
+            } else if (ch != null) {
+                if (ch.Kind() == 0 || ch.Kind() == 1) { context.frame.RevealColumn(st, ch.Col()); }
+                DataTable.OpenFilterChip(st, context.columns, context.source, ch);
+            }
         }
     }
 }

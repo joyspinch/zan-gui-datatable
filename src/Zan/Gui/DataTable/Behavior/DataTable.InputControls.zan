@@ -26,8 +26,9 @@ public partial class DataTable {
     internal static void PrepareInputControls(App app, int x, int viewW,
     DataTableFrame f, DataTableBodyLayout lay,
     List<DataColumn> cols, DataSource src, DataTableState st) {
-        if (st.inputControls == null) { st.inputControls = new DataTableInputControls(); }
-        DataTableInputControls controls = st.inputControls;
+        DataTableInputControls? existingIc = st.inputControls;
+        DataTableInputControls controls = existingIc != null ? existingIc : new DataTableInputControls();
+        if (existingIc == null) { st.inputControls = controls; }
         int checkCursor = 0;
         int box = app.Scale(16);
         if (st.showSelect) {
@@ -89,7 +90,7 @@ public partial class DataTable {
         }
         controls.editor = null;
         if (st.editing && st.activeEditorWidget != null) {
-            Rect rect = DataTable.EditorRect(f, lay, cols, st);
+            Rect? rect = DataTable.EditorRect(f, lay, cols, st);
             if (rect != null) {
                 controls.editor = st.activeEditorWidget;
                 DataTableVisualTree.SetVisibleClip(st, f.firstDataX, lay.bodyTop, f.dataViewW, lay.bodyH);
@@ -100,7 +101,7 @@ public partial class DataTable {
         DataTable.PrepareFillHandle(f, lay, st);
     }
 
-    internal static Rect EditorRect(DataTableFrame f, DataTableBodyLayout lay,
+    internal static Rect? EditorRect(DataTableFrame f, DataTableBodyLayout lay,
     List<DataColumn> cols, DataTableState st) {
         if (!st.editing || st.editCol < 0 || st.editCol >= cols.Count) { return null; }
         int order = -1;
@@ -109,7 +110,7 @@ public partial class DataTable {
             if (DataTable.DispKind(st, slot) == 0 && DataTable.DispRowOf(st, slot) == st.editRow) { order = slot; break; }
         }
         if (order < 0) { return null; }
-        FrameColumn column = f.ColumnFor(st.editCol);
+        FrameColumn? column = f.ColumnFor(st.editCol);
         if (column == null) { return null; }
         return new Rect(column.x, lay.bodyTop + (order - lay.start) * f.rowH, st.dispW[st.editCol], f.rowH);
     }
@@ -120,7 +121,7 @@ public partial class DataTable {
         int row = DataTable.MaxI(st.rangeR0, st.rangeR1);
         int col = DataTable.MaxI(st.rangeC0, st.rangeC1);
         if (row < lay.start || row >= lay.start + lay.visRows || row >= lay.total) { return; }
-        FrameColumn column = f.ColumnFor(col);
+        FrameColumn? column = f.ColumnFor(col);
         if (column != null) { st.fillHX = column.x + st.dispW[col]; st.fillHY = lay.bodyTop + (row - lay.start + 1) * f.rowH; }
     }
 }
@@ -130,5 +131,5 @@ internal class DataTableCheck : Checkbox {
     // 按父类种类上报：序列化与自动化以 "Checkbox" 识别本控件。
     public override string Kind() { return "Checkbox"; }
     public override int InputFocusCapabilities() { return 0; }
-    protected override Control HitTestCore(int x, int y, int pointerType, List<Control> excludedSubtrees) { return null; }
+    protected override Control? HitTestCore(int x, int y, int pointerType, List<Control> excludedSubtrees) { return null; }
 }

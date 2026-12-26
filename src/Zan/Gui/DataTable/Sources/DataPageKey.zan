@@ -7,7 +7,7 @@ namespace Zan.Gui.DataTable;
 // 页缓存的完整身份。仅使用 start 会把不同查询的同一页错误复用；
 // query/schema/server revision 均属于内容身份。
 public class DataPageKey {
-    string dataset;
+    string dataset = "";
     string queryText;
     int queryHash;
     int schemaVersion;
@@ -50,7 +50,7 @@ public class DataPageKey {
     }
 
     // 以显式身份字段构造页键；query/viewport 为 null 时相应字段取零值。
-    public static DataPageKey For(QueryDescriptor query, QueryViewport viewport,
+    public static DataPageKey For(QueryDescriptor? query, QueryViewport? viewport,
                            int gen, int schema, int server) {
         string name = "";
         string canonical = "";
@@ -92,7 +92,7 @@ public class DataPageKey {
     string Cursor() { return this.cursor; }
 
     // 九个身份字段全部相等才算同一页；other 为 null 返回 false。
-    public bool Same(DataPageKey other) {
+    public bool Same(DataPageKey? other) {
         if (other == null) { return false; }
         return this.dataset == other.dataset
             && this.queryText == other.queryText

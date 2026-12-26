@@ -11,7 +11,7 @@ public static class QueryCsvExport {
                             QueryDescriptor query, string path, DataTableExportProgress progress) {
         st.exportError = "";
         string temp = DataTable.ExportTempPath(path);
-        StreamWriter writer = null;
+        StreamWriter? writer = null;
         bool ok = false;
         try {
             if (src == null || !src.CanExport() || query == null) {
@@ -63,7 +63,7 @@ public static class QueryCsvExport {
                 || query.QueryJson() != anchor.QueryText()) { return changed; }
             QueryViewport viewport = new QueryViewport(start, src.PageSize(), cursor);
             QueryRequestToken token = src.ExportToken(query);
-            QueryResult result = src.Execute(query, viewport, token);
+            QueryResult? result = src.Execute(query, viewport, token);
             if (result == null) { return DataTable.T("Synchronous page export unsupported", "数据源不支持同步分页导出"); }
             if (!src.ExportCurrent(anchor) || !src.ExportCurrent(token)) { return changed; }
             if (result.Failed() || !result.Matches(token) || !result.MatchesViewport(viewport)) { return invalid; }

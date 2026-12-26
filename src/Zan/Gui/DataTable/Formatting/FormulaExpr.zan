@@ -36,10 +36,10 @@ public class FormulaExpr {
 
     // ---- 编译：递归下降 → 逆波兰 ----
 
-    string src;
+    string src = "";
     int pos;
     int depth;
-    weak List<DataColumn> cols;
+    weak List<DataColumn>? cols;
 
     // 标记编译失败并清空已生成的全部 token。
     public void Fail() {
@@ -206,14 +206,15 @@ public class FormulaExpr {
     }
 
     private int ResolveColumnIndex(string ident) {
-        if (this.cols == null || ident == null || ident.Length == 0) { return -1; }
-        int ci = DataTable.Col(this.cols, ident);
+        List<DataColumn>? cols = this.cols;
+        if (cols == null || ident == null || ident.Length == 0) { return -1; }
+        int ci = DataTable.Col(cols, ident);
         if (ci >= 0) { return ci; }
-        for (int k = 0; k < this.cols.Count; k = k + 1) {
-            if (this.cols[k].title == ident) { return k; }
+        for (int k = 0; k < cols.Count; k = k + 1) {
+            if (cols[k].title == ident) { return k; }
         }
-        for (int k = 0; k < this.cols.Count; k = k + 1) {
-            if (DataTable.EqCI(this.cols[k].field, ident) || DataTable.EqCI(this.cols[k].title, ident)) { return k; }
+        for (int k = 0; k < cols.Count; k = k + 1) {
+            if (DataTable.EqCI(cols[k].field, ident) || DataTable.EqCI(cols[k].title, ident)) { return k; }
         }
         return -1;
     }
@@ -282,7 +283,8 @@ public class FormulaExpr {
             if (bci < 0) { this.Fail(); return; }
             this.Emit(1);
             this.colIdx[this.colIdx.Count - 1] = bci;
-            if (this.cols != null && bci < this.cols.Count && !this.cols[bci].numeric) { this.hasText = true; }
+            List<DataColumn>? bCols = this.cols;
+            if (bCols != null && bci < bCols.Count && !bCols[bci].numeric) { this.hasText = true; }
             return;
         }
         // 数字字面量
@@ -360,7 +362,8 @@ public class FormulaExpr {
             if (ci < 0) { this.Fail(); return; }
             this.Emit(1);
             this.colIdx[this.colIdx.Count - 1] = ci;
-            if (this.cols != null && ci < this.cols.Count && !this.cols[ci].numeric) { this.hasText = true; }
+            List<DataColumn>? cCols = this.cols;
+            if (cCols != null && ci < cCols.Count && !cCols[ci].numeric) { this.hasText = true; }
             return;
         }
         this.Fail();

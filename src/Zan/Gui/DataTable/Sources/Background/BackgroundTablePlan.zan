@@ -30,10 +30,10 @@ internal class BackgroundTablePlan {
             column.isDate = original.isDate; column.dateOrder = original.dateOrder; column.dateGroup = original.dateGroup;
             column.isBool = original.isBool; column.boolTrue = original.boolTrue; column.boolFalse = original.boolFalse;
             column.fmt = original.fmt; column.grouped = original.grouped; column.prefix = original.prefix; column.suffix = original.suffix;
-            column.cfRule = original.cfRule != null ? original.cfRule.Clone() : null;
+            ColumnCfRule? cfr = original.cfRule; column.cfRule = cfr != null ? cfr.Clone() : null;
             this.columns.Add(column);
             ColFilter filter = new ColFilter();
-            JsonValue saved = DataTable.FilterToJson(state.filters[c]);
+            JsonValue? saved = DataTable.FilterToJson(state.filters[c]);
             if (saved != null) {
                 DataTable.FilterFromJson(filter, saved);
                 this.filtered.Add(c);
@@ -65,12 +65,13 @@ internal class BackgroundTablePlan {
         foreach (int col in state.groupCols) {
             if (col >= 0 && col < cols.Count) { this.work.groupCols.Add(col); }
         }
-        if (DataTable.HasFilterTree(state)) { this.work.filterTree = BackgroundTablePlan.CopyGroup(state.filterTree); this.today = DataTable.Today(); }
+        FilterGroup? ft = state.filterTree;
+        if (ft != null && DataTable.GroupHasContent(ft)) { this.work.filterTree = BackgroundTablePlan.CopyGroup(ft); this.today = DataTable.Today(); }
     }
 
     internal int ColumnCount() { return this.columns.Count; }
 
-    private static bool UsesField(FilterGroup group, string field) {
+    private static bool UsesField(FilterGroup? group, string field) {
         if (group == null) { return false; }
         foreach (FilterCondition item in group.Conditions()) { if (item.Field() == field) { return true; } }
         foreach (FilterGroup child in group.Groups()) { if (BackgroundTablePlan.UsesField(child, field)) { return true; } }
@@ -113,7 +114,8 @@ internal class BackgroundTablePlan {
     // 只保留每层的起点与输出槽。组关闭时在原槽写入完整区间和小计，维持先序。
     private void NestedGroups(LocalDataSource engine, QueryPlan plan, List<QueryGroupBucket> groups, QueryRequestToken token) {
         DataTableState st = this.work;
-        BackgroundRows rows = engine.frozen;
+        BackgroundRows? rows = engine.frozen;
+        if (rows == null) { return; }
         int depth = st.groupCols.Count;
         List<int> kinds = new List<int>();
         List<int> starts = new List<int>();
@@ -149,7 +151,7 @@ internal class BackgroundTablePlan {
         }
     }
 
-    internal void FilterRows(DataSource rows, QueryRequestToken token, AtomicInt progress) {
+    internal void FilterRows(DataSource rows, QueryRequestToken token, AtomicInt? progress) {
         DataTableState st = this.work;
         int count = rows.RowCount();
         bool all = this.filtered.Count == 0 && this.quick.Count == 0 && st.filterTree == null;
@@ -168,7 +170,8 @@ internal class BackgroundTablePlan {
 
     // 在完整快照上先过滤再排名，稳定排序后把同组行排到连续区间。只发布完成的索引。
     internal void Build(LocalDataSource engine, QueryPlan plan, LocalQueryIndex index, QueryRequestToken token) {
-        BackgroundRows rows = engine.frozen;
+        BackgroundRows? rows = engine.frozen;
+        if (rows == null) { return; }
         DataTableState st = this.work;
         st.order = new List<int>();
         bool all = this.filtered.Count == 0 && this.quick.Count == 0 && st.filterTree == null;
@@ -192,7 +195,7 @@ internal class BackgroundTablePlan {
             }
             if (st.groupCols.Count == 1 && st.order.Count > 0 && !token.IsCancelled()) {
                 int col = st.groupCols[0];
-                List<int> ends = DataTable.SortBucketRangesCore(st, this.columns, rows, token);
+                List<int>? ends = DataTable.SortBucketRangesCore(st, this.columns, rows, token);
                 if (ends == null || token.IsCancelled()) { return; }
                 int start = 0;
                 foreach (int end in ends) {
@@ -206,13 +209,13 @@ internal class BackgroundTablePlan {
             }
         }
         if (token.IsCancelled()) { return; }
-        List<QueryAggregateValue> totals = engine.AggregateRange(st.order, 0, st.order.Count, plan, token);
+        List<QueryAggregateValue>? totals = engine.AggregateRange(st.order, 0, st.order.Count, plan, token);
         if (token.IsCancelled()) { return; }
         index.text = token.QueryText();
         index.identity = false;
         index.order = st.order;
-        st.order = null;
+        st.order = new List<int>();
         index.groups = groups;
-        index.aggregates = totals;
+        index.aggregates = totals != null ? totals : new List<QueryAggregateValue>();
     }
 }

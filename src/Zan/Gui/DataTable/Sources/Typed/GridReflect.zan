@@ -63,7 +63,7 @@ public class GridReflect {
         } else { obj.SetFieldString(fname, v); }
     }
 
-    private static object CreateRow(object sample) {
+    private static object? CreateRow(object sample) {
         if (sample == null) { return null; }
         TypeInfo ti = sample.GetType();
         if (ti.Name != "string" && ti.Name != "object") {

@@ -34,9 +34,9 @@ public class ChildGridDetailProvider : DetailProvider {
                                         src.CellText(row, this.masterKeyCol), this.maxSlots);
     }
 
-    override void Paint(App app, DataSource src, int row,
+    override void Paint(App app, DataSource? src, int row,
                        int x, int y, int w, int h) {
-        if (this.childSrc == null || this.childCols == null) { return; }
+        if (src == null || this.childSrc == null || this.childCols == null) { return; }
         List<int> subRows = new List<int>();
         DataTable.ChildRowsOf(this.childSrc, this.childKeyCol, src.CellText(row, this.masterKeyCol), subRows);
         if (subRows.Count == 0) { return; }

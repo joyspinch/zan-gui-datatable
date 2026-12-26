@@ -108,19 +108,22 @@ public partial class DataTable {
         DataTableMenuSession bridge = new DataTableMenuSession();
         bridge.state = st;
         if (st.ctxRetainedMenu == null) {
-            st.ctxRetainedMenu = new RichMenu();
-            st.ctxRetainedMenu.ActionSelected.Add(bridge.RowSelected);
-            st.ctxRetainedMenu.Dismissed.Add(bridge.RowDismissed);
+            RichMenu cm = new RichMenu();
+            st.ctxRetainedMenu = cm;
+            cm.ActionSelected.Add(bridge.RowSelected);
+            cm.Dismissed.Add(bridge.RowDismissed);
         }
         if (st.hdrRetainedMenu == null) {
-            st.hdrRetainedMenu = new RichMenu();
-            st.hdrRetainedMenu.ActionSelected.Add(bridge.HeaderSelected);
-            st.hdrRetainedMenu.Dismissed.Add(bridge.HeaderDismissed);
+            RichMenu hm = new RichMenu();
+            st.hdrRetainedMenu = hm;
+            hm.ActionSelected.Add(bridge.HeaderSelected);
+            hm.Dismissed.Add(bridge.HeaderDismissed);
         }
         if (st.sumRetainedMenu == null) {
-            st.sumRetainedMenu = new RichMenu();
-            st.sumRetainedMenu.ActionSelected.Add(bridge.SummarySelected);
-            st.sumRetainedMenu.Dismissed.Add(bridge.SummaryDismissed);
+            RichMenu sm = new RichMenu();
+            st.sumRetainedMenu = sm;
+            sm.ActionSelected.Add(bridge.SummarySelected);
+            sm.Dismissed.Add(bridge.SummaryDismissed);
         }
     }
 
@@ -254,8 +257,9 @@ public partial class DataTable {
         DataTable.RowActSelNone));
 
         // 业务层自定义右键菜单项扩展（对标 AG Grid getContextMenuItems / DevExpress PopupMenu）
-        if (st.contextMenuFunc != null) {
-            st.activeCustomMenuItems = st.contextMenuFunc(st, cols, src, st.ctxRow, st.ctxCol);
+        ContextMenuFunc? cmf = st.contextMenuFunc;
+        if (cmf != null) {
+            st.activeCustomMenuItems = cmf(st, cols, src, st.ctxRow, st.ctxCol);
             if (st.activeCustomMenuItems != null && st.activeCustomMenuItems.Count > 0) {
                 items.Add(MenuItem.Separator());
                 for (int ci = 0; ci < st.activeCustomMenuItems.Count; ci = ci + 1) {
@@ -385,44 +389,57 @@ public partial class DataTable {
     public static void PrepareMenus(App app, DataTableState st, List<DataColumn> cols,
     DataSource src, int x, int y, int viewW, int viewH) {
         DataTable.EnsureMenus(st);
-        if (!st.ctxOpen) { st.ctxRetainedMenu.Close(); }
-        else if (!st.ctxRetainedMenu.IsOpen()) {
-            List<MenuItem> items = DataTable.BuildRowMenuItems(st, cols, src);
-            int mw = app.Scale(190);
-            st.ctxRetainedMenu.maxRows = 0;
-            st.ctxRetainedMenu.minWidth = mw;
-            st.ctxRetainedMenu.SetItems(items);
-            st.ctxRetainedMenu.ShowAtAnchor(app, st.ownerControl, st.ctxX, st.ctxY);
-            st.ctxOpen = st.ctxRetainedMenu.IsOpen();
+        Control? oc = st.ownerControl;
+        RichMenu? ctxMenu = st.ctxRetainedMenu;
+        if (ctxMenu != null) {
+            if (!st.ctxOpen) { ctxMenu.Close(); }
+            else if (!ctxMenu.IsOpen()) {
+                List<MenuItem> items = DataTable.BuildRowMenuItems(st, cols, src);
+                int mw = app.Scale(190);
+                ctxMenu.maxRows = 0;
+                ctxMenu.minWidth = mw;
+                ctxMenu.SetItems(items);
+                if (oc != null) { ctxMenu.ShowAtAnchor(app, oc, st.ctxX, st.ctxY); }
+                else { ctxMenu.ShowAt(app, st.ctxX, st.ctxY); }
+                st.ctxOpen = ctxMenu.IsOpen();
+            }
         }
-        if (!st.hdrCtxOpen || st.hdrCtxCol < 0 || st.hdrCtxCol >= cols.Count) {
-            st.hdrCtxOpen = false;
-            st.hdrRetainedMenu.Close();
-        } else if (!st.hdrRetainedMenu.IsOpen()) {
-            st.hdrRetainedMenu.maxRows = 0;
-            st.hdrRetainedMenu.minWidth = app.Scale(180);
-            st.hdrRetainedMenu.SetItems(DataTable.BuildHeaderMenuItems(st, cols, src));
-            st.hdrRetainedMenu.ShowAtAnchor(app, st.ownerControl, st.hdrCtxX, st.hdrCtxY);
-            st.hdrCtxOpen = st.hdrRetainedMenu.IsOpen();
+        RichMenu? hdrMenu = st.hdrRetainedMenu;
+        if (hdrMenu != null) {
+            if (!st.hdrCtxOpen || st.hdrCtxCol < 0 || st.hdrCtxCol >= cols.Count) {
+                st.hdrCtxOpen = false;
+                hdrMenu.Close();
+            } else if (!hdrMenu.IsOpen()) {
+                hdrMenu.maxRows = 0;
+                hdrMenu.minWidth = app.Scale(180);
+                hdrMenu.SetItems(DataTable.BuildHeaderMenuItems(st, cols, src));
+                if (oc != null) { hdrMenu.ShowAtAnchor(app, oc, st.hdrCtxX, st.hdrCtxY); }
+                else { hdrMenu.ShowAt(app, st.hdrCtxX, st.hdrCtxY); }
+                st.hdrCtxOpen = hdrMenu.IsOpen();
+            }
         }
-        if (!st.sumCtxOpen || st.sumCtxCol < 0 || st.sumCtxCol >= cols.Count) {
-            st.sumCtxOpen = false;
-            st.sumRetainedMenu.Close();
-        } else if (!st.sumRetainedMenu.IsOpen()) {
-            int curAgg = st.sumCtxCol < st.aggMode.Count ? st.aggMode[st.sumCtxCol] : 0;
-            List<MenuItem> sItems = DataTable.BuildSummaryMenuItems(cols[st.sumCtxCol], curAgg);
-            int sw = app.Scale(140);
-            int sh = RichMenu.ViewHeight(app, sItems, 8);
-            int sx = st.sumCtxX;
-            int sy = st.sumCtxY - sh;
-            if (sy < y) { sy = st.sumCtxY; }
-            if (sx + sw > x + viewW) { sx = x + viewW - sw - app.Scale(2); }
-            if (sx < x) { sx = x; }
-            st.sumRetainedMenu.maxRows = 8;
-            st.sumRetainedMenu.minWidth = sw;
-            st.sumRetainedMenu.SetItems(sItems);
-            st.sumRetainedMenu.ShowAtAnchor(app, st.ownerControl, sx, sy);
-            st.sumCtxOpen = st.sumRetainedMenu.IsOpen();
+        RichMenu? sumMenu = st.sumRetainedMenu;
+        if (sumMenu != null) {
+            if (!st.sumCtxOpen || st.sumCtxCol < 0 || st.sumCtxCol >= cols.Count) {
+                st.sumCtxOpen = false;
+                sumMenu.Close();
+            } else if (!sumMenu.IsOpen()) {
+                int curAgg = st.sumCtxCol < st.aggMode.Count ? st.aggMode[st.sumCtxCol] : 0;
+                List<MenuItem> sItems = DataTable.BuildSummaryMenuItems(cols[st.sumCtxCol], curAgg);
+                int sw = app.Scale(140);
+                int sh = RichMenu.ViewHeight(app, sItems, 8);
+                int sx = st.sumCtxX;
+                int sy = st.sumCtxY - sh;
+                if (sy < y) { sy = st.sumCtxY; }
+                if (sx + sw > x + viewW) { sx = x + viewW - sw - app.Scale(2); }
+                if (sx < x) { sx = x; }
+                sumMenu.maxRows = 8;
+                sumMenu.minWidth = sw;
+                sumMenu.SetItems(sItems);
+                if (oc != null) { sumMenu.ShowAtAnchor(app, oc, sx, sy); }
+                else { sumMenu.ShowAt(app, sx, sy); }
+                st.sumCtxOpen = sumMenu.IsOpen();
+            }
         }
     }
 
@@ -575,7 +592,7 @@ public partial class DataTable {
     // 关闭按钮。
     public static void RenderExportUi(App app, int x, int y, int viewW, int viewH,
     DataTableState st) {
-        DataTableExportUi ui = st.exportUi;
+        DataTableExportUi? ui = st.exportUi;
         if (ui == null || !ui.visible) { return; }
         // 后台进度暂存 -> 弹层状态（UI 线程每帧拉取）
 

@@ -6,40 +6,49 @@ namespace Zan.Gui.DataTable.Popup;
 
 // Menus retain their callbacks, so the reverse link to table state is weak.
 internal class DataTableMenuSession {
-    internal weak DataTableState state;
+    internal weak DataTableState? state;
     public void RowSelected(Control sender) {
-        DataTableState st = state;
-        if (st == null || sender != st.ctxRetainedMenu) { return; }
-        int action = st.ctxRetainedMenu.TakeAction();
+        DataTableState? st = state;
+        if (st == null) { return; }
+        RichMenu? menu = st.ctxRetainedMenu;
+        if (menu == null || sender != menu) { return; }
+        int action = menu.TakeAction();
         st.ctxOpen = false;
-        if (action >= 0 && st.retainedTree != null) { st.retainedTree.DispatchMenuAction(false, action); }
+        DataTableVisualTree? rt = st.retainedTree;
+        if (action >= 0 && rt != null) { rt.DispatchMenuAction(false, action); }
     }
     public void HeaderSelected(Control sender) {
-        DataTableState st = state;
-        if (st == null || sender != st.hdrRetainedMenu) { return; }
-        int action = st.hdrRetainedMenu.TakeAction();
+        DataTableState? st = state;
+        if (st == null) { return; }
+        RichMenu? menu = st.hdrRetainedMenu;
+        if (menu == null || sender != menu) { return; }
+        int action = menu.TakeAction();
         st.hdrCtxOpen = false;
-        if (action >= 0 && st.retainedTree != null) { st.retainedTree.DispatchMenuAction(true, action); }
+        DataTableVisualTree? rt = st.retainedTree;
+        if (action >= 0 && rt != null) { rt.DispatchMenuAction(true, action); }
     }
     public void RowDismissed(Control sender) {
-        DataTableState st = state;
+        DataTableState? st = state;
         if (st == null || sender != st.ctxRetainedMenu) { return; }
         st.ctxOpen = false;
     }
     public void HeaderDismissed(Control sender) {
-        DataTableState st = state;
+        DataTableState? st = state;
         if (st == null || sender != st.hdrRetainedMenu) { return; }
         st.hdrCtxOpen = false;
     }
     public void SummarySelected(Control sender) {
-        DataTableState st = state;
-        if (st == null || sender != st.sumRetainedMenu) { return; }
-        int action = st.sumRetainedMenu.TakeAction();
+        DataTableState? st = state;
+        if (st == null) { return; }
+        RichMenu? menu = st.sumRetainedMenu;
+        if (menu == null || sender != menu) { return; }
+        int action = menu.TakeAction();
         st.sumCtxOpen = false;
-        if (action >= 0 && st.retainedTree != null) { st.retainedTree.DispatchSummaryAction(action); }
+        DataTableVisualTree? rt = st.retainedTree;
+        if (action >= 0 && rt != null) { rt.DispatchSummaryAction(action); }
     }
     public void SummaryDismissed(Control sender) {
-        DataTableState st = state;
+        DataTableState? st = state;
         if (st == null || sender != st.sumRetainedMenu) { return; }
         st.sumCtxOpen = false;
     }

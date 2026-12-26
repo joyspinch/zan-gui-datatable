@@ -10,7 +10,7 @@ public class TableEditPreview {
     public int rejected;
     public bool incomplete;
     DataSource source;
-    List<DataColumn> columns;
+    List<DataColumn> columns = new List<DataColumn>();
     DataTableState state;
     int dataRev;
     int editRev;
@@ -36,7 +36,7 @@ public class TableEditPreview {
         }
     }
 
-    public void Propose(int row, int col, string value) {
+    public void Propose(int row, int col, string? value) {
         if (row < 0 || row >= this.source.RowCount() || col < 0 || col >= this.columns.Count || value == null) {
             this.Report(-1, -1, DataTable.T("Invalid cell", "无效单元格"));
             return;
@@ -45,15 +45,16 @@ public class TableEditPreview {
         DataColumn c = this.columns[col];
         if (!c.editable || c.formula.Length > 0) { this.Report(row, col, DataTable.T("Read only", "只读")); return; }
         string before = this.source.CellEditText(row, col);
-        if (c.isBool) { value = value == c.boolTrue || (value != c.boolFalse && DataTable.ParseBool(value)) ? c.boolTrue : c.boolFalse; }
-        if (value == before) { return; }
-        string err = DataTable.ValidateCellEx(c, value, row, col);
+        string val = value != null ? value : "";
+        if (c.isBool) { val = val == c.boolTrue || (val != c.boolFalse && DataTable.ParseBool(val)) ? c.boolTrue : c.boolFalse; }
+        if (val == before) { return; }
+        string err = DataTable.ValidateCellEx(c, val, row, col);
         if (err.Length > 0) { this.Report(row, col, err); return; }
         if (this.clipboardLimit > 0 && this.changes.Count >= this.clipboardLimit) {
             this.Report(row, col, DataTable.T("Too many changed cells", "一次修改的单元格过多"));
             return;
         }
-        this.changes.Add(RowEdit.Cell(row, col, before, value));
+        this.changes.Add(RowEdit.Cell(row, col, before, val));
     }
 
     // 按当前可见行列顺序预览区分大小写的字面替换，跳过折叠明细、组标题和详情。
@@ -130,7 +131,7 @@ public class TableEditPreview {
         foreach (RowEdit e in batch) { DataTable.JournalCell(st, this.source, e.row, e.col, e.before, true); }
         DataTable.EndUndoGroup(st);
         st.dirty = true;
-        st.CellEdit.Raise(st.host);
+        st.RaiseEvent(st.CellEdit);
         return batch.Count;
     }
 
@@ -156,7 +157,7 @@ public class TableEditPreview {
             written = written + n;
         }
         DataTable.EndUndoGroup(st);
-        if (written > 0) { st.CellEdit.Raise(st.host); }
+        if (written > 0) { st.RaiseEvent(st.CellEdit); }
         return written;
     }
 }

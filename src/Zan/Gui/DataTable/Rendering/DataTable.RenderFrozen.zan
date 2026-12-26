@@ -54,7 +54,7 @@ public partial class DataTable {
                                List<DataColumn> cols, DataRow pRow, DataTableState st,
                                List<FrameColumn> frameColumns, int firstDataX, int bandX, int bandW,
                                int rightX, int pinnedW, int pinnedRW, int clipRight, int gridColor,
-                               string prefixLabel, DataTableStyleSnapshot styles) {
+                               string prefixLabel, DataTableStyleSnapshot? styles) {
         Canvas c = app.canvas;
         Theme t = app.theme;
         StyleBox sPinned = styles != null ? styles.footer : Style.Part(app, "datatable", "footer", "", "", "", Style.SNormal());

@@ -11,7 +11,7 @@ namespace Zan.Gui.DataTable;
 public partial class DataTable {
     internal static bool PointerEligible(App app, DataTableState st) {
         if (app == null) { return false; }
-        Control owner = st != null ? (st.ownerControl != null ? st.ownerControl : st.host) : null;
+        Control? owner = st != null ? (st.ownerControl != null ? st.ownerControl : st.host) : null;
         if (owner != null) { return app.IsPointerEligible(owner); }
         return app.HostPointerEligible();
     }
@@ -19,8 +19,8 @@ public partial class DataTable {
     // 每帧只筛一次换行列。屏幕外的列仍参与统一行高，隐藏列不参与。
     // 不跨帧缓存文本或高度，异步到页和原地编辑都应立即反映出来。
     private static int WrappedRowHeight(App app, List<DataColumn> cols, DataSource src,
-    DataTableState st, int fs, int rowH, ref FrameColumnIndex checkedBands, ref int numberRows) {
-        List<int> wrapped = null;
+    DataTableState st, int fs, int rowH, ref FrameColumnIndex? checkedBands, ref int numberRows) {
+        List<int>? wrapped = null;
         int limit = 1;
         int padding = app.theme.paddingMedium * 2;
         int minWidth = app.Scale(16);
@@ -78,7 +78,7 @@ public partial class DataTable {
 
     // Preparation computes geometry before routing and painting.
     internal static DataTableFrame PrepareFrame(App app, int x, int y, int viewW, int viewH,
-    List<DataColumn> cols, DataSource src, DataTableState st, DataTableFrame reuseFrame = null) {
+    List<DataColumn> cols, DataSource src, DataTableState st, DataTableFrame? reuseFrame = null) {
         Theme t = app.theme;
 
         // 服务端数据源在帧间交付数据
@@ -109,7 +109,7 @@ public partial class DataTable {
         // 先调用数据源再核对表头，使 RowCount 中的列修改在本帧生效。
         // -1 表示行号栏尚无可用行数。上一帧有采样时仍留到采样后核对表头。
         int numberRows = st.showRowNum ? src.RowCount() : -1;
-        FrameColumnIndex checkedBands = st.sampledWrap ? null : st.columnIndex;
+        FrameColumnIndex? checkedBands = st.sampledWrap ? null : st.columnIndex;
         rowH = DataTable.WrappedRowHeight(app, cols, src, st, fs, rowH, ref checkedBands, ref numberRows);
 
         int bandRowH = st.BandRowHeight > 0 ? app.Scale(st.BandRowHeight) : t.heightSmall;
@@ -147,10 +147,10 @@ public partial class DataTable {
         int firstDataX = x + numW + selW;
         int dataViewW = clipRight - firstDataX;
 
-        FrameColumnIndex index = st.columnIndex;
-        if (index != null) { index = index.Reuse(st, cols, index == checkedBands); }
-        if (index == null) {
-            index = new FrameColumnIndex(st, cols);
+        FrameColumnIndex? existing = st.columnIndex;
+        FrameColumnIndex? reused = existing != null ? existing.Reuse(st, cols, existing == checkedBands) : null;
+        FrameColumnIndex index = reused != null ? reused : new FrameColumnIndex(st, cols);
+        if (reused == null) {
             st.dispW.Clear();
             for (int i = 0; i < st.colWidths.Count; i++) { st.dispW.Add(st.colHidden[i] ? 0 : st.colWidths[i]); }
         }
@@ -254,7 +254,7 @@ public partial class DataTable {
         if (!DataTableVisualTree.IsCurrentRender(st)) { return; }
 
         // 页脚和浮条共享同一统计结果，大选区按帧推进。
-        SelectionStatistics selection = null;
+        SelectionStatistics? selection = null;
         if ((DataTable.HasRange(st) || DataTable.HasMulti(st))
         && (st.showStatusBar || st.showSelectionSummary)) { selection = DataTable.FrameStatistics(app, st, cols, src); }
         // 4. 渲染管道阶段：固定底行、汇总行、分页器与滚动条
@@ -293,7 +293,7 @@ public partial class DataTable {
         // 6. 列宽调整实时指引线与像素指示胶囊（对标 ag-Grid & Excel）
         if (st.resizeCol >= 0 && st.resizeCol < cols.Count) {
             int rzCol = st.resizeCol;
-            FrameColumn fc = f.ColumnFor(rzCol);
+            FrameColumn? fc = f.ColumnFor(rzCol);
             int rzX = fc == null ? -1 : fc.x + st.dispW[rzCol];
             if (rzX >= x && rzX <= x + viewW) {
                 StyleBox sAccent = Style.Part(app, "datatable", "accent", "", "", "", Style.SNormal());

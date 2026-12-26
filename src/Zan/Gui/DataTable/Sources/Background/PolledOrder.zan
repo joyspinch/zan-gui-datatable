@@ -13,7 +13,7 @@ internal class PolledOrder {
     int kind;
     int number;
     double real;
-    string text;
+    string text = "";
 
     private int Compare(DataColumn column, DataSource src, int other) {
         int cmp = 0;
@@ -157,11 +157,13 @@ internal class PolledOrder {
     }
 
     internal static bool TryUpdate(DataTableState st, List<DataColumn> cols, DataSource src, List<int> affected, List<SourceCell> cells, App owner) {
+        List<int>? pf = st.pollFilters;
+        if (pf == null) { return false; }
         List<int> removed = PolledOrder.OldPositions(st, affected);
         List<int> gaps = new List<int>();
         List<int> rows = new List<int>();
         foreach (int row in affected) {
-            if (!DataTable.RowPassesActive(st, cols, src, st.pollFilters, row, 0)) { continue; }
+            if (!DataTable.RowPassesActive(st, cols, src, pf, row, 0)) { continue; }
             if (PolledOrder.Locate(st, cols, src, row, removed, gaps, rows) < 0) { return false; }
         }
         bool same = PolledOrder.SameOrder(st.order, removed, gaps, rows);

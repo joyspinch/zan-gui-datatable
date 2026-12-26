@@ -10,7 +10,7 @@ public class QueryDescriptor {
     static const int FormatVersion = 1;
 
     int version;
-    string dataset;
+    string dataset = "";
     int dataRevision;
     int queryRevision;
     int viewRevision;
@@ -269,7 +269,7 @@ public class QueryDescriptor {
 
     // 从 ToJson 文本恢复描述。文本为空、结构不符、版本不匹配、
     // revision/caps 为负或任一子句非法时返回 null。
-    public static QueryDescriptor FromJson(string text) {
+    public static QueryDescriptor? FromJson(string text) {
         if (text == null || text.Length == 0) { return null; }
         JsonValue root = JsonValue.ParseLenient(text);
         if (root == null || !root.IsObject()) { return null; }

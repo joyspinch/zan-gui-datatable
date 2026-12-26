@@ -30,7 +30,7 @@ public partial class DataTable {
     }
 
     // 逐层检查连续覆盖。父层推进前，所有子层必须恰好消费完父区间。
-    private static List<QueryGroupBucket> ValidatedBuckets(DataTableState st, List<DataColumn> cols, QueryResult result, int total) {
+    private static List<QueryGroupBucket>? ValidatedBuckets(DataTableState st, List<DataColumn> cols, QueryResult? result, int total) {
         int depth = st.groupCols.Count;
         if (result == null || !result.TotalKnown() || result.Total() != total || depth == 0 || st.detail != null || st.treeAdapter != null) { return null; }
         List<QueryGroupBucket> buckets = result.Groups();
@@ -61,8 +61,8 @@ public partial class DataTable {
         return buckets;
     }
 
-    internal static void RemoteGroups(DataTableState st, List<DataColumn> cols, DataSource src, QueryResult result) {
-        List<QueryGroupBucket> buckets = DataTable.ValidatedBuckets(st, cols, result, st.virtualCount);
+    internal static void RemoteGroups(DataTableState st, List<DataColumn> cols, DataSource src, QueryResult? result) {
+        List<QueryGroupBucket>? buckets = DataTable.ValidatedBuckets(st, cols, result, st.virtualCount);
         if (buckets == null) { return; }
         for (int i = 0; i < buckets.Count; i = i + 1) {
             QueryGroupBucket b = buckets[i];
@@ -86,7 +86,7 @@ public partial class DataTable {
         DataTable.ProjectGroups(st, src);
     }
 
-    internal static void RemoteSummary(DataTableState st, List<DataColumn> cols, QueryResult result) {
+    internal static void RemoteSummary(DataTableState st, List<DataColumn> cols, QueryResult? result) {
         st.aggregates.Clear();
         for (int c = 0; c < cols.Count; c = c + 1) {
             int m = st.aggMode[c];
@@ -272,7 +272,7 @@ public partial class DataTable {
         DataTable.ComputeSummaryCore(st, cols, src, null);
     }
 
-    private static void ComputeSummaryCore(DataTableState st, List<DataColumn> cols, DataSource src, QueryRequestToken token) {
+    private static void ComputeSummaryCore(DataTableState st, List<DataColumn> cols, DataSource src, QueryRequestToken? token) {
         int nc = cols.Count;
         while (st.aggMode.Count < nc) { st.aggMode.Add(0); }
         int n = st.order.Count;
@@ -394,11 +394,14 @@ public partial class DataTable {
                     st.aggReal[col]);
             }
             if (cols[col].customSummary != null) {
-                string ctxt = cols[col].customSummary.CalculateSummary(st, cols, src, col);
+                CustomSummaryProvider? cs = cols[col].customSummary; string? ctxt = cs != null ? cs.CalculateSummary(st, cols, src, col) : null;
                 if (ctxt != null && ctxt.Length > 0) { txt = ctxt; }
-            } else if (st.customSummaryProvider != null) {
-                string gtxt = st.customSummaryProvider.CalculateSummary(st, cols, src, col);
-                if (gtxt != null && gtxt.Length > 0) { txt = gtxt; }
+            } else {
+                CustomSummaryProvider? gcs = st.customSummaryProvider;
+                if (gcs != null) {
+                    string? gtxt = gcs.CalculateSummary(st, cols, src, col);
+                    if (gtxt != null && gtxt.Length > 0) { txt = gtxt; }
+                }
             }
             st.summaryText.Add(txt);
             col = col + 1;
@@ -532,7 +535,7 @@ public partial class DataTable {
         DataTable.ComputeColStatsCore(st, cols, src, null);
     }
 
-    private static void ComputeColStatsCore(DataTableState st, List<DataColumn> cols, DataSource src, QueryRequestToken token) {
+    private static void ComputeColStatsCore(DataTableState st, List<DataColumn> cols, DataSource src, QueryRequestToken? token) {
         st.cfRank.Clear();
         if (st.cfRankOffsets == null) { st.cfRankOffsets = new List<int>(); }
         st.cfRankOffsets.Clear();
@@ -558,10 +561,12 @@ public partial class DataTable {
             }
         }
         if (anyRank) {
-            if (st.cfOrderPos == null) { st.cfOrderPos = new Dict<int, int>(); }
-            st.cfOrderPos.Clear();
-            for (int op = 0; op < n; op = op + 1) { st.cfOrderPos[st.order[op]] = op; }
-        } else if (st.cfOrderPos != null) { st.cfOrderPos.Clear(); }
+            Dict<int, int>? priorCop = st.cfOrderPos;
+            Dict<int, int> cop = priorCop != null ? priorCop : new Dict<int, int>();
+            st.cfOrderPos = cop;
+            cop.Clear();
+            for (int op = 0; op < n; op = op + 1) { cop[st.order[op]] = op; }
+        } else { Dict<int, int>? cop = st.cfOrderPos; if (cop != null) { cop.Clear(); } }
         if (st.cfExtents == null) { st.cfExtents = new List<ColumnCfExtents>(); }
         st.cfExtents.Clear();
 
@@ -758,7 +763,8 @@ public partial class DataTable {
     public static int CfOrderPos(DataTableState st, int row) {
         if (st.cfOrderPos == null) { return 0 - 1; }
         int pos = 0;
-        if (!st.cfOrderPos.TryGetValue(row, out pos)) { return 0 - 1; }
+        Dict<int, int>? cop = st.cfOrderPos;
+        if (cop == null || !cop.TryGetValue(row, out pos)) { return 0 - 1; }
         return pos;
     }
 }

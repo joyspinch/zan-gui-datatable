@@ -16,7 +16,7 @@ namespace Zan.Gui.DataTable;
 public partial class DataTable {
     // 后台导出的单任务槽与忙标志：避免两个导出互相抢文件与
     // 进度回调（与 DownloadJob 的单任务语义一致）。
-    static ExportJob sExportJob;
+    static ExportJob? sExportJob;
     static int exportSequence;
     internal static string ExportTempPath(string path) {
         DataTable.exportSequence = DataTable.exportSequence + 1;
@@ -62,7 +62,7 @@ public partial class DataTable {
     // 逐行流式写出，内存占用与行数无关；路径打不开返回 false。
     public static bool ExportToCsv(DataTableState st, List<DataColumn> cols,
                             DataSource src, string path, bool selectionOnly) {
-        DataTableExportSnapshot snap = DataTable.ExportSnapshot(st, cols, src, selectionOnly);
+        DataTableExportSnapshot? snap = DataTable.ExportSnapshot(st, cols, src, selectionOnly);
         if (snap == null) { return false; }
         try {
             return DataTable.ExportCsvSnapshot(snap, cols, src, path, null);
@@ -76,7 +76,7 @@ public partial class DataTable {
     public static bool ExportToCsvAsync(DataTableState st, List<DataColumn> cols,
                                  DataSource src, string path, bool selectionOnly,
                                  DataTableExportProgress progress) {
-        DataTableExportSnapshot snap = DataTable.ExportBegin(selectionOnly,
+        DataTableExportSnapshot? snap = DataTable.ExportBegin(selectionOnly,
             st, cols, src, progress);
         if (snap == null) { return false; }
         ExportJob job = new ExportJob();
@@ -97,14 +97,14 @@ public partial class DataTable {
     }
 
     // 异步导出的公共前置（完整列定义版，遵循视觉列序并跳过隐藏列）。
-    public static DataTableExportSnapshot ExportBegin(bool selectionOnly, DataTableState st,
+    public static DataTableExportSnapshot? ExportBegin(bool selectionOnly, DataTableState st,
                                                List<DataColumn> cols, DataSource src,
                                                DataTableExportProgress progress) {
         if (DataTable.sExportBusy.CompareExchange(0, 1) != 0) {
             if (progress != null) { progress.OnDone(false, DataTable.T("An export is already running", "已有导出在运行")); }
             return null;
         }
-        DataTableExportSnapshot snap = DataTable.ExportSnapshot(st, cols, src, selectionOnly);
+        DataTableExportSnapshot? snap = DataTable.ExportSnapshot(st, cols, src, selectionOnly);
         if (snap == null) {
             DataTable.sExportBusy.Store(0);
             if (progress != null && st.exportError != "") { progress.OnDone(false, st.exportError); }
@@ -113,14 +113,14 @@ public partial class DataTable {
     }
 
     // 异步导出的公共前置（兼容旧签名：按列数冻结视觉列序）。
-    public static DataTableExportSnapshot ExportBegin(bool selectionOnly, DataTableState st,
+    public static DataTableExportSnapshot? ExportBegin(bool selectionOnly, DataTableState st,
                                                int colCount, DataSource src,
                                                DataTableExportProgress progress) {
         if (DataTable.sExportBusy.CompareExchange(0, 1) != 0) {
             if (progress != null) { progress.OnDone(false, DataTable.T("An export is already running", "已有导出在运行")); }
             return null;
         }
-        DataTableExportSnapshot snap = DataTable.ExportSnapshot(st, colCount, src, selectionOnly);
+        DataTableExportSnapshot? snap = DataTable.ExportSnapshot(st, colCount, src, selectionOnly);
         if (snap == null) {
             DataTable.sExportBusy.Store(0);
             if (progress != null && st.exportError != "") { progress.OnDone(false, st.exportError); }
@@ -152,10 +152,10 @@ public partial class DataTable {
     }
 
     // 冻结导出行集与视觉可见列序（遵循 VisibleOrder 并跳过隐藏列）。
-    public static DataTableExportSnapshot ExportSnapshot(DataTableState st, List<DataColumn> cols,
+    public static DataTableExportSnapshot? ExportSnapshot(DataTableState st, List<DataColumn> cols,
                                                   DataSource src, bool selectionOnly) {
         if (cols == null || cols.Count <= 0) { return null; }
-        DataTableExportSnapshot snap = DataTable.ExportSnapshot(st, cols.Count, src, selectionOnly);
+        DataTableExportSnapshot? snap = DataTable.ExportSnapshot(st, cols.Count, src, selectionOnly);
         if (snap != null) {
             DataTable.FreezeExportCfSnapshot(snap, st, cols, cols.Count);
         }
@@ -163,9 +163,9 @@ public partial class DataTable {
     }
 
     internal static void FreezeExportCfSnapshot(DataTableExportSnapshot snap, DataTableState st,
-                                                List<DataColumn> cols, int colCount) {
+                                                List<DataColumn>? cols, int colCount) {
         if (snap == null) { return; }
-        List<DataColumn> effCols = cols;
+        List<DataColumn>? effCols = cols;
         if (effCols == null && st != null) { effCols = st.activeColumns; }
         List<ColumnCfRule> frozenRules = new List<ColumnCfRule>();
         int nCols = effCols != null ? effCols.Count : colCount;
@@ -200,7 +200,7 @@ public partial class DataTable {
     // 在调用线程（通常是 UI 线程）冻结导出行集：列区间、视觉列序与行序一次
     // 取走，之后表格再排序/过滤/勾选都不影响本次导出。无可导内容
     // 返回 null。
-    public static DataTableExportSnapshot ExportSnapshot(DataTableState st, int colCount,
+    public static DataTableExportSnapshot? ExportSnapshot(DataTableState st, int colCount,
                                                   DataSource src, bool selectionOnly) {
         int c0 = 0;
         int c1 = colCount - 1;
@@ -269,7 +269,7 @@ public partial class DataTable {
     // 复制粘贴一致）。返回 false = 取消或写盘失败。
     public static bool ExportCsvSnapshot(DataTableExportSnapshot snap, List<DataColumn> cols,
                                   DataSource src, string path,
-                                  DataTableExportProgress progress) {
+                                  DataTableExportProgress? progress) {
         List<int> ecols = DataTable.ExportCols(snap, cols);
         if (ecols.Count == 0 || !src.CanExport() || !snap.Current()) {
             if (progress != null) { progress.OnDone(false, DataTable.T("No visible columns to export", "没有可导出的可见列")); }
@@ -278,7 +278,7 @@ public partial class DataTable {
         int total = snap.rows.Count + 1;
         if (progress != null) { progress.OnStart(total); }
         string temp = DataTable.ExportTempPath(path);
-        StreamWriter w = null;
+        StreamWriter? w = null;
         try {
             w = new StreamWriter(temp);
             // UTF-8 BOM：Excel 双击打开 CSV 时没有它按本地旧代码

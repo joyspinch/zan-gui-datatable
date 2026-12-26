@@ -58,10 +58,10 @@ public partial class DataTable {
         // keyProvider 返回 null 时 CurrentRowKey 会回退到源键：保守地当作可能有稳定键。
         bool anyStable = st.keyProvider != null;
         for (int row = 0; row < n; row = row + 1) {
-            RowKey key = null;
-            if (st.keyProvider != null) { key = st.keyProvider.Key(src, row); }
-            else { key = src.GetRowKey(row); }
-            if (key == null) { key = RowKey.Legacy(row); }
+            RowKey? rawKey = null;
+            RowKeyProvider? kp = st.keyProvider; if (kp != null) { rawKey = kp.Key(src, row); }
+            else { rawKey = src.GetRowKey(row); }
+            RowKey key = rawKey != null ? rawKey : RowKey.Legacy(row);
             string canonical = key.Canonical();
             if (st.rowKeyIndex.ContainsKey(canonical)) {
                 st.diagnostics.Add(new TableDiagnostic(1, "Duplicate DataTable row key: " + canonical, "", row));
@@ -75,7 +75,7 @@ public partial class DataTable {
 
     // 读取当前源行的稳定键。返回的 locator 仍是瞬时索引，
     // 业务代码应保存返回的 RowKey 而不是 row。
-    public static RowKey RowKeyAt(DataTableState st, DataSource src, int row) {
+    public static RowKey? RowKeyAt(DataTableState st, DataSource src, int row) {
         if (row < 0 || row >= src.RowCount()) { return null; }
         if (st.virtualRows || DataTable.PositionKeys(st, src)) { return DataTable.CurrentRowKey(st, src, row); }
         if (st.rowKeysRevision != st.dataRevision
@@ -153,8 +153,9 @@ public partial class DataTable {
     // keyProvider（`DataTable.SetKeyProvider`）因此对选择模型
     // 不生效，这里收敛到一处。
     public static RowKey CurrentRowKey(DataTableState st, DataSource src, int row) {
-        if (st != null && st.keyProvider != null) {
-            RowKey provided = st.keyProvider.Key(src, row);
+        RowKeyProvider? kp = st != null ? st.keyProvider : null;
+        if (kp != null) {
+            RowKey provided = kp.Key(src, row);
             if (provided != null) { return provided; }
         }
         RowKey key = src.GetRowKey(row);
@@ -202,7 +203,7 @@ public partial class DataTable {
     // 兼容源回退旧的 bool 数组。参数非法时返回 false。
     public static bool IsSelected(DataTableState st, DataSource src, int row) {
         if (st == null || src == null || row < 0 || row >= src.RowCount()) { return false; }
-        if (st.positions != null) { return st.positions.Has(row); }
+        PositionSelection? pos = st.positions; if (pos != null) { return pos.Has(row); }
         RowKey key = DataTable.CurrentRowKey(st, src, row);
         if (key != null && (st.virtualRows || !key.IsTemporary()) && key.Canonical().Length > 0
             && st.selectionModel != null) { return st.selectionModel.ContainsKey(key.Canonical()); }
@@ -213,8 +214,9 @@ public partial class DataTable {
     // 标记为权威；兼容源只写旧 bool 数组。
     public static void SetSelected(DataTableState st, DataSource src, int row, bool value) {
         if (st == null || src == null || row < 0 || row >= src.RowCount()) { return; }
-        if (st.positions != null) {
-            st.positions.Set(row, value);
+        PositionSelection? pos = st.positions;
+        if (pos != null) {
+            pos.Set(row, value);
             st.selectedRev++;
             return;
         }
@@ -256,13 +258,14 @@ public partial class DataTable {
             anyChecked = count > 0;
             return;
         }
-        if (st != null && st.ShowingPreview && st.positions != null) {
-            anyChecked = st.positions.count > 0;
-            allChecked = anyChecked && st.positions.count == st.positions.size;
+        PositionSelection? previewPos = st != null && st.ShowingPreview ? st.positions : null;
+        if (previewPos != null) {
+            anyChecked = previewPos.count > 0;
+            allChecked = anyChecked && previewPos.count == previewPos.size;
             return;
         }
         if (st == null || st.order == null || st.order.Count == 0) { return; }
-        PositionSelection positions = st.positions;
+        PositionSelection? positions = st.positions;
         if (positions != null && (positions.count == 0 || positions.count == positions.size || st.order.Count == positions.size)) {
             allChecked = positions.count > 0 && positions.count == positions.size;
             anyChecked = positions.count > 0;

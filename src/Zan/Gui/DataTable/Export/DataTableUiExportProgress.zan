@@ -60,7 +60,7 @@ public class DataTableUiExportProgress : DataTableExportProgress {
     // UI 线程：渲染弹层前把后台暂存拉取进弹层状态。完成态只在
     // 首次到达时提交（message/ok 不被后续帧改写）。
     public static void SyncUi() {
-        DataTableExportUi u = null;
+        DataTableExportUi? u = null;
         int done = 0;
         int total = 0;
         bool finished = false;

@@ -11,8 +11,8 @@ internal class DataTableTextField : Input {
     public override string Kind() { return "Input"; }
     internal int field;
     internal int column;
-    internal weak DataTableVisualTree tree;
-    internal weak DataTableState state;
+    internal weak DataTableVisualTree? tree;
+    internal weak DataTableState? state;
     private bool syncing;
 
     private static void OnSelfChange(Control sender) {
@@ -35,7 +35,7 @@ internal class DataTableTextField : Input {
     }
 
     public override void TriggerEvent(string name) {
-        DataTableState st = state;
+        DataTableState? st = state;
         if (st != null) {
             if (field == 1 && name == "Focus") { st.filterRowFocusCol = column; }
             else if (field == 1 && name == "Blur" && st.filterRowFocusCol == column) { st.filterRowFocusCol = -1; }

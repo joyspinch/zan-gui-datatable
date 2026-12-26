@@ -54,7 +54,7 @@ public class TableTransactionResult {
     }
 
     // 第 index 个结果的复制值；越界返回 null。
-    public MutationResult ResultAt(int index) {
+    public MutationResult? ResultAt(int index) {
         if (index < 0 || index >= this.results.Count) { return null; }
         MutationResult r = this.results[index];
         return new MutationResult(r.MutationId(), r.Status(), r.CanonicalValue(),

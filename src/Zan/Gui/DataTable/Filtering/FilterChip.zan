@@ -12,7 +12,7 @@ namespace Zan.Gui.DataTable;
 public class FilterChip {
     int kind;
     int col;
-    string text;
+    string text = "";
 
     FilterChip(int chipKind, int chipCol, string chipText) {
         this.kind = chipKind;

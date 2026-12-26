@@ -5,14 +5,15 @@ namespace Zan.Gui.DataTable;
 public partial class DataTable {
     // 挂接（或 null 清除）组合筛选树。改动即失效显示模型，
     // 与 SetFilter 等入口一致。
-    public static void SetFilterTree(DataTableState st, FilterGroup root) { st.filterTree = root; DataTable.InvalidateQuery(st); }
+    public static void SetFilterTree(DataTableState st, FilterGroup? root) { st.filterTree = root; DataTable.InvalidateQuery(st); }
 
     // 当前组合筛选树（未挂接时 null）。
-    public static FilterGroup FilterTreeOf(DataTableState st) { return st.filterTree; }
+    public static FilterGroup? FilterTreeOf(DataTableState st) { return st.filterTree; }
 
     // 组合筛选树是否有内容（null 或空组均为 false）。
     public static bool HasFilterTree(DataTableState st) {
-        return st.filterTree != null && DataTable.GroupHasContent(st.filterTree);
+        FilterGroup? ft = st.filterTree;
+        return ft != null && DataTable.GroupHasContent(ft);
     }
 
     // 组内是否有任何条件或子组；null 视为无内容。
@@ -86,7 +87,8 @@ public partial class DataTable {
     // 未挂接树时恒真。
     public static bool RowPassesFilterTree(DataTableState st, List<DataColumn> cols,
                                     DataSource src, int row, int today) {
-        if (!DataTable.HasFilterTree(st)) { return true; }
-        return DataTable.GroupPasses(st, st.filterTree, cols, src, row, today);
+        FilterGroup? ft = st.filterTree;
+        if (ft == null || !DataTable.GroupHasContent(ft)) { return true; }
+        return DataTable.GroupPasses(st, ft, cols, src, row, today);
     }
 }

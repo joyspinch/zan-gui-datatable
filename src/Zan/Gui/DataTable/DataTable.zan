@@ -16,10 +16,11 @@ public partial class DataTable {
     // （全选不物化 bool[N]，只置 allSelected 或排除集合），
     // 兼容 keyless 源保持旧 bool 行为。
     public static void SelectAllRows(DataTableState st, DataSource src, bool val) {
-        if (st.positions != null) {
-            if (st.ShowingPreview || st.order.Count == st.positions.size) { st.positions.Fill(val); }
-            else if ((val && st.positions.count < st.positions.size) || (!val && st.positions.count > 0)) {
-                for (int i = 0; i < st.order.Count; i++) { st.positions.Set(st.order[i], val); }
+        PositionSelection? pos = st.positions;
+        if (pos != null) {
+            if (st.ShowingPreview || st.order.Count == pos.size) { pos.Fill(val); }
+            else if ((val && pos.count < pos.size) || (!val && pos.count > 0)) {
+                for (int i = 0; i < st.order.Count; i++) { pos.Set(st.order[i], val); }
             }
             st.selectedRev++;
             return;
@@ -49,7 +50,7 @@ public partial class DataTable {
 
     private static void MarkDisplayRow(DataTableState st, DataSource src, int row, bool value) {
         if (src != null) { DataTable.SetSelected(st, src, row, value); return; }
-        if (st.positions != null) { st.positions.Set(row, value); }
+        PositionSelection? pos = st.positions; if (pos != null) { pos.Set(row, value); }
         else { st.selected[row] = value; }
         st.selectedRev++;
     }
@@ -79,7 +80,7 @@ public partial class DataTable {
         st.hitOrder = oi;
         st.hitRow = ri;
         st.hitCol = -1;
-        st.RowClick.Raise(st.host);
+        st.RaiseEvent(st.RowClick);
         bool shift = (mods & 2) != 0;
         bool ctrl = (mods & 1) != 0;
         if (shift && st.selAnchor >= 0) {
@@ -87,7 +88,7 @@ public partial class DataTable {
         } else if (ctrl) {
             bool selected = false;
             if (src != null) { selected = DataTable.IsSelected(st, src, ri); }
-            else { selected = st.positions != null ? st.positions.Has(ri) : st.selected[ri]; }
+            else { PositionSelection? pos = st.positions; selected = pos != null ? pos.Has(ri) : st.selected[ri]; }
             DataTable.MarkDisplayRow(st, src, ri, !selected);
             st.selAnchor = oi;
         } else {
@@ -96,13 +97,13 @@ public partial class DataTable {
             st.selAnchor = oi;
             DataTable.ClearRange(st);
         }
-        st.SelectionChanged.Raise(st.host);
+        st.RaiseEvent(st.SelectionChanged);
     }
 
     // 第一个选中行的源行索引；无选中时为 -1。
     // 这是通过 `selection` 绑定暴露的标量。
     public static int PrimarySelected(DataTableState st) {
-        if (st.positions != null) { return st.positions.First(); }
+        PositionSelection? pos = st.positions; if (pos != null) { return pos.First(); }
         if (st.virtualRows) { return st.virtualPrimary; }
         for (int i = 0; i < st.selected.Count; i = i + 1) {
             if (st.selected[i]) { return i; }
@@ -124,9 +125,10 @@ public partial class DataTable {
     // row < 0 或越界会清除选择。当模型侧变化时，
     // 由 `selection` 绑定使用。
     public static void SetPrimarySelected(DataTableState st, DataSource src, int row) {
-        if (st.positions != null) {
-            st.positions.Fill(false);
-            st.positions.Set(row, true);
+        PositionSelection? pos = st.positions;
+        if (pos != null) {
+            pos.Fill(false);
+            pos.Set(row, true);
             st.selectedRev++;
             return;
         }
@@ -145,18 +147,21 @@ public partial class DataTable {
     // 在 RenderSource 开头、选择列表定好大小之后调用。
     public static void SyncBindings(DataTableState st, DataSource src) {
         // 文件尚在打开时，零行只是占位，不能把模型预选行改写为 -1。
-        if (st.selection != null && (src == null || !src.Previewing()) && !(st.positions != null && st.positions.size == 0 && !src.DataComplete())) {
+        PositionSelection? pos = st.positions;
+        Binding<int>? selBind = st.selection;
+        if (selBind != null && (src == null || !src.Previewing()) && !(pos != null && pos.size == 0 && !src.DataComplete())) {
             int cur = DataTable.PrimarySelected(st);
-            int b = st.selection.Get();
+            int b = selBind.Get();
             if (cur == b) { st.lastSelSync = cur; }
-            else if (cur != st.lastSelSync) { st.selection.Set(cur); st.lastSelSync = cur; }
+            else if (cur != st.lastSelSync) { selBind.Set(cur); st.lastSelSync = cur; }
             else { DataTable.SetPrimarySelected(st, src, b); st.lastSelSync = b; }
         }
-        if (st.page != null) {
+        Binding<int>? pageBind = st.page;
+        if (pageBind != null) {
             int m = st.pageModel.Get();
-            int b = st.page.Get();
+            int b = pageBind.Get();
             if (m == b) { st.lastPageSync = m; }
-            else if (m != st.lastPageSync) { st.page.Set(m); st.lastPageSync = m; }
+            else if (m != st.lastPageSync) { pageBind.Set(m); st.lastPageSync = m; }
             else { st.pageModel.Set(b); st.lastPageSync = b; }
         }
     }
@@ -359,7 +364,7 @@ public partial class DataTable {
                 k = k + 1;
             }
         }
-        if (changed) { st.SelectionChanged.Raise(st.host); }
+        if (changed) { st.RaiseEvent(st.SelectionChanged); }
     }
 
     // 将位于顺序位置 `from` 的行移到顺序位置
@@ -563,8 +568,8 @@ public partial class DataTable {
         }
         if (oi < st.scrollRow) {
             st.scrollRow = oi;
-            st.ScrollChanged.Raise(st.host);
-        } else if (oi >= st.scrollRow + visRows) { st.scrollRow = oi - visRows + 1; st.ScrollChanged.Raise(st.host); }
+            st.RaiseEvent(st.ScrollChanged);
+        } else if (oi >= st.scrollRow + visRows) { st.scrollRow = oi - visRows + 1; st.RaiseEvent(st.ScrollChanged); }
     }
 
     // 水平平移使列 `col` 完全可见。

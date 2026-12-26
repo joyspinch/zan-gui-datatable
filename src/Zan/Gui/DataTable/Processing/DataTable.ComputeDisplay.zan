@@ -34,12 +34,12 @@ public partial class DataTable {
     }
 
     // 返回各组的排他结束位置，直接复用计数排序留下的写指针。
-    private static List<int> SortBucketRanges(DataTableState st, List<DataColumn> cols, DataSource src) {
+    private static List<int>? SortBucketRanges(DataTableState st, List<DataColumn> cols, DataSource src) {
         return DataTable.SortBucketRangesCore(st, cols, src, null);
     }
 
-    internal static List<int> SortBucketRangesCore(DataTableState st, List<DataColumn> cols,
-                                                   DataSource src, QueryRequestToken token) {
+    internal static List<int>? SortBucketRangesCore(DataTableState st, List<DataColumn> cols,
+                                                   DataSource src, QueryRequestToken? token) {
         int n = st.order.Count;
         int col = st.groupCols[0];
         int kd = DataTable.GroupKind(cols, col);
@@ -134,7 +134,7 @@ public partial class DataTable {
     }
 
     internal static void SortOrderGroupedCore(DataTableState st, List<DataColumn> cols, DataSource src,
-                                               QueryRequestToken token) {
+                                               QueryRequestToken? token) {
         int n = st.order.Count;
         if (n < 2) { return; }
         // O(N) 快路径：单非公式分组列，无需保留组内排序。
@@ -176,7 +176,7 @@ public partial class DataTable {
     }
 
     internal static void FillGroupAggCore(DataTableState st, List<DataColumn> cols, DataSource src,
-                              GroupRow grp, int lo, int hi, bool toGrand, List<GroupRow> children, List<bool> changedColumns) {
+                              GroupRow grp, int lo, int hi, bool toGrand, List<GroupRow>? children, List<bool>? changedColumns) {
         int nc = cols.Count;
         if (grp.aggregates == null) { grp.aggregates = new List<GroupAggregateEntry>(); }
         grp.start = lo;
@@ -273,7 +273,7 @@ public partial class DataTable {
         for (int c = 0; c < nc; c = c + 1) {
             int mode = c < st.aggMode.Count ? st.aggMode[c] : 0;
             DataColumn column = cols[c];
-            CustomSummaryProvider provider = column.customSummary != null ? column.customSummary : st.customSummaryProvider;
+            CustomSummaryProvider? provider = column.customSummary != null ? column.customSummary : st.customSummaryProvider;
             if (mode == 0 && provider == null) { continue; }
             if (changedColumns != null && !changedColumns[c] && mode != 6) { continue; }
             if (mode == 6) { values[c] = DataTable.DeriveReal(column, values); }
@@ -333,22 +333,23 @@ public partial class DataTable {
     public static int DispCount(DataTableState st) {
         if (st.ShowingPreview) { return st.previewRows; }
         if (st.dispFlat) { return st.virtualRows ? st.virtualCount : st.order.Count; }
-        if (st.projection != null) { return st.projection.count; }
+        GroupProjection? pr = st.projection; if (pr != null) { return pr.count; }
         return st.dispRows.Count;
     }
 
     // 槽位类型：0 数据行，1 组表头，2 详情 band。
     public static int DispKind(DataTableState st, int i) {
         if (st.dispFlat) { return 0; }
-        if (st.projection != null) { return st.projection.At(i) < 0 ? 1 : 0; }
+        GroupProjection? pr = st.projection; if (pr != null) { return pr.At(i) < 0 ? 1 : 0; }
         return st.dispRows[i].kind;
     }
 
     // 数据/详情槽位的源行索引（表头槽位为组索引）。
     public static int DispRowOf(DataTableState st, int i) {
         if (st.dispFlat) { return st.virtualRows || st.ShowingPreview ? i : st.order[i]; }
-        if (st.projection != null) {
-            int code = st.projection.At(i);
+        GroupProjection? pr = st.projection;
+        if (pr != null) {
+            int code = pr.At(i);
             if (code < 0) { return -1 - code; }
             return st.virtualRows ? code : st.order[code];
         }
@@ -358,7 +359,7 @@ public partial class DataTable {
     // 行号边栏显示的从 1 开始的数据行号（非数据行为 0）。
     public static int DispNo(DataTableState st, int i) {
         if (st.dispFlat) { return i + 1; }
-        if (st.projection != null) { int code = st.projection.At(i); return code < 0 ? 0 : code + 1; }
+        GroupProjection? pr = st.projection; if (pr != null) { int code = pr.At(i); return code < 0 ? 0 : code + 1; }
         return st.dispRows[i].no;
     }
 
@@ -394,7 +395,7 @@ public partial class DataTable {
         st.projection = st.detail == null ? new GroupProjection() : null;
         int hiddenUntil = -1;
         List<int> pending = new List<int>();
-        GroupReportOptions options = st.groupReport;
+        GroupReportOptions? options = st.groupReport;
         for (int i = 0; i < st.groups.Count; i = i + 1) {
             GroupRow g = st.groups[i];
             g.collapsed = collapsed.ContainsKey(g.key);
@@ -413,7 +414,7 @@ public partial class DataTable {
                 else { DataTable.ProjectHeader(st, i); }
             }
             if (g.level != st.groupCols.Count - 1) { continue; }
-            if (st.projection != null) { st.projection.Add(g.start, g.count); continue; }
+            GroupProjection? pr = st.projection; if (pr != null) { pr.Add(g.start, g.count); continue; }
             for (int pos = g.start; pos < g.start + g.count; pos = pos + 1) {
                 int row = st.order[pos];
                 st.dispRows.Add(new DispRow(0, row, pos + 1));
@@ -424,7 +425,7 @@ public partial class DataTable {
     }
 
     private static void ProjectHeader(DataTableState st, int group) {
-        if (st.projection != null) { st.projection.Add(-1 - group, 1); }
+        GroupProjection? pr = st.projection; if (pr != null) { pr.Add(-1 - group, 1); }
         else { st.dispRows.Add(new DispRow(1, group, 0)); }
     }
 
@@ -442,7 +443,7 @@ public partial class DataTable {
         DataTable.BuildOrderedDisplay(st, cols, src, null);
     }
 
-    private static void BuildOrderedDisplay(DataTableState st, List<DataColumn> cols, DataSource src, List<int> ends) {
+    private static void BuildOrderedDisplay(DataTableState st, List<DataColumn> cols, DataSource src, List<int>? ends) {
         st.projection = null;
         st.dispRows.Clear();
         st.groups.Clear();
@@ -552,7 +553,7 @@ public partial class DataTable {
         }
         // 末页载入后按完整数据重算小计。边界一致时沿用服务端键，保留折叠状态。
         if (src.ServerControlled()) {
-            List<QueryGroupBucket> buckets = DataTable.ValidatedBuckets(st, cols, src.ReportResult(), N);
+            List<QueryGroupBucket>? buckets = DataTable.ValidatedBuckets(st, cols, src.ReportResult(), N);
             if (buckets != null && buckets.Count == st.groups.Count) {
                 bool same = true;
                 for (int i = 0; i < buckets.Count; i = i + 1) {
@@ -588,11 +589,12 @@ public partial class DataTable {
         List<int> roots = new List<int>();
         for (int i = 0; i < st.order.Count; i = i + 1) {
             int row = st.order[i];
-            int parent = st.treeAdapter.ParentOf(src, row);
+            TreeAdapter? ta = st.treeAdapter; if (ta == null) { return; }
+        int parent = ta.ParentOf(src, row);
             if (parent < 0 || !orderPos.ContainsKey(parent)) {
                 roots.Add(row);
             } else {
-                List<int> bucket = null;
+                List<int> bucket;
                 if (!kids.TryGetValue(parent, out bucket)) {
                     bucket = new List<int>();
                     kids[parent] = bucket;
@@ -623,7 +625,7 @@ public partial class DataTable {
             st.dispRows.Add(d);
             DataTable.EmitDetail(st, src, row);
             if (!DataTable.IsTreeExpanded(st, src, row)) { continue; }
-            List<int> childRows = null;
+            List<int> childRows;
             kids.TryGetValue(row, out childRows);
             if (childRows == null) { continue; }
             // 反向入栈使第一个子行先弹出。
@@ -644,7 +646,8 @@ public partial class DataTable {
             while (cur >= 0 && orderPos.ContainsKey(cur) && !visited.ContainsKey(cur)) {
                 if (chain.ContainsKey(cur)) { inCycle = true; break; }
                 chain[cur] = true;
-                cur = st.treeAdapter.ParentOf(src, cur);
+                TreeAdapter? ta = st.treeAdapter; if (ta == null) { break; }
+            cur = ta.ParentOf(src, cur);
             }
             if (!inCycle) { continue; }
             stRow.Add(row);
@@ -663,7 +666,7 @@ public partial class DataTable {
                 st.dispRows.Add(d);
                 DataTable.EmitDetail(st, src, crow);
                 if (!DataTable.IsTreeExpanded(st, src, crow)) { continue; }
-                List<int> childRows = null;
+                List<int> childRows;
                 kids.TryGetValue(crow, out childRows);
                 if (childRows == null) { continue; }
                 for (int k = childRows.Count - 1; k >= 0; k = k - 1) {
@@ -686,7 +689,7 @@ public partial class DataTable {
         // provider 后来拒绝的行（例如子记录已删除）
         // 仍留在 expandedRows 但不产生 band，
         // 底层数据变化时也无需清理该列表。
-        if (!st.detail.CanExpand(src, row)) { return; }
+        DetailProvider? dp = st.detail; if (dp == null || !dp.CanExpand(src, row)) { return; }
         int n = DataTable.DetailSlots(st, src, row);
         for (int k = 0; k < n; k = k + 1) {
             DispRow d = new DispRow(2, row, 0);

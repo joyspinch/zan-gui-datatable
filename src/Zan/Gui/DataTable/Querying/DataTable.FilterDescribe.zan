@@ -129,7 +129,7 @@ public partial class DataTable {
     // 子组以括号包住（括号在嵌套与顶层统一）；文本总量截断到
     // maxLen（超出加 …，总长恰为 maxLen+1）。
     public static string DescribeFilterTree(DataTableState st, int maxLen) {
-        FilterGroup root = st.filterTree;
+        FilterGroup? root = st.filterTree;
         if (root == null || !DataTable.GroupHasContent(root)) { return ""; }
         string s = DataTable.DescribeGroup(root, maxLen);
         if (s.Length > maxLen) { s = Text.Left(s, maxLen) + "…"; }

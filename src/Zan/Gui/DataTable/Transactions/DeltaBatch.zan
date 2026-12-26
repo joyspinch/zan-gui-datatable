@@ -65,9 +65,9 @@ public class DeltaBatch {
 
     // 解析一批；文本为空、结构不是对象、版本未知或任何一条 op
     // 非法时返回 null——部分应用的批次会造成幽灵行，宁缺毋滥。
-    public static DeltaBatch FromJson(string text) {
+    public static DeltaBatch? FromJson(string text) {
         if (text == null || text.Length == 0) { return null; }
-        JsonDoc doc = null;
+        JsonDoc? doc = null;
         try {
             doc = JsonDoc.Parse(text);
         } catch (Exception ex) { return null; }
@@ -81,7 +81,7 @@ public class DeltaBatch {
         DeltaBatch batch = new DeltaBatch();
         int opSlot = doc.FirstChild(opsSlot);
         for (int i = 0; i < count; i = i + 1) {
-            DeltaOp op = DeltaOp.FromJsonDoc(doc, opSlot);
+            DeltaOp? op = DeltaOp.FromJsonDoc(doc, opSlot);
             if (op == null) { return null; }
             batch.ops.Add(op);
             opSlot = doc.NextSibling(opSlot);

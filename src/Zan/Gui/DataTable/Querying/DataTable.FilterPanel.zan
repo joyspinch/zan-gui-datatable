@@ -95,7 +95,8 @@ public partial class DataTable {
         c.FillRect(x, y, viewW, h, sPanel.BgOr(0));
         c.FillRect(x, y + h - 1, viewW, 1, sGrid.BgOr(0));
         c.PushClip(x, y, viewW, h);
-        object strip = st.inputControls.strip;
+        DataTableInputControls? ic = st.inputControls;
+        object? strip = ic != null ? ic.strip : null;
         if (DataTable.RunFilterStripEmpty(strip)) {
             int fs = Style.FontFallback(app, "small");
             StyleBox hint = Style.Part(app, "datatable", "hint", "", "", "", Style.SNormal());

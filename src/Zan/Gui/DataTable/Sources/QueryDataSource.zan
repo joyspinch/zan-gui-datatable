@@ -6,12 +6,12 @@ namespace Zan.Gui.DataTable;
 // Execute/Finish/Poll 负责把不可变 QueryResult 原子交给 UI，旧结果不会
 // 因为网络返回顺序而覆盖新查询。
 public class QueryDataSource : DataSource {
-    QueryDescriptor activeQuery;
-    QueryViewport activeViewport;
-    QueryRequestToken activeToken;
-    QueryResult pendingResult;
-    QueryResult currentResult;
-    QueryResult errorResult;
+    QueryDescriptor? activeQuery;
+    QueryViewport? activeViewport;
+    QueryRequestToken? activeToken;
+    QueryResult? pendingResult;
+    QueryResult? currentResult;
+    QueryResult? errorResult;
     bool resultPending;
     bool requestActive;
     int generation;
@@ -19,15 +19,15 @@ public class QueryDataSource : DataSource {
     int nextRequestId;
     int schemaVersion;
     int serverRevision;
-    List<SchemaColumn> schema;
-    DataPageCache pageCache;
+    List<SchemaColumn> schema = new List<SchemaColumn>();
+    DataPageCache pageCache = new DataPageCache(268435456);
     bool coverageChecked;
     bool covered;
-    TableTransaction activeTransaction;
-    TransactionRequestToken activeTransactionToken;
-    TableTransactionResult pendingTransactionResult;
-    TableTransactionResult currentTransactionResult;
-    TableTransactionResult errorTransactionResult;
+    TableTransaction? activeTransaction;
+    TransactionRequestToken? activeTransactionToken;
+    TableTransactionResult? pendingTransactionResult;
+    TableTransactionResult? currentTransactionResult;
+    TableTransactionResult? errorTransactionResult;
     bool transactionPending;
     bool transactionActive;
     int nextTransactionRequestId;
@@ -37,7 +37,7 @@ public class QueryDataSource : DataSource {
 
     // 重置全部查询与事务状态到初始值。
     public void Setup() {
-        if (this.activeToken != null) { this.activeToken.Cancel(); }
+        { QueryRequestToken? _at = this.activeToken; if (_at != null) { _at.Cancel(); } }
         this.activeQuery = null;
         this.activeViewport = null;
         this.activeToken = null;
@@ -66,9 +66,9 @@ public class QueryDataSource : DataSource {
     // 取消活动事务 token、终结仍在 Pending 的事务并清理事务状态；
     // keepCurrent=false 时连同当前事务结果一起清除。
     public void ClearTransactionState(bool keepCurrent) {
-        if (this.activeTransactionToken != null) { this.activeTransactionToken.Cancel(); }
-        if (this.activeTransaction != null
-            && this.activeTransaction.State() == TransactionState.Pending) { this.activeTransaction.Cancel(); }
+        { TransactionRequestToken? _att = this.activeTransactionToken; if (_att != null) { _att.Cancel(); } }
+        TableTransaction? _tx = this.activeTransaction;
+        if (_tx != null && _tx.State() == TransactionState.Pending) { _tx.Cancel(); }
         this.activeTransaction = null;
         this.activeTransactionToken = null;
         this.pendingTransactionResult = null;
@@ -84,7 +84,7 @@ public class QueryDataSource : DataSource {
         if (size < 1) { size = 1; }
         if (this.pageSize == size) { return; }
         this.pageSize = size;
-        if (this.activeToken != null) { this.activeToken.Cancel(); }
+        { QueryRequestToken? _at = this.activeToken; if (_at != null) { _at.Cancel(); } }
         this.pendingResult = null;
         this.currentResult = null;
         this.errorResult = null;
@@ -100,7 +100,7 @@ public class QueryDataSource : DataSource {
 
     // 源内容或行身份改变时使当前页、活动请求和页缓存一起失效。
     public void Refresh() {
-        if (this.activeToken != null) { this.activeToken.Cancel(); }
+        { QueryRequestToken? _at = this.activeToken; if (_at != null) { _at.Cancel(); } }
         this.pendingResult = null;
         this.currentResult = null;
         this.errorResult = null;
@@ -124,7 +124,7 @@ public class QueryDataSource : DataSource {
         }
         if (version < 1) { version = 1; }
         this.schemaVersion = version;
-        if (this.activeToken != null) { this.activeToken.Cancel(); }
+        { QueryRequestToken? _at = this.activeToken; if (_at != null) { _at.Cancel(); } }
         this.pageCache.Clear();
         this.pendingResult = null;
         this.currentResult = null;
@@ -146,7 +146,7 @@ public class QueryDataSource : DataSource {
 
     // 构建远端执行契约。schema 尚未描述时使用未知列数，
     // 避免把未初始化的远端源误判为零列。
-    virtual QueryPlanContract BuildQueryPlan(QueryDescriptor query) {
+    virtual QueryPlanContract BuildQueryPlan(QueryDescriptor? query) {
         if (this.schema.Count > 0) { return QueryPlanContract.Build(query, this.schema, this.Capabilities()); }
         return QueryPlanContract.Build(query, -1, this.Capabilities());
     }
@@ -168,7 +168,7 @@ public class QueryDataSource : DataSource {
     public void SetServerRevision(int revision) {
         if (this.serverRevision == revision) { return; }
         this.serverRevision = revision;
-        if (this.activeToken != null) { this.activeToken.Cancel(); }
+        { QueryRequestToken? _at = this.activeToken; if (_at != null) { _at.Cancel(); } }
         this.pageCache.Clear();
         this.pendingResult = null;
         this.currentResult = null;
@@ -181,7 +181,7 @@ public class QueryDataSource : DataSource {
 
     // 用下一个请求序号和当前源状态（generation/schema/revision）构造
     // 请求 token；query 为 null 时身份字段取空串/0。
-    public QueryRequestToken NewToken(QueryDescriptor query, int generation) {
+    public QueryRequestToken NewToken(QueryDescriptor? query, int generation) {
         int hash = 0;
         if (query != null) { hash = query.QueryFingerprint(); }
         string canonical = "";
@@ -208,14 +208,17 @@ public class QueryDataSource : DataSource {
 
     // 开始一个查询。子类可重写 Execute 做同步 fake 或启动异步工作；
     // 异步完成路径只调用 FinishQuery(result, token)。
-    QueryRequestToken RequestQuery(QueryDescriptor query,
-                                   QueryViewport viewport,
-                                   QueryRequestToken token) {
-        if (query != null) { query = query.Snapshot(); }
-        if (viewport == null) { viewport = new QueryViewport(0, this.pageSize, ""); }
-        else { viewport = new QueryViewport(viewport.Start(), viewport.Count(), viewport.Cursor()); }
+    QueryRequestToken? RequestQuery(QueryDescriptor? query,
+                                   QueryViewport? viewport,
+                                   QueryRequestToken? token) {
+        QueryDescriptor? snapQuery = query != null ? query.Snapshot() : null;
+        query = snapQuery;
+        QueryViewport vp = viewport == null
+            ? new QueryViewport(0, this.pageSize, "")
+            : new QueryViewport(viewport.Start(), viewport.Count(), viewport.Cursor());
+        QueryRequestToken reqToken;
         if (token == null) {
-            token = this.NewToken(query, this.generation);
+            reqToken = this.NewToken(query, this.generation);
         } else {
             string expectedText = "";
             int expectedHash = 0;
@@ -226,52 +229,56 @@ public class QueryDataSource : DataSource {
                 || token.QueryText() != expectedText
                 || token.QueryHash() != expectedHash
                 || token.Generation() != this.generation) { return null; }
+            reqToken = token;
         }
-        if (this.activeToken != null && this.requestActive) { this.activeToken.Cancel(); }
-        bool keepCurrent = this.currentResult != null
-            && this.currentResult.Generation() == this.generation
-            && this.currentResult.SchemaVersion() == this.schemaVersion
-            && this.currentResult.ServerRevision() == this.serverRevision
-            && this.currentResult.QueryText() == token.QueryText()
-            && this.currentResult.QueryHash() == token.QueryHash();
+        { QueryRequestToken? _at = this.activeToken; if (_at != null && this.requestActive) { _at.Cancel(); } }
+        QueryResult? curRes = this.currentResult;
+        bool keepCurrent = curRes != null
+            && curRes.Generation() == this.generation
+            && curRes.SchemaVersion() == this.schemaVersion
+            && curRes.ServerRevision() == this.serverRevision
+            && curRes.QueryText() == reqToken.QueryText()
+            && curRes.QueryHash() == reqToken.QueryHash();
         this.activeQuery = query;
-        this.activeViewport = viewport;
-        this.activeToken = token;
+        this.activeViewport = vp;
+        this.activeToken = reqToken;
         this.pendingResult = null;
         if (!keepCurrent) { this.currentResult = null; }
         this.errorResult = null;
         this.resultPending = false;
         this.requestActive = true;
-        QueryResult cached = this.pageCache.Get(
-            DataPageKey.For(query, viewport, this.generation,
+        QueryResult? cached = this.pageCache.Get(
+            DataPageKey.For(query, vp, this.generation,
                 this.schemaVersion, this.serverRevision));
         if (cached != null) {
-            QueryResult rebound = cached.Rebind(token, viewport);
+            QueryResult? rebound = cached.Rebind(reqToken, vp);
             if (rebound != null) {
                 this.pendingResult = rebound;
                 this.resultPending = true;
-                return token;
+                return reqToken;
             }
         }
         QueryPlanContract contract = this.BuildQueryPlan(query);
-        this.FetchQueryPlan(query, contract, viewport, token);
-        return token;
+        this.FetchQueryPlan(query, contract, vp, reqToken);
+        return reqToken;
     }
 
     // 请求包含 row 的随机视口页；已就绪或同一页正在请求时合并。
     override void RequestBlock(int row) {
         if (row < 0) { return; }
-        if (this.currentResult != null && this.currentResult.Covers(row)) { return; }
+        QueryResult? curRes = this.currentResult;
+        if (curRes != null && curRes.Covers(row)) { return; }
         if (this.CachedRow(row) != null) { return; }
-        if (this.requestActive && this.activeViewport != null) {
-            int activeStart = this.activeViewport.Start();
-            if (row >= activeStart && row < activeStart + this.activeViewport.Count()) { return; }
+        QueryViewport? avp = this.activeViewport;
+        if (this.requestActive && avp != null) {
+            int activeStart = avp.Start();
+            if (row >= activeStart && row < activeStart + avp.Count()) { return; }
         }
         int start = (row / this.pageSize) * this.pageSize;
         // 对齐的页首可能已被短页占用。沿续页前进，避免命中同一缓存页后反复请求。
         string cursor = "";
         while (start < row) {
-            QueryResult page = this.currentResult;
+            QueryResult? page = this.currentResult;
             if (page == null || !page.Covers(start)) { page = this.CachedRow(start); }
             if (page == null) { break; }
             start = page.Start() + page.Count();
@@ -289,20 +296,21 @@ public class QueryDataSource : DataSource {
         if (this.requestActive) { return; }
         int start = 0;
         string cursor = "";
-        if (this.currentResult != null) {
+        QueryResult? curRes = this.currentResult;
+        if (curRes != null) {
             // 后端可能按字节限制返回短页。只跨过真正交付的行。
-            if (this.currentResult.Count() == 0) { return; }
-            start = this.currentResult.Start() + this.currentResult.Count();
-            cursor = this.currentResult.Continuation();
-            if (cursor != "" && cursor == this.currentResult.Cursor()) { return; }
-            if (this.currentResult.TotalKnown() && start >= this.currentResult.Total()) { return; }
-            if (!this.currentResult.HasMore() && !this.currentResult.TotalKnown()) { return; }
+            if (curRes.Count() == 0) { return; }
+            start = curRes.Start() + curRes.Count();
+            cursor = curRes.Continuation();
+            if (cursor != "" && cursor == curRes.Cursor()) { return; }
+            if (curRes.TotalKnown() && start >= curRes.Total()) { return; }
+            if (!curRes.HasMore() && !curRes.TotalKnown()) { return; }
         }
         QueryViewport viewport = new QueryViewport(start, this.pageSize, cursor);
         this.RequestQuery(this.activeQuery, viewport, null);
     }
 
-    override QueryResult ReportResult() { return this.currentResult; }
+    override QueryResult? ReportResult() { return this.currentResult; }
 
     // 数据覆盖取决于当前页和缓存的并集。回到前页后仍可能已持有所有行。
     override bool DataComplete() {
@@ -312,14 +320,15 @@ public class QueryDataSource : DataSource {
     }
 
     private bool CheckCoverage() {
-        QueryResult current = this.currentResult;
+        QueryResult? current = this.currentResult;
+        if (current == null) { return false; }
         if (!current.TotalKnown() && current.HasMore()) { return false; }
         int end = this.RowCount();
         if (end < 0) { return false; }
         if (end > 0 && !current.Covers(end - 1) && this.CachedRow(end - 1) == null) { return false; }
         int i = 0;
         while (i < end) {
-            QueryResult page = current.Covers(i) ? current : this.CachedRow(i);
+            QueryResult? page = current.Covers(i) ? current : this.CachedRow(i);
             if (page == null || page.Count() > end - page.Start() || page.Start() + page.Count() <= i
                 || (page.TotalKnown() && page.Total() != end)) { return false; }
             i = page.Start() + page.Count();
@@ -329,27 +338,28 @@ public class QueryDataSource : DataSource {
 
     // 当前页后是否还有数据，与其他页是否已缓存无关。
     override bool HasMore() {
-        if (this.currentResult == null) { return true; }
-        if (this.currentResult.TotalKnown()) {
-            return this.currentResult.Start() + this.currentResult.Count()
-                < this.currentResult.Total();
+        QueryResult? curRes = this.currentResult;
+        if (curRes == null) { return true; }
+        if (curRes.TotalKnown()) {
+            return curRes.Start() + curRes.Count()
+                < curRes.Total();
         }
-        return this.currentResult.HasMore();
+        return curRes.HasMore();
     }
 
     // 同步扩展点：调用 Execute 并立即 FinishQuery。异步源改为重写
     // FetchQueryPlan 启动后台工作，完成时只回调 FinishQuery。
-    virtual void FetchQuery(QueryDescriptor query,
+    virtual void FetchQuery(QueryDescriptor? query,
                             QueryViewport viewport,
                             QueryRequestToken token) {
-        QueryResult result = this.Execute(query, viewport, token);
+        QueryResult? result = this.Execute(query, viewport, token);
         this.FinishQuery(result, token);
     }
 
     // 新的远端入口同时接收下推/残差契约；使用独立名称避免
     // 依赖同名重载虚分派。默认实现保留旧 FetchQuery 扩展点，
     // 已有数据源无需修改即可继续工作。
-    virtual void FetchQueryPlan(QueryDescriptor query,
+    virtual void FetchQueryPlan(QueryDescriptor? query,
                                 QueryPlanContract contract,
                                 QueryViewport viewport,
                                 QueryRequestToken token) {
@@ -369,7 +379,7 @@ public class QueryDataSource : DataSource {
 
     // 执行一页查询；基类返回 null（经 FinishQuery 视为失败），
     // 子类必须提供真实实现。
-    virtual QueryResult Execute(QueryDescriptor query,
+    virtual QueryResult? Execute(QueryDescriptor? query,
                                 QueryViewport viewport,
                                 QueryRequestToken token) { return null; }
 
@@ -381,7 +391,7 @@ public class QueryDataSource : DataSource {
 
     // 提交一个已完成本地校验的事务。事务必须处于 Pending，
     // 同一数据源同时只保留一个活动提交。
-    public TransactionRequestToken SubmitTransaction(TableTransaction transaction) {
+    public TransactionRequestToken? SubmitTransaction(TableTransaction transaction) {
         if (transaction == null || !transaction.IsValid()
             || transaction.State() != TransactionState.Pending
             || this.transactionActive) { return null; }
@@ -409,20 +419,21 @@ public class QueryDataSource : DataSource {
     // 状态一致——Acked/Cancelled 要求全部同态；Rejected/Conflict 在
     // AllOrNothing 模式下不允许部分接受。
     public bool TransactionResultShapeValid(TableTransactionResult result) {
+        TableTransaction? actTx = this.activeTransaction;
         if (result == null || !result.IsValid()
-            || this.activeTransaction == null
-            || result.TransactionId() != this.activeTransaction.TransactionId()
-            || result.Count() != this.activeTransaction.Count()) { return false; }
+            || actTx == null
+            || result.TransactionId() != actTx.TransactionId()
+            || result.Count() != actTx.Count()) { return false; }
         int accepted = 0;
         int rejected = 0;
         int conflicts = 0;
         int cancelled = 0;
         for (int i = 0; i < result.Count(); i = i + 1) {
-            MutationResult value = result.ResultAt(i);
+            MutationResult? value = result.ResultAt(i);
             if (value == null || !value.IsValid()
-                || !this.activeTransaction.HasMutationId(value.MutationId())) { return false; }
+                || !actTx.HasMutationId(value.MutationId())) { return false; }
             for (int j = 0; j < i; j = j + 1) {
-                MutationResult previous = result.ResultAt(j);
+                MutationResult? previous = result.ResultAt(j);
                 if (previous != null
                     && previous.MutationId() == value.MutationId()) { return false; }
             }
@@ -434,12 +445,12 @@ public class QueryDataSource : DataSource {
         if (result.Status() == TableTransactionResult.Acked) { return accepted == result.Count(); }
         if (result.Status() == TableTransactionResult.Rejected) {
             if (rejected < 1 || conflicts > 0 || cancelled > 0) { return false; }
-            return this.activeTransaction.Mode() == TransactionMode.BestEffort
+            return actTx.Mode() == TransactionMode.BestEffort
                 || accepted == 0;
         }
         if (result.Status() == TableTransactionResult.Conflict) {
             if (conflicts < 1 || rejected > 0 || cancelled > 0) { return false; }
-            return this.activeTransaction.Mode() == TransactionMode.BestEffort
+            return actTx.Mode() == TransactionMode.BestEffort
                 || accepted == 0;
         }
         if (result.Status() == TableTransactionResult.Cancelled) { return cancelled == result.Count(); }
@@ -449,10 +460,12 @@ public class QueryDataSource : DataSource {
     // 在收到完整且匹配身份的事务结果后排入 UI 线程 pending 槽。
     bool FinishTransaction(TableTransactionResult result,
                            TransactionRequestToken token) {
-        if (token == null || this.activeTransactionToken == null
-            || !token.SameIdentity(this.activeTransactionToken)
+        TableTransaction? actTx = this.activeTransaction;
+        TransactionRequestToken? actTok = this.activeTransactionToken;
+        if (token == null || actTok == null || actTx == null
+            || !token.SameIdentity(actTok)
             || !this.transactionActive || this.transactionPending
-            || this.activeTransaction.State() != TransactionState.Pending
+            || actTx.State() != TransactionState.Pending
             || token.IsCancelled()
             || result == null
             || result.TransactionId() != token.TransactionId()
@@ -467,8 +480,8 @@ public class QueryDataSource : DataSource {
         if (token == null || this.activeTransactionToken == null
             || !token.SameIdentity(this.activeTransactionToken)) { return; }
         token.Cancel();
-        if (this.activeTransaction != null
-            && this.activeTransaction.State() == TransactionState.Pending) { this.activeTransaction.Cancel(); }
+        TableTransaction? _tx = this.activeTransaction;
+        if (_tx != null && _tx.State() == TransactionState.Pending) { _tx.Cancel(); }
         this.activeTransaction = null;
         this.activeTransactionToken = null;
         this.pendingTransactionResult = null;
@@ -477,15 +490,17 @@ public class QueryDataSource : DataSource {
     }
 
     // 尚无完成事务时为 null。
-    public TableTransactionResult CurrentTransactionResult() {
-        if (this.currentTransactionResult == null) { return null; }
-        return this.currentTransactionResult.Copy();
+    public TableTransactionResult? CurrentTransactionResult() {
+        TableTransactionResult? cur = this.currentTransactionResult;
+        if (cur == null) { return null; }
+        return cur.Copy();
     }
 
     // 最近一次被拒绝入库的异常事务结果；尚无为 null。
-    public TableTransactionResult ErrorTransaction() {
-        if (this.errorTransactionResult == null) { return null; }
-        return this.errorTransactionResult.Copy();
+    public TableTransactionResult? ErrorTransaction() {
+        TableTransactionResult? err = this.errorTransactionResult;
+        if (err == null) { return null; }
+        return err.Copy();
     }
 
     // accepted 结果默认使查询页和缓存失效；具体 source 可重写此方法
@@ -495,7 +510,7 @@ public class QueryDataSource : DataSource {
         bool hasAcceptedRevision = false;
         if (result != null) {
             for (int i = 0; i < result.Count(); i = i + 1) {
-                MutationResult value = result.ResultAt(i);
+                MutationResult? value = result.ResultAt(i);
                 if (value != null && value.Status() == MutationResult.Accepted
                     && value.ServerRevision() > newestRevision) {
                     newestRevision = value.ServerRevision();
@@ -512,13 +527,15 @@ public class QueryDataSource : DataSource {
     // 结果转入 error 槽。返回 UI 是否需要刷新（有已落实快照）。
     public bool PollTransaction() {
         if (!this.transactionPending) { return false; }
-        TableTransactionResult result = this.pendingTransactionResult;
+        TableTransactionResult? result = this.pendingTransactionResult;
         this.pendingTransactionResult = null;
         this.transactionPending = false;
-        if (result == null || this.activeTransaction == null
-            || this.activeTransactionToken == null
-            || this.activeTransaction.State() != TransactionState.Pending
-            || this.activeTransactionToken.IsCancelled()
+        TableTransaction? transaction = this.activeTransaction;
+        TransactionRequestToken? txTok = this.activeTransactionToken;
+        if (result == null || transaction == null
+            || txTok == null
+            || transaction.State() != TransactionState.Pending
+            || txTok.IsCancelled()
             || !this.TransactionResultShapeValid(result)) {
             this.errorTransactionResult = result;
             this.activeTransaction = null;
@@ -526,23 +543,22 @@ public class QueryDataSource : DataSource {
             this.transactionActive = false;
             return false;
         }
-        TableTransaction transaction = this.activeTransaction;
         if (result.Status() == TableTransactionResult.Acked) {
             transaction.Ack();
             this.ApplyTransactionResult(result);
         } else if (result.Status() == TableTransactionResult.Conflict) {
             string detail = "transaction conflict";
-            MutationResult first = result.ResultAt(0);
+            MutationResult? first = result.ResultAt(0);
             if (first != null && first.Message().Length > 0) { detail = first.Message(); }
             transaction.MarkConflict(detail);
         } else if (result.Status() == TableTransactionResult.Rejected) {
             string detail = "transaction rejected";
-            MutationResult first = result.ResultAt(0);
+            MutationResult? first = result.ResultAt(0);
             if (first != null && first.Message().Length > 0) { detail = first.Message(); }
             transaction.Reject(detail);
         } else { transaction.Cancel(); }
         TableTransactionResult snapshot = result.Copy();
-        if (this.activeTransactionToken != null) { this.activeTransactionToken.Cancel(); }
+        { TransactionRequestToken? _att = this.activeTransactionToken; if (_att != null) { _att.Cancel(); } }
         this.activeTransaction = null;
         this.activeTransactionToken = null;
         this.transactionActive = false;
@@ -551,7 +567,7 @@ public class QueryDataSource : DataSource {
     }
 
     // 迟到、取消、schema/revision 不匹配的结果在进入 pending 前丢弃。
-    public void FinishQuery(QueryResult result, QueryRequestToken token) {
+    public void FinishQuery(QueryResult? result, QueryRequestToken token) {
         if (token == null || this.activeToken == null
             || !token.SameIdentity(this.activeToken)) { return; }
         if (!this.requestActive) { return; }
@@ -590,12 +606,13 @@ public class QueryDataSource : DataSource {
     override bool Poll() {
         bool changed = this.PollTransaction();
         if (!this.resultPending) { return changed; }
-        QueryResult result = this.pendingResult;
+        QueryResult? result = this.pendingResult;
         this.pendingResult = null;
         this.resultPending = false;
-        if (result == null || this.activeToken == null
-            || this.activeToken.IsCancelled()
-            || !result.Matches(this.activeToken)
+        QueryRequestToken? actTok = this.activeToken;
+        if (result == null || actTok == null
+            || actTok.IsCancelled()
+            || !result.Matches(actTok)
             || !result.MatchesViewport(this.activeViewport)) {
             this.requestActive = false;
             this.activeToken = null;
@@ -627,21 +644,23 @@ public class QueryDataSource : DataSource {
     }
 
     // 当前已提交页的结果；尚无为 null。
-    QueryResult CurrentResult() { return this.currentResult; }
+    QueryResult? CurrentResult() { return this.currentResult; }
     // 最近一次失败/过期查询的结果；尚无为 null。
-    QueryResult ErrorResult() { return this.errorResult; }
+    QueryResult? ErrorResult() { return this.errorResult; }
     // 页缓存当前占用的估算字节数。
     int CacheBytes() { return this.pageCache.Bytes(); }
     // 清空页缓存（不影响当前结果）。
     void ClearCache() { this.pageCache.Clear(); this.coverageChecked = false; }
 
     // 按当前查询身份在页缓存中查找包含 row 的页；未命中返回 null。
-    public QueryResult CachedRow(int row) {
-        if (this.currentResult != null && this.activeQuery != null && row >= 0) {
-            return this.pageCache.GetRowByIdentity(this.activeQuery.Dataset(), this.currentResult.QueryText(),
-                this.currentResult.QueryHash(), this.generation, this.schemaVersion, this.serverRevision, row);
+    public QueryResult? CachedRow(int row) {
+        QueryResult? curRes = this.currentResult;
+        QueryDescriptor? aq = this.activeQuery;
+        if (curRes != null && aq != null && row >= 0) {
+            return this.pageCache.GetRowByIdentity(aq.Dataset(), curRes.QueryText(),
+                curRes.QueryHash(), this.generation, this.schemaVersion, this.serverRevision, row);
         }
-        return this.pageCache.GetRow(this.activeQuery, this.generation,
+        return this.pageCache.GetRow(aq, this.generation,
             this.schemaVersion, this.serverRevision, row);
     }
 
@@ -651,30 +670,32 @@ public class QueryDataSource : DataSource {
 
     // total 已知时为 total，否则为已获取范围的尾部（start+count）。
     override int RowCount() {
-        if (this.currentResult == null) { return 0; }
-        if (this.currentResult.TotalKnown()) { return this.currentResult.Total(); }
-        return this.currentResult.Start() + this.currentResult.Count();
+        QueryResult? curRes = this.currentResult;
+        if (curRes == null) { return 0; }
+        if (curRes.TotalKnown()) { return curRes.Total(); }
+        return curRes.Start() + curRes.Count();
     }
 
     // 当前页覆盖该行或页缓存命中时为 true。
     override bool CellReady(int row, int col) {
-        if (this.currentResult != null && this.currentResult.Covers(row)) { return true; }
+        QueryResult? curRes = this.currentResult;
+        if (curRes != null && curRes.Covers(row)) { return true; }
         return this.CachedRow(row) != null;
     }
 
     // 行的业务身份；当前页与页缓存都未覆盖该行时返回 null。
-    override RowKey GetRowKey(int row) {
-        QueryResult result = this.currentResult;
+    override RowKey? GetRowKey(int row) {
+        QueryResult? result = this.currentResult;
         if (result == null || !result.Covers(row)) { result = this.CachedRow(row); }
         if (result == null) { return null; }
-        QueryRow value = result.RowAt(row);
+        QueryRow? value = result.RowAt(row);
         if (value == null) { return null; }
         return value.Key();
     }
 
     // 单元格文本；当前页未覆盖该行时回退页缓存，仍不可得为空串。
     override string CellText(int row, int col) {
-        QueryResult result = this.currentResult;
+        QueryResult? result = this.currentResult;
         if (result == null || !result.Covers(row)) { result = this.CachedRow(row); }
         if (result == null) { return ""; }
         return result.CellText(row, col);

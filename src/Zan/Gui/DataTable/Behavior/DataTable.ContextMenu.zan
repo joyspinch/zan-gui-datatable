@@ -11,7 +11,7 @@ public partial class DataTable {
         st.contextMenuFunc = fn;
     }
 
-    public static ContextMenuFunc GetContextMenuFunc(DataTableState st) { return st.contextMenuFunc; }
+    public static ContextMenuFunc? GetContextMenuFunc(DataTableState st) { return st.contextMenuFunc; }
 
     // 注册自定义列头上下文菜单提供委托
     public static void SetHeaderMenuFunc(DataTableState st, HeaderMenuFunc fn) {
@@ -19,5 +19,5 @@ public partial class DataTable {
         st.headerMenuFunc = fn;
     }
 
-    public static HeaderMenuFunc GetHeaderMenuFunc(DataTableState st) { return st.headerMenuFunc; }
+    public static HeaderMenuFunc? GetHeaderMenuFunc(DataTableState st) { return st.headerMenuFunc; }
 }

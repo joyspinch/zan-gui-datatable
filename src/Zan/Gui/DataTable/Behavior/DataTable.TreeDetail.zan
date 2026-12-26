@@ -50,31 +50,33 @@ public partial class DataTable {
     // 时为 false。懒加载行在子行尚未取回时同样可展开——
     // 展开本身就是取回的触发器。
     public static bool CanTreeExpand(DataTableState st, DataSource src, int row) {
-        if (st.treeAdapter == null || src == null) { return false; }
+        TreeAdapter? ta = st.treeAdapter;
+        if (ta == null || src == null) { return false; }
         if (row < 0 || row >= src.RowCount()) { return false; }
-        if (st.treeAdapter.ChildCount(src, row) > 0) { return true; }
-        return st.treeAdapter.IsLazy(src, row)
-            && !st.treeAdapter.ChildrenLoaded(src, row);
+        if (ta.ChildCount(src, row) > 0) { return true; }
+        return ta.IsLazy(src, row)
+            && !ta.ChildrenLoaded(src, row);
     }
 
     // 展开 `row`。叶子或已展开的行保持不变。
     public static void TreeExpand(DataTableState st, DataSource src, int row) {
-        if (!DataTable.CanTreeExpand(st, src, row)) { return; }
+        TreeAdapter? ta = st.treeAdapter;
+        if (ta == null || !DataTable.CanTreeExpand(st, src, row)) { return; }
         DataTable.TreeReserve(st, src);
         if (st.expandedTree[row]) { return; }
         // 懒加载行首次展开：置 loading（树列显示 spinner 占位）
         // 并调用适配器开始取回。展开标志同样置位——子行插入
         // 数据源后 BuildTreeDisplay 下一帧自然长出，应用无需
         // 再补一次展开状态。
-        if (st.treeAdapter.ChildCount(src, row) == 0
-            && st.treeAdapter.IsLazy(src, row)
-            && !st.treeAdapter.ChildrenLoaded(src, row)) {
+        if (ta.ChildCount(src, row) == 0
+            && ta.IsLazy(src, row)
+            && !ta.ChildrenLoaded(src, row)) {
             while (st.treeLoading.Count <= row) { st.treeLoading.Add(false); }
             st.treeLoading[row] = true;
-            st.treeAdapter.LoadChildren(src, row);
+            ta.LoadChildren(src, row);
             // 同步完成的适配器（LoadChildren 返回即已就绪）就地
             // 清标志；异步适配器取回后调用 TreeLoaded 清。
-            if (st.treeAdapter.ChildrenLoaded(src, row)) { st.treeLoading[row] = false; }
+            if (ta.ChildrenLoaded(src, row)) { st.treeLoading[row] = false; }
         }
         st.expandedTree[row] = true;
         DataTable.InvalidateDisplay(st);
@@ -145,7 +147,8 @@ public partial class DataTable {
         DataTable.TreeReserve(st, src);
         bool changed = false;
         for (int row = 0; row < src.RowCount(); row = row + 1) {
-            if (!st.expandedTree[row] && st.treeAdapter.ChildCount(src, row) > 0) { st.expandedTree[row] = true; changed = true; }
+            TreeAdapter? ta = st.treeAdapter;
+            if (ta != null && !st.expandedTree[row] && ta.ChildCount(src, row) > 0) { st.expandedTree[row] = true; changed = true; }
         }
         if (changed) { DataTable.InvalidateDisplay(st); }
     }
@@ -166,7 +169,8 @@ public partial class DataTable {
     // 深度来自适配器的层级投影（BuildTreeDisplay 与本
     // 方法共享同一 DFS 定义）。
     public static void TreeExpandToLevel(DataTableState st, DataSource src, int level) {
-        if (st.treeAdapter == null || src == null) { return; }
+        TreeAdapter? ta = st.treeAdapter;
+        if (ta == null || src == null) { return; }
         if (level < 0) { level = 0; }
         DataTable.TreeCollapseAll(st, src);
         // 与 BuildTreeDisplay 相同的迭代 DFS：把深度 < level
@@ -174,9 +178,9 @@ public partial class DataTable {
         // 不依赖显示模型。
         List<int> stRow = new List<int>();
         List<int> stDepth = new List<int>();
-        int roots = st.treeAdapter.RootCount(src);
+        int roots = ta.RootCount(src);
         for (int i = roots - 1; i >= 0; i = i - 1) {
-            int root = st.treeAdapter.RootAt(src, i);
+            int root = ta.RootAt(src, i);
             if (root >= 0) { stRow.Add(root); stDepth.Add(0); }
         }
         DataTable.TreeReserve(st, src);
@@ -187,12 +191,12 @@ public partial class DataTable {
             stRow.RemoveAt(last);
             stDepth.RemoveAt(last);
             if (depth >= level) { continue; }
-            int n = st.treeAdapter.ChildCount(src, row);
+            int n = ta.ChildCount(src, row);
             if (n <= 0) { continue; }
             if (row >= st.expandedTree.Count) { continue; }
             st.expandedTree[row] = true;
             for (int k = n - 1; k >= 0; k = k - 1) {
-                int child = st.treeAdapter.ChildOf(src, row, k);
+                int child = ta.ChildOf(src, row, k);
                 if (child >= 0 && child < src.RowCount()) { stRow.Add(child); stDepth.Add(depth + 1); }
             }
         }
@@ -227,8 +231,9 @@ public partial class DataTable {
     // 详情 band 的高度，以整行高计，至少 1。向
     // provider 询问使每行不同大小（如每条子记录一个槽位）成为可能。
     public static int DetailSlots(DataTableState st, DataSource src, int row) {
-        if (st.detail == null) { return 0; }
-        int n = st.detail.Slots(src, row);
+        DetailProvider? dp = st.detail;
+        if (dp == null) { return 0; }
+        int n = dp.Slots(src, row);
         if (n < 1) { n = 1; }
         return n;
     }
@@ -240,7 +245,7 @@ public partial class DataTable {
     // `row` 是否展开（key 模式按业务键匹配，否则按源行索引）。
     public static bool IsExpanded(DataTableState st, DataSource src, int row) {
         if (st.expandedByKey) {
-            RowKey key = DataTable.RowKeyAt(st, src, row);
+            RowKey? key = DataTable.RowKeyAt(st, src, row);
             if (key == null) { return false; }
             for (int i = 0; i < st.expandedKeys.Count; i = i + 1) {
                 if (st.expandedKeys[i].Same(key)) { return true; }
@@ -253,9 +258,10 @@ public partial class DataTable {
     // `row` 是否提供详情面板——功能关闭或
     // provider 拒绝该行时返回 false，此时不绘制箭头。
     public static bool CanExpand(DataTableState st, DataSource src, int row) {
-        if (st.detail == null) { return false; }
+        DetailProvider? dp = st.detail;
+        if (dp == null) { return false; }
         if (row < 0 || row >= src.RowCount()) { return false; }
-        return st.detail.CanExpand(src, row);
+        return dp.CanExpand(src, row);
     }
 
     // 打开 `row` 的详情面板。provider 拒绝的行或已打开的
@@ -264,7 +270,7 @@ public partial class DataTable {
         if (!DataTable.CanExpand(st, src, row)) { return; }
         if (DataTable.IsExpanded(st, src, row)) { return; }
         if (st.expandedByKey) {
-            RowKey key = DataTable.RowKeyAt(st, src, row);
+            RowKey? key = DataTable.RowKeyAt(st, src, row);
             if (key != null) { st.expandedKeys.Add(key); }
         } else { st.expandedRows.Add(row); }
         DataTable.InvalidateDisplay(st);
@@ -282,7 +288,7 @@ public partial class DataTable {
     // 否则委托给源索引重载。
     public static void CollapseRow(DataTableState st, DataSource src, int row) {
         if (st.expandedByKey) {
-            RowKey key = DataTable.RowKeyAt(st, src, row);
+            RowKey? key = DataTable.RowKeyAt(st, src, row);
             int i = 0;
             while (i < st.expandedKeys.Count) {
                 if (st.expandedKeys[i].Same(key)) { st.expandedKeys.RemoveAt(i); }

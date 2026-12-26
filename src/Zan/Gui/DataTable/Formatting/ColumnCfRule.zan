@@ -38,7 +38,7 @@ public class ColumnCfRule {
     public double valD;
     public bool hasReal;
     public bool hasCustomThresholds;
-    public string text;
+    public string text = "";
     public int textOp;
     public int iconSet;
     public bool rankPct;
@@ -53,7 +53,7 @@ public class ColumnCfRule {
     public bool italic;
     public bool strikeout;
     public int borderMode;
-    public string columnField;
+    public string columnField = "";
     public bool paused;
     public bool off;
 
@@ -70,13 +70,13 @@ public class ColumnCfRule {
     internal int cachedDayHi;
 
     internal int cachedDateOrder;
-    internal string cachedDateText;
+    internal string cachedDateText = "";
     internal int cachedParsedDay;
 
-    internal string cachedFormulaSrc;
-    internal weak List<DataColumn> cachedFormulaCols;
+    internal string cachedFormulaSrc = "";
+    internal weak List<DataColumn>? cachedFormulaCols;
     internal int cachedFormulaColCount;
-    internal FormulaExpr cachedFormulaExpr;
+    internal FormulaExpr? cachedFormulaExpr;
 
     public ColumnCfRule() { this.column = -1; this.Reset(); }
 
@@ -179,7 +179,7 @@ public class ColumnCfRule {
 
     public double EffectiveValA() { return this.hasReal ? this.valA : (double)this.threshold; }
 
-    internal bool NeedsDirtyRefresh(ColumnCfRule prev) {
+    internal bool NeedsDirtyRefresh(ColumnCfRule? prev) {
         int pm = (prev != null && !prev.off) ? prev.mode : 0;
         int nm = this.off ? 0 : this.mode;
         if (pm != nm) { return true; }
@@ -233,7 +233,7 @@ public class ColumnCfRule {
         return parsed;
     }
 
-    internal FormulaExpr GetCompiledFormulaCached(List<DataColumn> cols) {
+    internal FormulaExpr? GetCompiledFormulaCached(List<DataColumn> cols) {
         string exprSrc = this.text != null ? this.text : "";
         if (exprSrc.Length == 0 || cols == null) { return null; }
         int cnt = cols.Count;
@@ -252,15 +252,17 @@ public class ColumnCfRule {
     public void ApplyToColumn(DataColumn c) {
         if (c == null) { return; }
         if (this.off || this.mode == 0) { c.cfRule = null; return; }
-        if (c.cfRule == null) {
-            c.cfRule = new ColumnCfRule();
-            c.cfRule.columnField = c.field != null ? c.field : "";
+        ColumnCfRule? r0 = c.cfRule;
+        if (r0 == null) {
+            r0 = new ColumnCfRule();
+            r0.columnField = c.field != null ? c.field : "";
+            c.cfRule = r0;
         }
-        c.cfRule.CopyFrom(this);
+        r0.CopyFrom(this);
     }
 
     public static ColumnCfRule FromColumn(DataColumn c, int colIndex = -1) {
-        ColumnCfRule r = (c != null && c.cfRule != null) ? c.cfRule.Clone() : new ColumnCfRule();
+        ColumnCfRule? cr = c != null ? c.cfRule : null; ColumnCfRule r = cr != null ? cr.Clone() : new ColumnCfRule();
         r.column = colIndex;
         if (c != null && r.columnField.Length == 0 && c.field != null) { r.columnField = c.field; }
         return r;

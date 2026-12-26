@@ -29,18 +29,18 @@ namespace Zan.Gui.DataTable;
 // 滚动条；数据块按需在其后流入。
 public class ServerDataSource : DataSource {
     private int blockSize;  // 每个获取块的行数（默认 100）
-    private List<DataRow> cache;  // 已获取的行，按索引对齐（0..RowCount）
+    private List<DataRow> cache = new List<DataRow>();  // 已获取的行，按索引对齐（0..RowCount）
     private int knownTotal;  // 服务器声明的总行数，-1 = 未知
     bool loading;  // 获取进行中（合并 RequestBlock）；子类 HttpTableSource 轮询读取
     private int fetchStart;  // 进行中获取的首行
     private bool blockDone;  // 进行中的获取已产生结果
-    private List<DataRow> blockRows;  // 进行中的获取结果缓冲区
+    private List<DataRow> blockRows = new List<DataRow>();  // 进行中的获取结果缓冲区
     private int blockCount;  // 获取产生的行数（短块 = 数据结束）
     private int nextFetchId;  // 单调请求 nonce
     private int activeFetchId;  // 当前 in-flight 请求 nonce
     // 可选的列 Field 名查找（cell 增量按名寻址）。
     // null 时 cell 的 Field 按"纯数字 = 列索引"解释。
-    private CellFieldLookup cellFieldOf;
+    private CellFieldLookup? cellFieldOf;
 
     // 默认构造：块大小 100。
     public ServerDataSource() { this.Setup(100); }
@@ -174,11 +174,11 @@ public class ServerDataSource : DataSource {
 
     // 保存进行中获取的结果。Poll() 在下一帧
     // 将其并入缓存。
-    public void FinishBlock(List<DataRow> rows, int count) { this.FinishBlock(rows, count, this.activeFetchId); }
+    public void FinishBlock(List<DataRow>? rows, int count) { this.FinishBlock(rows, count, this.activeFetchId); }
 
     // 带 nonce 的底层完成入口：nonce 不匹配当前请求时丢弃；
     // rows 为 null 或 count 越界视为失败块（Poll 将丢弃）。
-    public void FinishBlock(List<DataRow> rows, int count, int fetchId) {
+    public void FinishBlock(List<DataRow>? rows, int count, int fetchId) {
         if (!this.loading || this.blockDone || fetchId != this.activeFetchId) { return; }
         if (rows == null || count < 0 || count > rows.Count
             || count > this.blockSize) {
@@ -248,8 +248,8 @@ public class ServerDataSource : DataSource {
     // 应用后使缓存语义与新行数一致——knownTotal 未知时前缀
     // 行数即 RowCount；已知时按需抬高。行键为 legacy 前缀源
     // 用 legacy:<row> 匹配。
-    public override DeltaResult ApplyDeltas(DeltaBatch batch) {
-        DeltaResult result = this.ApplyDeltasToRows(this.cache, batch, this.cellFieldOf, true);
+    public override DeltaResult? ApplyDeltas(DeltaBatch batch) {
+        DeltaResult? result = this.ApplyDeltasToRows(this.cache, batch, this.cellFieldOf, true);
         if (result != null && this.knownTotal >= 0) {
             int nextTotal = this.knownTotal + result.inserted - result.removed;
             if (nextTotal < this.cache.Count) { nextTotal = this.cache.Count; }

@@ -15,6 +15,6 @@ public class CellRenderer {
     public virtual bool OwnsCell(DataSource src, int row, int col) { return true; }
 
     // Paint consumes the ownership decision; it cannot create or retire input children.
-    public virtual void Paint(App app, Canvas c, DataSource src, int row, int col,
+    public virtual void Paint(App app, Canvas c, DataSource? src, int row, int col,
     int x, int y, int w, int h, bool selected, bool hovered) { }
 }

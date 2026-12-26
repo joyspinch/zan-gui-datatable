@@ -12,11 +12,11 @@ namespace Zan.Gui.DataTable.Export;
 internal class ExportJob {
     // 1 = xlsx，2 = csv。
     public int kind;
-    public DataTableExportSnapshot snap;
-    public List<DataColumn> cols;
-    public DataSource src;
-    public string path;
-    public DataTableExportProgress progress;
+    public DataTableExportSnapshot? snap;
+    public List<DataColumn>? cols;
+    public DataSource? src;
+    public string path = "";
+    public DataTableExportProgress? progress;
 
     // 线程入口：从静态槽取任务按 kind 分派写盘，结束后清槽并
     // 释放忙标志。异常经 OnDone(false, 异常消息) 上报。
@@ -27,15 +27,27 @@ internal class ExportJob {
     // 写盘核心装进 sXlsxCore，未装 = xlsx 支路不在图，走 null
     // 报错路径（调用方是 ExportToXlsx*，自身即证明已拉入）。
     public static void Worker() {
-        ExportJob j = DataTable.sExportJob;
+        ExportJob? j = DataTable.sExportJob;
+        if (j == null) { DataTable.sExportBusy.Store(0); return; }
         try {
             if (j.kind == 1) {
                 Func<bool> core = DataTable.sXlsxCore;
                 if (core != null) { core(); }
-                else if (j.progress != null) { j.progress.OnDone(false, "no xlsx writer"); }
-            } else { DataTable.ExportCsvSnapshot(j.snap, j.cols, j.src, j.path, j.progress); }
+                else {
+                    DataTableExportProgress? p = j.progress;
+                    if (p != null) { p.OnDone(false, "no xlsx writer"); }
+                }
+            } else {
+                DataTableExportSnapshot? snap = j.snap;
+                List<DataColumn>? cols = j.cols;
+                DataSource? src = j.src;
+                if (snap != null && cols != null && src != null) {
+                    DataTable.ExportCsvSnapshot(snap, cols, src, j.path, j.progress);
+                }
+            }
         } catch (Exception ex) {
-            if (j.progress != null) { j.progress.OnDone(false, ex.Message); }
+            DataTableExportProgress? p = j.progress;
+            if (p != null) { p.OnDone(false, ex.Message); }
         }
         DataTable.sExportJob = null;
         DataTable.sExportBusy.Store(0);

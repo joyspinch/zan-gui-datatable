@@ -35,7 +35,7 @@ public class QueryPlan {
     // 14：聚合模式不在 1–5 范围内。
     static const int InvalidAggregateMode = 14;
 
-    string dataset;
+    string dataset = "";
     string queryText;
     int queryHash;
     int dataRevision;
@@ -45,14 +45,14 @@ public class QueryPlan {
     List<QuerySortClause> sorts;
     List<QueryGroupClause> groups;
     List<QueryAggregateClause> aggregates;
-    QueryPlanIssue issue;
+    QueryPlanIssue? issue;
 
     // 构造计划快照：四类子句逐项复制（跳过 null 项），null 列表按空处理；
     // dataset/queryText 为 null 时记为空串。
     QueryPlan(string name, string text, int hash, int dataRev, int queryRev,
-              int caps, List<QueryFilterClause> fs, List<QuerySortClause> ss,
-              List<QueryGroupClause> gs, List<QueryAggregateClause> aggs,
-              QueryPlanIssue problem) {
+              int caps, List<QueryFilterClause>? fs, List<QuerySortClause>? ss,
+              List<QueryGroupClause>? gs, List<QueryAggregateClause>? aggs,
+              QueryPlanIssue? problem) {
         this.dataset = name;
         if (this.dataset == null) { this.dataset = ""; }
         this.queryText = text;
@@ -97,7 +97,7 @@ public class QueryPlan {
 
     // 从已校验计划复制一个操作子集。子计划保留完整查询身份，
     // 只改变执行器可见的 clause 集合；列表和 clause 均重新复制。
-    public static QueryPlan Subset(QueryPlan source, int caps,
+    public static QueryPlan? Subset(QueryPlan source, int caps,
                             List<QueryFilterClause> fs,
                             List<QuerySortClause> ss,
                             List<QueryGroupClause> gs,
@@ -126,7 +126,7 @@ public class QueryPlan {
         return false;
     }
 
-    static QueryPlan FromQuery(QueryDescriptor query, int supportedMask, QueryPlanIssue issue) {
+    static QueryPlan FromQuery(QueryDescriptor query, int supportedMask, QueryPlanIssue? issue) {
         return new QueryPlan(query.Dataset(), query.QueryJson(), query.QueryFingerprint(),
             query.DataRevision(), query.QueryRevision(), supportedMask,
             query.Filters(), query.Sorts(), query.Groups(), query.Aggregates(), issue);
@@ -138,7 +138,7 @@ public class QueryPlan {
             new QueryPlanIssue(code, message, column, clause));
     }
 
-    static QueryPlan CheckSchemaClause(QueryPlan plan, List<SchemaColumn> schema,
+    static QueryPlan? CheckSchemaClause(QueryPlan plan, List<SchemaColumn> schema,
             int columnIndex, int kind, int clauseIndex, string clauseRole) {
         SchemaColumn column = schema[columnIndex];
         if (column == null || !QueryPlan.SchemaKindMatches(column.ValueType(), kind)) {
@@ -150,32 +150,32 @@ public class QueryPlan {
     }
 
     // 按 schema 校验并构建计划：追加“子句值 kind 与列 ValueType 匹配”检查。
-    public static QueryPlan Build(QueryDescriptor query, List<SchemaColumn> schema,
+    public static QueryPlan Build(QueryDescriptor? query, List<SchemaColumn> schema,
                            QueryCapabilities supported) {
         int columnCount = schema != null ? schema.Count : -1;
         QueryPlan plan = QueryPlan.Build(query, columnCount, supported);
         if (!plan.IsValid() || schema == null) { return plan; }
         for (int i = 0; i < plan.FilterCount(); i = i + 1) {
-            QueryPlan bad = QueryPlan.CheckSchemaClause(plan, schema, plan.FilterColumnAt(i), plan.FilterKindAt(i), i, "filter");
+            QueryPlan? bad = QueryPlan.CheckSchemaClause(plan, schema, plan.FilterColumnAt(i), plan.FilterKindAt(i), i, "filter");
             if (bad != null) { return bad; }
         }
         for (int i = 0; i < plan.SortCount(); i = i + 1) {
-            QueryPlan bad = QueryPlan.CheckSchemaClause(plan, schema, plan.SortColumnAt(i), plan.SortKindAt(i), i, "sort");
+            QueryPlan? bad = QueryPlan.CheckSchemaClause(plan, schema, plan.SortColumnAt(i), plan.SortKindAt(i), i, "sort");
             if (bad != null) { return bad; }
         }
         for (int i = 0; i < plan.GroupCount(); i = i + 1) {
-            QueryPlan bad = QueryPlan.CheckSchemaClause(plan, schema, plan.GroupColumnAt(i), plan.GroupKindAt(i), i, "group");
+            QueryPlan? bad = QueryPlan.CheckSchemaClause(plan, schema, plan.GroupColumnAt(i), plan.GroupKindAt(i), i, "group");
             if (bad != null) { return bad; }
         }
         for (int i = 0; i < plan.AggregateCount(); i = i + 1) {
-            QueryPlan bad = QueryPlan.CheckSchemaClause(plan, schema, plan.AggregateColumnAt(i), plan.AggregateKindAt(i), i, "aggregate");
+            QueryPlan? bad = QueryPlan.CheckSchemaClause(plan, schema, plan.AggregateColumnAt(i), plan.AggregateKindAt(i), i, "aggregate");
             if (bad != null) { return bad; }
         }
         return plan;
     }
 
     // 校验查询并构建计划；columnCount<0 表示列数未知，跳过列越界检查。
-    public static QueryPlan Build(QueryDescriptor query, int columnCount,
+    public static QueryPlan Build(QueryDescriptor? query, int columnCount,
                            QueryCapabilities supported) {
         if (query == null) {
             return new QueryPlan("", "", 0, 0, 0, 0, null, null, null, null,
@@ -231,9 +231,9 @@ public class QueryPlan {
     // 计划无校验问题时为 true。
     bool IsValid() { return this.issue == null; }
     // 校验问题；有效计划为 null。
-    QueryPlanIssue Issue() { return this.issue; }
+    QueryPlanIssue? Issue() { return this.issue; }
     // 校验错误文本；无问题时为空串。
-    string Error() { return this.issue == null ? "" : this.issue.Message(); }
+    string Error() { QueryPlanIssue? iss = this.issue; return iss == null ? "" : iss.Message(); }
     // 目标数据集名。
     string Dataset() { return this.dataset; }
     // 构建时锁定的 canonical 查询文本。
@@ -320,13 +320,13 @@ public class QueryPlan {
         return this.aggregates[index].Kind();
     }
     // 返回第 index 个过滤子句的复制值，调用方无法改动计划内部；越界返回 null。
-    public QueryFilterClause FilterAt(int index) {
+    public QueryFilterClause? FilterAt(int index) {
         if (index < 0 || index >= this.filters.Count) { return null; }
         QueryFilterClause f = this.filters[index];
         return new QueryFilterClause(f.Column(), f.Mode(), f.Value(), f.Value2(), f.Kind());
     }
     // 返回第 index 个排序子句的复制值；越界返回 null。
-    public QuerySortClause SortAt(int index) {
+    public QuerySortClause? SortAt(int index) {
         if (index < 0 || index >= this.sorts.Count) { return null; }
         QuerySortClause s = this.sorts[index];
         return new QuerySortClause(s.Column(), s.Direction(), s.Kind());
@@ -348,12 +348,13 @@ public class QueryPlan {
         root.Put("query", JsonValue.NewNum(Convert.ToString(this.queryRevision)));
         root.Put("caps", JsonValue.NewNum(Convert.ToString(this.capabilities)));
         QueryDescriptor.WriteClausesJson(root, true, this.filters, this.sorts, this.groups, this.aggregates);
-        if (this.issue != null) {
+        QueryPlanIssue? iss = this.issue;
+        if (iss != null) {
             JsonValue problem = JsonValue.NewObject();
-            problem.Put("code", JsonValue.NewNum(Convert.ToString(this.issue.Code())));
-            problem.Put("message", JsonValue.NewStr(this.issue.Message()));
-            problem.Put("column", JsonValue.NewNum(Convert.ToString(this.issue.Column())));
-            problem.Put("clause", JsonValue.NewNum(Convert.ToString(this.issue.Clause())));
+            problem.Put("code", JsonValue.NewNum(Convert.ToString(iss.Code())));
+            problem.Put("message", JsonValue.NewStr(iss.Message()));
+            problem.Put("column", JsonValue.NewNum(Convert.ToString(iss.Column())));
+            problem.Put("clause", JsonValue.NewNum(Convert.ToString(iss.Clause())));
             root.Put("issue", problem);
         }
         return root;

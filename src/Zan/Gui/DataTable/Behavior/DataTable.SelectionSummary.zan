@@ -132,14 +132,18 @@ public partial class DataTable {
         }
         if (area <= 8192L) { st.rangeCache = null; return new SelectionStatistics(st.showStatusBar, st.showSelectionSummary); }
         string key = keySb.ToString();
-        if (st.rangeCache == null || st.rangeCacheKey != key) {
-            st.rangeCache = new SelectionStatistics(st.showStatusBar, st.showSelectionSummary);
+        SelectionStatistics? prior = st.rangeCache;
+        SelectionStatistics stats = (prior != null && st.rangeCacheKey == key)
+            ? prior
+            : new SelectionStatistics(st.showStatusBar, st.showSelectionSummary);
+        if (prior == null || st.rangeCacheKey != key) {
+            st.rangeCache = stats;
             st.rangeCacheKey = key;
-            st.rangeCache.pending = true;
+            stats.pending = true;
         }
-        if (st.rangeCache.pending) { st.rangeCache.Advance(st, cols, src); }
-        if (st.rangeCache.pending) { app.RequestRedraw(); }
-        return st.rangeCache;
+        if (stats.pending) { stats.Advance(st, cols, src); }
+        if (stats.pending) { app.RequestRedraw(); }
+        return stats;
     }
 
     public static SelectionSummary GetSelectionSummary(DataTableState st, List<DataColumn> cols, DataSource src) {

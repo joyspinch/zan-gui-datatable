@@ -9,7 +9,7 @@ internal class PositionSelection {
     internal int count;
     private bool baseline;
     private int single = -1;
-    private byte[] exceptions;
+    private byte[] exceptions = new byte[0];
     private int first = -1;
 
     internal PositionSelection(int rows) { this.size = rows; }
@@ -17,23 +17,23 @@ internal class PositionSelection {
     internal void Fill(bool value) {
         this.baseline = value;
         this.single = -1;
-        this.exceptions = null;
+        this.exceptions = new byte[0];
         this.count = value ? this.size : 0;
         this.first = this.count == 0 ? -1 : 0;
     }
 
     internal bool Has(int row) {
         if (row < 0 || row >= this.size) { return false; }
-        if (this.exceptions == null) { return this.baseline != (row == this.single); }
+        if (this.exceptions.Length == 0) { return this.baseline != (row == this.single); }
         return this.baseline != ((this.exceptions[row >> 3] & (1 << (row & 7))) != 0);
     }
 
     internal void Set(int row, bool value) {
         if (row < 0 || row >= this.size || this.Has(row) == value) { return; }
-        if (this.exceptions == null && (this.single < 0 || this.single == row)) {
+        if (this.exceptions.Length == 0 && (this.single < 0 || this.single == row)) {
             this.single = this.single == row ? -1 : row;
         } else {
-            if (this.exceptions == null) {
+            if (this.exceptions.Length == 0) {
                 this.exceptions = new byte[((this.size - 1) >> 3) + 1];
                 this.exceptions[this.single >> 3] = (byte)(1 << (this.single & 7));
                 this.single = -1;
@@ -74,10 +74,10 @@ internal class PositionSelection {
         if (rows > this.size && this.count > 0) {
             next.count = this.count;
             next.first = this.first;
-            if (!this.baseline && this.exceptions == null) { next.single = this.single; return next; }
+            if (!this.baseline && this.exceptions.Length == 0) { next.single = this.single; return next; }
             next.exceptions = new byte[((rows - 1) >> 3) + 1];
             int used = ((this.size - 1) >> 3) + 1;
-            if (this.exceptions != null) { Array.Copy(this.exceptions, next.exceptions, used); }
+            if (this.exceptions.Length > 0) { Array.Copy(this.exceptions, next.exceptions, used); }
             if (this.baseline) {
                 for (int i = 0; i < used; i++) { next.exceptions[i] = (byte)(255 ^ next.exceptions[i]); }
                 if (this.single >= 0) {

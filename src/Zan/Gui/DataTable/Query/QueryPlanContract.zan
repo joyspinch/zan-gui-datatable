@@ -7,16 +7,16 @@ namespace Zan.Gui.DataTable;
 // 操作，Residual 必须由后续执行器在完整候选集上完成；二者都保留
 // 原查询的 dataset、revision、canonical text 和 hash。
 public class QueryPlanContract {
-    QueryPlan pushed;
-    QueryPlan residual;
+    QueryPlan? pushed;
+    QueryPlan? residual;
     int pushedCapabilities;
     int residualCapabilities;
-    QueryPlanIssue issue;
+    QueryPlanIssue? issue;
 
     // 内部构造：pushed/residual 与两个能力掩码、issue 一一对应。
-    QueryPlanContract(QueryPlan pushedPlan, QueryPlan residualPlan,
+    QueryPlanContract(QueryPlan? pushedPlan, QueryPlan? residualPlan,
                       int pushedMask, int residualMask,
-                      QueryPlanIssue problem) {
+                      QueryPlanIssue? problem) {
         this.pushed = pushedPlan;
         this.residual = residualPlan;
         this.pushedCapabilities = pushedMask;
@@ -46,13 +46,13 @@ public class QueryPlanContract {
         int residualMask = 0;
 
         for (int i = 0; i < full.FilterCount(); i = i + 1) {
-            QueryFilterClause clause = full.FilterAt(i);
+            QueryFilterClause? clause = full.FilterAt(i);
             if ((supportedMask & QueryCapabilities.Filter) != 0) {
                 pushedFilters.Add(clause);
             } else { residualFilters.Add(clause); }
         }
         for (int i = 0; i < full.SortCount(); i = i + 1) {
-            QuerySortClause clause = full.SortAt(i);
+            QuerySortClause? clause = full.SortAt(i);
             if ((supportedMask & QueryCapabilities.Sort) != 0) {
                 pushedSorts.Add(clause);
             } else { residualSorts.Add(clause); }
@@ -80,9 +80,9 @@ public class QueryPlanContract {
         if (residualSorts.Count > 0) { residualMask = residualMask + QueryCapabilities.Sort; }
         if (residualGroups.Count > 0) { residualMask = residualMask + QueryCapabilities.Group; }
         if (residualAggregates.Count > 0) { residualMask = residualMask + QueryCapabilities.Aggregate; }
-        QueryPlan pushedPlan = QueryPlan.Subset(full, supportedMask,
+        QueryPlan? pushedPlan = QueryPlan.Subset(full, supportedMask,
             pushedFilters, pushedSorts, pushedGroups, pushedAggregates);
-        QueryPlan residualPlan = QueryPlan.Subset(full, 0,
+        QueryPlan? residualPlan = QueryPlan.Subset(full, 0,
             residualFilters, residualSorts, residualGroups, residualAggregates);
         return new QueryPlanContract(pushedPlan, residualPlan,
             pushedMask, residualMask, null);
@@ -90,7 +90,7 @@ public class QueryPlanContract {
 
     // 先按“全能力”校验查询再拆分，使能力不足只影响下推范围，
     // 不会掩盖子句本身的校验错误；columnCount<0 表示列数未知。
-    public static QueryPlanContract Build(QueryDescriptor query, int columnCount,
+    public static QueryPlanContract Build(QueryDescriptor? query, int columnCount,
                                    QueryCapabilities supported) {
         int supportedMask = 0;
         if (supported != null) { supportedMask = supported.Mask(); }
@@ -102,7 +102,7 @@ public class QueryPlanContract {
     }
 
     // 同上，但校验阶段追加 schema 值类型匹配检查。
-    public static QueryPlanContract Build(QueryDescriptor query,
+    public static QueryPlanContract Build(QueryDescriptor? query,
                                    List<SchemaColumn> schema,
                                    QueryCapabilities supported) {
         int supportedMask = 0;
@@ -117,13 +117,13 @@ public class QueryPlanContract {
     // 契约无校验问题时为 true。
     bool IsValid() { return this.issue == null; }
     // 校验问题；有效契约为 null。
-    QueryPlanIssue Issue() { return this.issue; }
+    QueryPlanIssue? Issue() { return this.issue; }
     // 校验错误文本；无问题时为空串。
-    string Error() { return this.issue == null ? "" : this.issue.Message(); }
+    string Error() { QueryPlanIssue? iss = this.issue; return iss == null ? "" : iss.Message(); }
     // 服务端承诺执行的下推子计划；契约无效时为 null。
-    QueryPlan Pushed() { return this.pushed; }
+    QueryPlan? Pushed() { return this.pushed; }
     // 必须由后续执行器补执行的残差子计划；无残差时子句列表为空。
-    QueryPlan Residual() { return this.residual; }
+    QueryPlan? Residual() { return this.residual; }
     // pushed 中实际出现的操作类别掩码。
     int PushedCapabilities() { return this.pushedCapabilities; }
     // residual 中实际出现的操作类别掩码。
@@ -140,14 +140,17 @@ public class QueryPlanContract {
         root.Put("ver", JsonValue.NewNum("1"));
         root.Put("pushedCaps", JsonValue.NewNum(Convert.ToString(this.pushedCapabilities)));
         root.Put("residualCaps", JsonValue.NewNum(Convert.ToString(this.residualCapabilities)));
-        if (this.pushed != null) { root.Put("pushed", this.pushed.ToJsonValue()); }
-        if (this.residual != null) { root.Put("residual", this.residual.ToJsonValue()); }
-        if (this.issue != null) {
+        QueryPlan? p = this.pushed;
+        if (p != null) { root.Put("pushed", p.ToJsonValue()); }
+        QueryPlan? r = this.residual;
+        if (r != null) { root.Put("residual", r.ToJsonValue()); }
+        QueryPlanIssue? iss = this.issue;
+        if (iss != null) {
             JsonValue problem = JsonValue.NewObject();
-            problem.Put("code", JsonValue.NewNum(Convert.ToString(this.issue.Code())));
-            problem.Put("message", JsonValue.NewStr(this.issue.Message()));
-            problem.Put("column", JsonValue.NewNum(Convert.ToString(this.issue.Column())));
-            problem.Put("clause", JsonValue.NewNum(Convert.ToString(this.issue.Clause())));
+            problem.Put("code", JsonValue.NewNum(Convert.ToString(iss.Code())));
+            problem.Put("message", JsonValue.NewStr(iss.Message()));
+            problem.Put("column", JsonValue.NewNum(Convert.ToString(iss.Column())));
+            problem.Put("clause", JsonValue.NewNum(Convert.ToString(iss.Clause())));
             root.Put("issue", problem);
         }
         return root;

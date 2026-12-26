@@ -20,7 +20,7 @@ public partial class DataTable {
             List<BandSpan> spans = DataTable.BandRow(st, cols, f.viewportColumns, level);
             for (int i = 0; i < spans.Count; i++) {
                 BandSpan span = spans[i];
-                HeaderBandStyle style = null;
+                HeaderBandStyle style;
                 st.bandStyles.TryGetValue(span.path, out style);
                 int segment = span.from;
                 while (segment < span.to) {

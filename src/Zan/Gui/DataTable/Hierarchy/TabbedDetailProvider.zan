@@ -33,15 +33,15 @@ public class TabbedDetailProvider : DetailProvider {
 
     public override int Slots(DataSource src, int row) { return this.slotCount; }
 
-    public override Control ProvideControl(App app, DataSource src, int row,
+    public override Control? ProvideControl(App app, DataSource src, int row,
                                            int x, int y, int w, int h) {
         if (this.tabTitles.Count == 0) { return null; }
 
         Tabs tabsBar = new Tabs(Tabs.Segment());
         for (int i = 0; i < this.tabTitles.Count; i = i + 1) {
-            Control page = null;
-            if (i < this.tabFactories.Count && this.tabFactories[i] != null) { page = this.tabFactories[i](app, src, row); }
-            if (page == null) { page = Panel.Column(); }
+            Control? pageRaw = null;
+            if (i < this.tabFactories.Count && this.tabFactories[i] != null) { pageRaw = this.tabFactories[i](app, src, row); }
+            Control page = pageRaw != null ? pageRaw : Panel.Column();
             tabsBar.AddPane(new TabPane(this.tabTitles[i], page));
         }
 

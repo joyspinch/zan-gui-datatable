@@ -6,13 +6,13 @@ namespace Zan.Gui.DataTable;
 // 查询结果中的分组元数据。rows 仍然是原始行快照，组树和小计
 // 单独传递，避免为每个显示组复制整页行对象。
 public class QueryGroupBucket {
-    string key;
+    string key = "";
     int count;
     int start;
     int column;
     int level;
     string label;
-    List<QueryAggregateValue> aggregates;
+    List<QueryAggregateValue> aggregates = new List<QueryAggregateValue>();
 
     // 构造分组桶。
     QueryGroupBucket(string groupKey, int rowCount) {
@@ -30,7 +30,7 @@ public class QueryGroupBucket {
     int Count() { return this.count; }
 
     // 只有覆盖连续明细的桶才可投影成可折叠的标题。旧协议只提供 key/count。
-    public QueryGroupBucket WithSummary(int first, int col, string title, List<QueryAggregateValue> values) {
+    public QueryGroupBucket WithSummary(int first, int col, string title, List<QueryAggregateValue>? values) {
         QueryGroupBucket bucket = new QueryGroupBucket(this.key, this.count);
         bucket.level = this.level;
         bucket.start = first;

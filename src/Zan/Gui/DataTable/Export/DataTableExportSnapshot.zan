@@ -6,22 +6,22 @@ namespace Zan.Gui.DataTable;
 
 // 导出行集快照：UI 线程上一次性冻结的列区间、视觉可见列序与行序。
 public class DataTableExportSnapshot {
-    public DataTableState owner;
+    public DataTableState? owner;
     public int dataVersion;
     public int editVersion;
 
     public bool Current() {
-        return this.owner == null || (this.owner.dataRevision == this.dataVersion && this.owner.contentRevision == this.editVersion);
+        DataTableState? ow = this.owner; return ow == null || (ow.dataRevision == this.dataVersion && ow.contentRevision == this.editVersion);
     }
 
-    public List<int> rows;
+    public List<int> rows = new List<int>();
     public int c0;
     public int c1;
     // 视觉可见列索引（遵循 VisibleOrder 并已过滤 hidden 列）。
     // 为 null 时由 ExportCols 按 c0..c1 动态补齐以兼容历史直接构造快照。
-    public List<int> visCols;
-    public CellSpanProvider spanProvider;
+    public List<int> visCols = new List<int>();
+    public CellSpanProvider? spanProvider;
     // UI 线程一次性冻结的生效条件格式规则清单（按列优先级排列，已剔除 off/paused 规则）与列统计快照。
-    public List<ColumnCfRule> cfRules;
-    public List<ColumnCfExtents> cfExtents;
+    public List<ColumnCfRule> cfRules = new List<ColumnCfRule>();
+    public List<ColumnCfExtents> cfExtents = new List<ColumnCfExtents>();
 }

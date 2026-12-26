@@ -56,7 +56,8 @@ public partial class DataTable {
     public static void TransposeEnsure(DataTableState st) {
         if (!st.trDirty) { return; }
         st.trDirty = false;
-        int rows = st.trInner != null ? st.trInner.RowCount() : 0;
+        DataSource? tri = st.trInner;
+        int rows = tri != null ? tri.RowCount() : 0;
         if (rows > TransposeRowCap) { rows = TransposeRowCap; }
         st.trRows = rows;
         List<DataColumn> vc = new List<DataColumn>();
@@ -80,7 +81,7 @@ public partial class DataTable {
     }
 
     // 渲染管线使用的数据源：包装后的转置投影。
-    public static DataSource TransposeViewSource(DataTableState st, DataSource src) {
+    public static DataSource? TransposeViewSource(DataTableState st, DataSource src) {
         if (st.trSource == null) { st.trSource = new TransposeDataSource(st, src); }
         return st.trSource;
     }

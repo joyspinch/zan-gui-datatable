@@ -49,7 +49,7 @@ public partial class DataTable {
                 st.rangeC0 = frame.SourceAt(0);
                 st.rangeC1 = frame.SourceAt(frame.ColumnCount() - 1);
             }
-            st.SelectionChanged.Raise(st.host);
+            st.RaiseEvent(st.SelectionChanged);
             return true;
         }
         if (ctrl && kc == 90 && !shift) {  // Ctrl+Z
@@ -129,7 +129,7 @@ public partial class DataTable {
                         if (ri >= 0) { DataTable.SetSelected(st, src, ri, anyUnchecked); }
                     }
                 } else { DataTable.SetSelected(st, src, r, !DataTable.IsSelected(st, src, r)); }
-                st.SelectionChanged.Raise(st.host);
+                st.RaiseEvent(st.SelectionChanged);
                 return true;
             }
         }
@@ -147,7 +147,7 @@ public partial class DataTable {
         if (!DataTable.MoveCursor(st, src, newSlot, newCol, extend)) { return true; }
         DataTable.ScrollSlotIntoView(st, newSlot, visRows);
         frame.RevealColumn(st, newCol);
-        st.CellClick.Raise(st.host);
+        st.RaiseEvent(st.CellClick);
         return true;
     }
 }

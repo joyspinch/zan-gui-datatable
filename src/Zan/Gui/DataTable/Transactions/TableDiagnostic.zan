@@ -6,7 +6,7 @@ namespace Zan.Gui.DataTable;
 // 供宿主在开发/遥测模式下显示重复键、过期结果和能力不匹配。
 public class TableDiagnostic {
     int code;
-    string message;
+    string message = "";
     string field;
     int row;
 

@@ -10,19 +10,22 @@ namespace Zan.Gui.DataTable.Popup;
 
 internal partial class DataTableFeaturePopup {
     private void PrepareClear(App app) {
+        DataTableState? st = this.state;
+        if (st == null) { return; }
+
         int p = app.Scale(16); int rh = app.theme.heightMedium; int bh = app.theme.heightSmall;
         prefW = DataTable.MinI(app.Scale(440), viewW - app.Scale(16));
-        prefH = DataTable.MinI(p * 2 + rh + app.Scale(20) + state.cfClearItems.Count * rh + bh,
+        prefH = DataTable.MinI(p * 2 + rh + app.Scale(20) + st.cfClearItems.Count * rh + bh,
         viewH - app.Scale(16));
         Caption("title", DataTable.T("Clear formatting rules", "清除条件格式规则"), p, p, prefW - p * 2, rh);
         StringBuilder stampSb = new StringBuilder();
         stampSb.Append("clear:");
-        for (int i = 0; i < state.cfClearItems.Count; i = i + 1) {
-            stampSb.Append(Convert.ToString(state.cfClearItems[i].selected));
+        for (int i = 0; i < st.cfClearItems.Count; i = i + 1) {
+            stampSb.Append(Convert.ToString(st.cfClearItems[i].selected));
             stampSb.Append(":");
         }
         string stamp = stampSb.ToString();
-        ListAt(app, stamp, state.cfClearItems.Count, app.theme.heightMedium * 1000 / app.Scale(1000), p, p + rh + app.Scale(10),
+        ListAt(app, stamp, st.cfClearItems.Count, app.theme.heightMedium * 1000 / app.Scale(1000), p, p + rh + app.Scale(10),
         prefW - p * 2, prefH - p * 2 - rh - app.Scale(20) - bh);
         int bw = (prefW - p * 2 - app.Scale(12)) / 3; int y = prefH - p - bh;
         ButtonAt("selected", DataTable.T("Clear selected", "清除所选"), 31, 0, p, y, bw, bh, true);
@@ -36,13 +39,17 @@ internal partial class DataTableFeaturePopup {
     }
 
     private void PrepareCfEditor(App app) {
-        if (state.cfDraftRule == null || state.cfDraftCol < 0 || state.cfDraftCol >= context.columns.Count) {
-            int defCol = state.cfDraftCol >= 0 && state.cfDraftCol < context.columns.Count ? state.cfDraftCol : 0;
-            DataTable.OpenCfEditor(state, context.columns, context.source, defCol, 0, -1, false);
+        DataTableState? st = this.state;
+        DataTableInputContext? ctx = this.context;
+        if (st == null || ctx == null) { return; }
+
+        if (st.cfDraftRule == null || st.cfDraftCol < 0 || st.cfDraftCol >= ctx.columns.Count) {
+            int defCol = st.cfDraftCol >= 0 && st.cfDraftCol < ctx.columns.Count ? st.cfDraftCol : 0;
+            DataTable.OpenCfEditor(st, ctx.columns, ctx.source, defCol, 0, -1, false);
         }
-        ColumnCfRule r = state.cfDraftRule;
+        ColumnCfRule? r = st.cfDraftRule;
         if (r == null) { return; }
-        DataColumn dc = context.columns[state.cfDraftCol];
+        DataColumn dc = ctx.columns[st.cfDraftCol];
         int p = app.Scale(14);
         int gap = app.Scale(6);
         int ch = app.Scale(24);
@@ -53,22 +60,22 @@ internal partial class DataTableFeaturePopup {
         int inner = prefW - p * 2;
         int cy = p;
 
-        if (state.cfCalOpen) {
-            string calTitle = state.cfCalTarget == 1
+        if (st.cfCalOpen) {
+            string calTitle = st.cfCalTarget == 1
                 ? DataTable.T("End date", "结束日期")
                 : DataTable.T("Select date", "选择日期");
             Caption("cf-cal-title", calTitle, p, cy, inner - app.Scale(84), box);
             ButtonAt("cf-cal-back", DataTable.T("Back", "返回"), 87, 0, p + inner - app.Scale(78), cy, app.Scale(78), box, false);
             cy = cy + box + gap;
-            string calKey = state.cfCalTarget == 1 ? "cf-cal-b" : "cf-cal-a";
-            Calendar cal = (Calendar)Prior(calKey);
+            string calKey = st.cfCalTarget == 1 ? "cf-cal-b" : "cf-cal-a";
+            Calendar? cal = Prior(calKey) as Calendar;
             if (cal == null) {
                 cal = new Calendar();
-                string srcTxt = state.cfCalTarget == 1 ? state.cfDraftTextB : state.cfDraftTextA;
+                string srcTxt = st.cfCalTarget == 1 ? st.cfDraftTextB : st.cfDraftTextA;
                 int day = DataTable.ParseDate(srcTxt, dc.dateOrder);
                 if (day == DataTable.NoDate()) { day = DataTable.Today(); }
                 cal.SetDate(DateTime.FromUnixSeconds((long)day * 86400L));
-                DataTablePopupRelay relay = new DataTablePopupRelay(this, state.cfCalTarget == 1 ? 35 : 34, 0);
+                DataTablePopupRelay relay = new DataTablePopupRelay(this, st.cfCalTarget == 1 ? 35 : 34, 0);
                 cal.Confirmed.Add(relay.Picked);
             }
             int calH = app.Scale(276);
@@ -77,7 +84,7 @@ internal partial class DataTableFeaturePopup {
             return;
         }
 
-        bool canSwitchCol = state.cfDraftExtraIdx < 0 && context.columns.Count > 1;
+        bool canSwitchCol = st.cfDraftExtraIdx < 0 && ctx.columns.Count > 1;
         int navW = canSwitchCol ? app.Scale(26) : 0;
         int titleW = canSwitchCol ? (inner - navW * 2 - gap * 2) : inner;
         string hdr = DataTable.T("Conditional Format", "条件格式") + " — " + dc.title;
@@ -149,10 +156,10 @@ internal partial class DataTableFeaturePopup {
             if (!r.dynamicAvg) {
                 if (dc.isDate) {
                     int calBtnW = app.Scale(28);
-                    InputAt("cf-val-a", state.cfDraftTextA, "YYYY-MM-DD", 30, p, cy, inner - calBtnW - gap, box);
+                    InputAt("cf-val-a", st.cfDraftTextA, "YYYY-MM-DD", 30, p, cy, inner - calBtnW - gap, box);
                     ButtonAt("cf-pick-a", "", 87, 1, p + inner - calBtnW, cy, calBtnW, box, false, "calendar");
                 } else {
-                    InputAt("cf-val-a", state.cfDraftTextA, DataTable.T("Enter threshold...", "输入比较阈值..."), 30, p, cy, inner, box);
+                    InputAt("cf-val-a", st.cfDraftTextA, DataTable.T("Enter threshold...", "输入比较阈值..."), 30, p, cy, inner, box);
                 }
                 cy = cy + box + gap;
             }
@@ -163,16 +170,16 @@ internal partial class DataTableFeaturePopup {
             if (dc.isDate) {
                 int calBtnW = app.Scale(26);
                 int inWA = half - calBtnW - app.Scale(3);
-                InputAt("cf-val-a", state.cfDraftTextA, DataTable.T("Start date", "开始日期"), 30, p, cy, inWA, box);
+                InputAt("cf-val-a", st.cfDraftTextA, DataTable.T("Start date", "开始日期"), 30, p, cy, inWA, box);
                 ButtonAt("cf-pick-a", "", 87, 1, p + inWA + app.Scale(3), cy, calBtnW, box, false, "calendar");
                 int rx = p + half + gap;
                 int remHalf = inner - half - gap;
                 int inWB = remHalf - calBtnW - app.Scale(3);
-                InputAt("cf-val-b", state.cfDraftTextB, DataTable.T("End date", "结束日期"), 31, rx, cy, inWB, box);
+                InputAt("cf-val-b", st.cfDraftTextB, DataTable.T("End date", "结束日期"), 31, rx, cy, inWB, box);
                 ButtonAt("cf-pick-b", "", 87, 2, rx + inWB + app.Scale(3), cy, calBtnW, box, false, "calendar");
             } else {
-                InputAt("cf-val-a", state.cfDraftTextA, DataTable.T("Minimum", "最小值"), 30, p, cy, half, box);
-                InputAt("cf-val-b", state.cfDraftTextB, DataTable.T("Maximum", "最大值"), 31, p + half + gap, cy, inner - half - gap, box);
+                InputAt("cf-val-a", st.cfDraftTextA, DataTable.T("Minimum", "最小值"), 30, p, cy, half, box);
+                InputAt("cf-val-b", st.cfDraftTextB, DataTable.T("Maximum", "最大值"), 31, p + half + gap, cy, inner - half - gap, box);
             }
             cy = cy + box + gap;
         } else if (m == 8) {
@@ -181,9 +188,9 @@ internal partial class DataTableFeaturePopup {
             cy = cy + ch + gap;
             if (dc.isDate) {
                 int calBtnW = app.Scale(28);
-                InputAt("cf-val-a", state.cfDraftTextA, "YYYY-MM-DD", 30, p, cy, inner - calBtnW - gap, box);
+                InputAt("cf-val-a", st.cfDraftTextA, "YYYY-MM-DD", 30, p, cy, inner - calBtnW - gap, box);
                 ButtonAt("cf-pick-a", "", 87, 1, p + inner - calBtnW, cy, calBtnW, box, false, "calendar");
-            } else { InputAt("cf-val-a", state.cfDraftTextA, DataTable.T("Target value...", "输入匹配值..."), 30, p, cy, inner, box); }
+            } else { InputAt("cf-val-a", st.cfDraftTextA, DataTable.T("Target value...", "输入匹配值..."), 30, p, cy, inner, box); }
             cy = cy + box + gap;
         } else if (m == 9) {
             List<string> ops = new List<string>{
@@ -198,23 +205,23 @@ internal partial class DataTableFeaturePopup {
                 ButtonAt("cf-top-" + Convert.ToString(i), ops[i], 74, i, p + (ow + gap) * i, cy, wj, ch, r.textOp == i);
             }
             cy = cy + ch + gap;
-            InputAt("cf-val-a", state.cfDraftTextA, DataTable.T("Text to match...", "输入要匹配的文本..."), 30, p, cy, inner, box);
+            InputAt("cf-val-a", st.cfDraftTextA, DataTable.T("Text to match...", "输入要匹配的文本..."), 30, p, cy, inner, box);
             cy = cy + box + gap;
         } else if (m == 10) {
-            InputAt("cf-val-a", state.cfDraftTextA,
+            InputAt("cf-val-a", st.cfDraftTextA,
                 DataTable.T("e.g. [Cost] > 500 && [ROI] < 1.0", "如 [花费] > 500 && [ROI] < 1.0"),
                 30, p, cy, inner, box);
             cy = cy + box + app.Scale(4);
             List<int> chipCols = new List<int>();
-            for (int ci = 0; ci < context.columns.Count && chipCols.Count < 4; ci = ci + 1) {
-                if (CfColEligible(context.columns, ci)) { chipCols.Add(ci); }
+            for (int ci = 0; ci < ctx.columns.Count && chipCols.Count < 4; ci = ci + 1) {
+                if (CfColEligible(ctx.columns, ci)) { chipCols.Add(ci); }
             }
             if (chipCols.Count > 0) {
                 int chipW = (inner - gap * (chipCols.Count - 1)) / chipCols.Count;
                 for (int k = 0; k < chipCols.Count; k = k + 1) {
                     int cIdx = chipCols[k];
                     int wChip = k == chipCols.Count - 1 ? (inner - (chipW + gap) * k) : chipW;
-                    string cRef = "[" + context.columns[cIdx].title + "]";
+                    string cRef = "[" + ctx.columns[cIdx].title + "]";
                     ButtonAt("cf-fcol-" + Convert.ToString(cIdx),
                         DataTable.Truncate(cRef, Style.FontFallback(app, "small"), wChip - app.Scale(10)),
                         90, cIdx, p + (chipW + gap) * k, cy, wChip, ch, false);
@@ -223,7 +230,7 @@ internal partial class DataTableFeaturePopup {
             }
         } else if (m == 5 || m == 6) {
             int inW = app.Scale(110);
-            InputAt("cf-val-a", state.cfDraftTextA, "10", 30, p, cy, inW, box);
+            InputAt("cf-val-a", st.cfDraftTextA, "10", 30, p, cy, inW, box);
             int rem = inner - inW - gap;
             int uw = (rem - gap) / 2;
             ButtonAt("cf-rk-0", DataTable.T("Items", "项数"), 73, 0, p + inW + gap, cy, uw, box, !r.rankPct);
@@ -302,15 +309,15 @@ internal partial class DataTableFeaturePopup {
                 int tiers = DataTable.CfIconTierCount(r.iconSet);
                 int cutCount = tiers - 1;
                 int cutW = (inner - gap * (cutCount - 1)) / cutCount;
-                InputAt("cf-th-1", state.cfDraftTextA, "T1", 30, p, cy, cutW, box);
-                InputAt("cf-th-2", state.cfDraftTextB, "T2", 31, p + cutW + gap, cy,
+                InputAt("cf-th-1", st.cfDraftTextA, "T1", 30, p, cy, cutW, box);
+                InputAt("cf-th-2", st.cfDraftTextB, "T2", 31, p + cutW + gap, cy,
                     cutCount == 2 ? (inner - cutW - gap) : cutW, box);
                 if (cutCount >= 3) {
-                    InputAt("cf-th-3", state.cfDraftTextC, "T3", 32, p + (cutW + gap) * 2, cy,
+                    InputAt("cf-th-3", st.cfDraftTextC, "T3", 32, p + (cutW + gap) * 2, cy,
                         cutCount == 3 ? (inner - (cutW + gap) * 2) : cutW, box);
                 }
                 if (cutCount >= 4) {
-                    InputAt("cf-th-4", state.cfDraftTextD, "T4", 33, p + (cutW + gap) * 3, cy,
+                    InputAt("cf-th-4", st.cfDraftTextD, "T4", 33, p + (cutW + gap) * 3, cy,
                         inner - (cutW + gap) * 3, box);
                 }
                 cy = cy + box + app.Scale(4);
@@ -352,15 +359,15 @@ internal partial class DataTableFeaturePopup {
             } else { cy = cy + app.Scale(4); }
         }
 
-        DataTableColorDot preview = (DataTableColorDot)Prior("cf-preview");
+        DataTableColorDot? preview = Prior("cf-preview") as DataTableColorDot;
         if (preview == null) { preview = new DataTableColorDot(0); }
         preview.previewRule = r;
         int prevH = app.Scale(26);
         Place("cf-preview", preview, p, cy, inner, prevH);
         cy = cy + prevH + gap;
 
-        if (state.cfDraftError != null && state.cfDraftError.Length > 0) {
-            Caption("cf-err", state.cfDraftError, p, cy, inner, labelH);
+        if (st.cfDraftError != null && st.cfDraftError.Length > 0) {
+            Caption("cf-err", st.cfDraftError, p, cy, inner, labelH);
             cy = cy + labelH + app.Scale(4);
         }
 
@@ -372,12 +379,16 @@ internal partial class DataTableFeaturePopup {
     }
 
     private void PrepareCfManager(App app) {
+        DataTableState? st = this.state;
+        DataTableInputContext? ctx = this.context;
+        if (st == null || ctx == null) { return; }
+
         int p = app.Scale(16);
         int gap = app.Scale(8);
         int rh = app.theme.heightMedium;
         int bh = app.theme.heightSmall;
-        DataTable.RebuildCfRuleItems(state, context.columns, state.cfManageFilterCol);
-        int count = state.cfClearItems.Count;
+        DataTable.RebuildCfRuleItems(st, ctx.columns, st.cfManageFilterCol);
+        int count = st.cfClearItems.Count;
         prefW = DataTable.MinI(app.Scale(640), DataTable.MaxI(app.Scale(340), viewW - app.Scale(16)));
         int inner = prefW - p * 2;
         int listRows = DataTable.MaxI(3, DataTable.MinI(7, count));
@@ -390,33 +401,33 @@ internal partial class DataTableFeaturePopup {
         int ctrlW = fltW + undoW * 2 + gap * 2;
         int titleW = DataTable.MaxI(app.Scale(120), inner - ctrlW - gap);
         Caption("mgr-title", DataTable.Truncate(DataTable.T("Conditional Formatting Rules Manager", "条件格式规则管理器"), Style.FontFallback(app, "medium"), titleW), p, p, titleW, rh);
-        string fltLbl = state.cfManageFilterCol >= 0 ? DataTable.T("Current Col", "仅当前列") : DataTable.T("All Columns", "全部列");
-        ButtonAt("mgr-flt", fltLbl, 94, 0, p + inner - ctrlW, p, fltW, bh, state.cfManageFilterCol >= 0);
+        string fltLbl = st.cfManageFilterCol >= 0 ? DataTable.T("Current Col", "仅当前列") : DataTable.T("All Columns", "全部列");
+        ButtonAt("mgr-flt", fltLbl, 94, 0, p + inner - ctrlW, p, fltW, bh, st.cfManageFilterCol >= 0);
         ButtonAt("mgr-undo", DataTable.T("Undo", "撤销"), 95, 0, p + inner - undoW * 2 - gap, p, undoW, bh, false);
-        ((Control)parts[parts.Count - 1].control).Disabled = !DataTable.CanUndoCf(state);
+        ((Control)parts[parts.Count - 1].control).Disabled = !DataTable.CanUndoCf(st);
         ButtonAt("mgr-redo", DataTable.T("Redo", "重做"), 96, 0, p + inner - undoW, p, undoW, bh, false);
-        ((Control)parts[parts.Count - 1].control).Disabled = !DataTable.CanRedoCf(state);
+        ((Control)parts[parts.Count - 1].control).Disabled = !DataTable.CanRedoCf(st);
         int listY = p + rh + gap;
         if (count == 0) {
             Caption("mgr-empty", DataTable.T("No active conditional formatting rules.", "当前暂无生效的条件格式规则。"), p, listY + app.Scale(16), inner, rh);
         } else {
             StringBuilder sb = new StringBuilder();
             sb.Append("cfmgr:");
-            sb.Append(Convert.ToString(state.cfManageFilterCol));
+            sb.Append(Convert.ToString(st.cfManageFilterCol));
             sb.Append(":");
             sb.Append(Convert.ToString(count));
             for (int i = 0; i < count; i = i + 1) {
-                CfClearItem it = state.cfClearItems[i];
+                CfClearItem it = st.cfClearItems[i];
                 sb.Append(":");
                 sb.Append(Convert.ToString(it.column));
                 sb.Append("#");
                 sb.Append(Convert.ToString(it.extraIndex));
                 sb.Append("#");
-                sb.Append(DataTable.CfClearItemLabel(state, context.columns, it));
+                sb.Append(DataTable.CfClearItemLabel(st, ctx.columns, it));
                 sb.Append("#");
-                sb.Append(Convert.ToString(DataTable.CanMoveCfManagedItem(state, i, -1)));
+                sb.Append(Convert.ToString(DataTable.CanMoveCfManagedItem(st, i, -1)));
                 sb.Append("#");
-                sb.Append(Convert.ToString(DataTable.CanMoveCfManagedItem(state, i, 1)));
+                sb.Append(Convert.ToString(DataTable.CanMoveCfManagedItem(st, i, 1)));
             }
             ListAt(app, sb.ToString(), count, 32, p, listY, inner, listH);
         }

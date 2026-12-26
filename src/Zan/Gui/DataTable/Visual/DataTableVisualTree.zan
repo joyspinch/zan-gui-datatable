@@ -12,10 +12,10 @@ internal partial class DataTableVisualTree {
     private List<Control> visiblePoolA;
     private List<Control> visiblePoolB;
     List<DataTableVisualSlot> slots;
-    private PreparedCellRow[] cellRows;
+    private PreparedCellRow[] cellRows = new PreparedCellRow[0];
     int generation;
-    Dictionary<Control, Rect> hitClips;
-    Rect clip;
+    Dictionary<Control, Rect> hitClips = new Dictionary<Control, Rect>();
+    Rect clip = new Rect(0, 0, 0, 0);
     private bool clipShared;
     bool preparing;
     bool computingFrame;
@@ -23,43 +23,43 @@ internal partial class DataTableVisualTree {
     bool inputChanged;
     long navigationFocusSequence = -1;
 
-    weak DataTableState preparedState;
-    List<DataColumn> columns;
-    DataSource source;
-    DataTableFrame frame;
-    private DataTableFrame framePoolA;
-    private DataTableFrame framePoolB;
-    DataTableBodyLayout body;
-    private DataTableBodyLayout bodyPoolA;
-    private DataTableBodyLayout bodyPoolB;
+    weak DataTableState? preparedState;
+    List<DataColumn> columns = new List<DataColumn>();
+    DataSource? source;
+    DataTableFrame frame = new DataTableFrame();
+    private DataTableFrame framePoolA = new DataTableFrame();
+    private DataTableFrame framePoolB = new DataTableFrame();
+    DataTableBodyLayout body = new DataTableBodyLayout();
+    private DataTableBodyLayout bodyPoolA = new DataTableBodyLayout();
+    private DataTableBodyLayout bodyPoolB = new DataTableBodyLayout();
     int revision;
     int scrollRow;
     int scrollX;
     int page;
-    List<DataColumn> inputColumns;
-    weak DataSource inputSource;
+    List<DataColumn>? inputColumns;
+    weak DataSource? inputSource;
     int columnCount;
 
     internal void InputChanged() { this.inputChanged = true; this.navigationFocusSequence = -1; }
 
     // 路由在按键分派结束时会多次定位焦点。仅在同一事件内复用宿主焦点，
     // 保留 inputChanged，让下一次真实输入、命中测试或布局正常刷新。
-    internal bool ReuseNavigationFocus(App app, List<DataColumn> cols, DataSource src, DataTableState st) {
-        if (this.navigationFocusSequence < 0 || this.navigationFocusSequence != app.window.EventSeq()) { return false; }
+    internal bool ReuseNavigationFocus(App app, List<DataColumn>? cols, DataSource? src, DataTableState? st) {
+        if (st == null || this.navigationFocusSequence < 0 || this.navigationFocusSequence != app.window.EventSeq()) { return false; }
         return this.InputCurrent(cols, src, st) && !st.editing && !st.findOpen
             && st.filterRowFocusCol < 0 && !st.editorFocusPending;
     }
 
-    internal bool NeedsPrepare(List<DataColumn> cols, DataSource src, DataTableState st) {
+    internal bool NeedsPrepare(List<DataColumn>? cols, DataSource? src, DataTableState? st) {
         return !this.preparing && (this.inputChanged || !this.InputCurrent(cols, src, st));
     }
 
-    private bool InputCurrent(List<DataColumn> cols, DataSource src, DataTableState st) {
+    private bool InputCurrent(List<DataColumn>? cols, DataSource? src, DataTableState? st) {
         return this.Current(st) && cols == this.inputColumns && src == this.inputSource
             && (cols == null || cols.Count == this.columnCount);
     }
 
-    private bool Current(DataTableState st) {
+    private bool Current(DataTableState? st) {
         return this.prepared && st != null && st == this.preparedState && !st.dirty
         && st.viewRevision == this.revision && st.scrollRow == this.scrollRow
         && st.scrollX == this.scrollX && st.pageModel.Get() == this.page;
@@ -85,7 +85,7 @@ internal partial class DataTableVisualTree {
     }
 
     // 只查询本次布局已保存的几何，通知时不轮询数据源、不重建行键或列序。
-    internal bool TryInvalidateCell(App app, List<DataColumn> cols, DataSource src, DataTableState st,
+    internal bool TryInvalidateCell(App app, List<DataColumn> cols, DataSource? src, DataTableState st,
     int row, int col, bool refreshGroupSummary) {
         if (this.preparing || this.inputChanged || !this.InputCurrent(cols, src, st)
         || this.frame == null || this.body == null || st.retainedTree != this
@@ -122,9 +122,9 @@ internal partial class DataTableVisualTree {
         return true;
     }
 
-    internal bool ContainsPrepared(DataTableState st, Control child) { return this.Current(st) && this.visible.Contains(child); }
+    internal bool ContainsPrepared(DataTableState? st, Control child) { return this.Current(st) && this.visible.Contains(child); }
 
-    internal void Prepare(App app, List<DataColumn> cols, DataSource src, DataTableState st) {
+    internal void Prepare(App app, List<DataColumn>? cols, DataSource? src, DataTableState? st) {
         Control host = this.owner;
         if (host == null || app == null) { return; }
         this.EnsureMenuPreparation(app);
@@ -139,16 +139,16 @@ internal partial class DataTableVisualTree {
             this.visible = nextVisible;
             this.slots.Clear();
         } else { this.visible = new List<Control>(); this.slots = new List<DataTableVisualSlot>(); }
-        this.cellRows = null;
+        this.cellRows = new PreparedCellRow[0];
         if (this.hitClips == null) { this.hitClips = new Dictionary<Control, Rect>(); }
         else { this.hitClips.Clear(); }
         if (this.clip == null || this.clipShared) {
             this.clip = new Rect(host.bx, host.by, host.bw, host.bh);
             this.clipShared = false;
         } else { this.clip.Set(host.bx, host.by, host.bw, host.bh); }
-        DataTableVisualTree previousTree = st != null ? st.visualTree : null;
+        DataTableVisualTree? previousTree = st != null ? st.visualTree : null;
         List<Control> previousDetails = st != null ? st.activeDetails : null;
-        Control previousOwner = st != null ? st.ownerControl : null;
+        Control? previousOwner = st != null ? st.ownerControl : null;
         if (st != null) {
             st.retainedTree = this;
             st.visualTree = this;
@@ -160,18 +160,24 @@ internal partial class DataTableVisualTree {
             this.inputSource = src;
             this.columnCount = cols != null ? cols.Count : 0;
             if (cols != null && src != null && st != null) {
+                List<DataColumn> activeCols = cols;
+                DataSource activeSrc = src;
                 if (st.pivotView) {
-                    DataTable.RunPivotEnsure(st, cols, src);
-                    if (st.pvViewCols != null) { cols = st.pvViewCols; }
-                    if (st.pivot != null && st.pivot.source != null) { src = st.pivot.source; }
+                    DataTable.RunPivotEnsure(st, activeCols, activeSrc);
+                    if (st.pvViewCols != null) { activeCols = st.pvViewCols; }
+                    DataSource? pvSrc = st.pivot != null ? st.pivot.source : null;
+                    if (pvSrc != null) { activeSrc = pvSrc; }
                 } else if (st.transposeView) {
                     DataTable.RunTransposeEnsure(st);
-                    if (st.trViewCols != null) { cols = st.trViewCols; }
-                    if (st.trSourceHost != null) { src = st.trSourceHost; }
+                    if (st.trViewCols != null) { activeCols = st.trViewCols; }
+                    DataSource? trs = st.trSourceHost;
+                    if (trs != null) { activeSrc = trs; }
                 }
+                cols = activeCols;
+                src = activeSrc;
                 if (this.generation != current) { return; }
-                DataTableFrame nextFrame = null;
-                DataTableBodyLayout nextBody = null;
+                DataTableFrame? nextFrame = null;
+                DataTableBodyLayout? nextBody = null;
                 if (!previousPreparing) {
                     if (this.framePoolA == null) {
                         this.framePoolA = new DataTableFrame();
@@ -183,16 +189,16 @@ internal partial class DataTableVisualTree {
                     nextBody = this.body == this.bodyPoolA ? this.bodyPoolB : this.bodyPoolA;
                 }
                 this.computingFrame = true;
-                try { this.frame = DataTable.PrepareFrame(app, host.bx, host.by, host.bw, host.bh, cols, src, st, nextFrame); }
+                try { this.frame = DataTable.PrepareFrame(app, host.bx, host.by, host.bw, host.bh, activeCols, activeSrc, st, nextFrame); }
                 finally { this.computingFrame = false; }
                 if (this.generation != current) { return; }
-                this.body = DataTable.ComputeBodyLayoutInto(app, this.frame.y, this.frame.viewH, this.frame, src, st, nextBody);
+                this.body = DataTable.ComputeBodyLayoutInto(app, this.frame.y, this.frame.viewH, this.frame, activeSrc, st, nextBody);
                 if (this.generation != current) { return; }
-                DataTable.PrepareVisibleControls(app, host.bx, host.bw, this.frame, this.body, cols, src, st);
+                DataTable.PrepareVisibleControls(app, host.bx, host.bw, this.frame, this.body, activeCols, activeSrc, st);
                 if (this.generation != current) { return; }
-                DataTable.PrepareInputControls(app, host.bx, host.bw, this.frame, this.body, cols, src, st);
+                DataTable.PrepareInputControls(app, host.bx, host.bw, this.frame, this.body, activeCols, activeSrc, st);
                 if (this.generation != current) { return; }
-                if (src.NeedsPoll()) {
+                if (activeSrc.NeedsPoll()) {
                     long wait = st.menuSearchDue > 0L ? st.menuSearchDue - Environment.TickCount64 : 0L;
                     if (wait > 0L && st.openMenu >= 0 && st.menuLoading && !st.incomplete) {
                         app.RequestAnimationFrame((int)wait);
@@ -200,14 +206,14 @@ internal partial class DataTableVisualTree {
                 }
                 this.BeginRegionsFrame(st);
                 try {
-                    this.PrepareRegions(app, st, cols, src, this.frame, this.body);
+                    this.PrepareRegions(app, st, activeCols, activeSrc, this.frame, this.body);
                     if (this.generation != current) { return; }
-                    this.PrepareTextFields(app, st, cols, src, this.frame, this.body);
+                    this.PrepareTextFields(app, st, activeCols, activeSrc, this.frame, this.body);
                 } finally { this.EndRegionsFrame(st); }
                 if (this.generation != current) { return; }
-            } else { this.frame = null; this.body = null; }
+            } else { this.source = null; }
             if (!this.Reconcile(current)) { return; }
-            this.columns = cols;
+            this.columns = cols != null ? cols : new List<DataColumn>();
             this.source = src;
             this.preparedState = st;
             if (st != null) {
@@ -233,21 +239,23 @@ internal partial class DataTableVisualTree {
         if (!previousPreparing && this.generation == current && this.Current(st)) { this.PrepareInputMenus(app); }
     }
 
-    internal void Paint(App app, List<DataColumn> cols, DataSource src, DataTableState st) {
+    internal void Paint(App app, List<DataColumn>? cols, DataSource? src, DataTableState? st) {
         Control host = this.owner;
-        if (host == null || !this.Current(st) || this.frame == null) { return; }
+        if (host == null || st == null || !this.Current(st) || this.frame == null) { return; }
         int current = this.generation;
-        DataTableVisualTree previousTree = st.visualTree;
+        DataTableVisualTree? previousTree = st.visualTree;
         List<Control> previousDetails = st.activeDetails;
-        Control previousOwner = st.ownerControl;
+        Control? previousOwner = st.ownerControl;
         st.visualTree = this;
         st.activeDetails = this.visible;
         st.ownerControl = host;
         try {
-            DataTable.RenderPanels(app, host.bx, host.by, host.bw, this.frame, this.columns, this.source, st);
+            DataSource? curSrc = this.source;
+            if (curSrc == null) { return; }
+            DataTable.RenderPanels(app, host.bx, host.by, host.bw, this.frame, this.columns, curSrc, st);
             if (!DataTableVisualTree.IsCurrentRender(st)) { return; }
             DataTable.RenderPreparedSource(app, host.bx, host.bw, this.frame, this.body,
-            this.columns, this.source, st);
+            this.columns, curSrc, st);
         } finally {
             st.visualTree = previousTree;
             if (previousTree != null) {
@@ -262,7 +270,7 @@ internal partial class DataTableVisualTree {
         if (host == null || this.generation != current) { return false; }
         List<Control> desired = this.visible;
         // Attach 为本帧每个可见子控件登记裁剪框，键集合即为本帧需要保留的控件。
-        List<Control> removed = null;
+        List<Control>? removed = null;
         bool sameOrder = host.ChildCount() == desired.Count;
         for (int i = 0; i < host.ChildCount(); i++) {
             Control child = host.ChildAt(i);
@@ -292,14 +300,11 @@ internal partial class DataTableVisualTree {
         return true;
     }
 
-    internal DataTableInputContext InputContext() {
-        DataTableState st = this.preparedState;
-        if (!this.Current(st)) { return null; }
-        DataTableInputContext context = new DataTableInputContext();
-        context.tree = this; context.generation = this.generation;
-        context.frame = this.frame; context.body = this.body;
-        context.columns = this.columns; context.source = this.source; context.state = st;
-        return context;
+    internal DataTableInputContext? InputContext() {
+        DataTableState? st = this.preparedState;
+        DataSource? src = this.source;
+        if (st == null || src == null || !this.Current(st)) { return null; }
+        return new DataTableInputContext(this.frame, this.body, this.columns, src, st, this.generation, this);
     }
 
     internal bool IsInputCurrent(DataTableInputContext context) {
@@ -310,28 +315,30 @@ internal partial class DataTableVisualTree {
 
     // 可见行号包含分组、明细和未就绪的行。只在首次有单元格接管内容时分配。
     internal PreparedCellRow RecordCellRow(int offset, int row, int count) {
-        if (this.cellRows == null) { this.cellRows = new PreparedCellRow[count]; }
+        if (this.cellRows.Length == 0) { this.cellRows = new PreparedCellRow[count]; }
         PreparedCellRow cells = new PreparedCellRow(row);
         this.cellRows[offset] = cells;
         return cells;
     }
 
-    internal static PreparedCellRow PreparedCells(DataTableState st, int offset, int row) {
-        if (st == null || st.visualTree == null) { return null; }
-        PreparedCellRow[] rows = st.visualTree.cellRows;
+    internal static PreparedCellRow? PreparedCells(DataTableState st, int offset, int row) {
+        if (st == null) { return null; }
+        DataTableVisualTree? vt = st.visualTree;
+        if (vt == null) { return null; }
+        PreparedCellRow[] rows = vt.cellRows;
         if (rows == null || offset < 0 || offset >= rows.Length) { return null; }
         PreparedCellRow cells = rows[offset];
         return cells != null && cells.row == row ? cells : null;
     }
 
-    internal void Retire(DataTableState st) {
+    internal void Retire(DataTableState? st) {
         Control host = this.owner;
         this.prepared = false;
         this.generation = this.generation + 1;
         this.visible = new List<Control>();
         int current = this.generation;
         this.slots = new List<DataTableVisualSlot>();
-        this.cellRows = null;
+        this.cellRows = new PreparedCellRow[0];
         this.hitClips = new Dictionary<Control, Rect>();
         if (st != null && st.visualTree != this) { st.activeDetails = this.visible; }
         if (host == null) { return; }
@@ -355,7 +362,7 @@ internal partial class DataTableVisualTree {
         return true;
     }
 
-    internal static bool LayoutControl(App app, DataTableState st, Control child,
+    internal static bool LayoutControl(App app, DataTableState st, Control? child,
     int kind, int row, int column, int x, int y, int w, int h) {
         if (child == null || !DataTableVisualTree.AttachVisibleControl(st, child)) { return false; }
         child.MeasureTree(app, w);
@@ -367,22 +374,27 @@ internal partial class DataTableVisualTree {
         child.Arrange(x, ay, w, ah);
         if (!DataTableVisualTree.IsCurrentRender(st)) { return false; }
         // 表体单元格由调用方按视口位置登记。这里只保留明细、浮层和文本框。
-        if (st != null && st.visualTree != null && (kind == 2 || kind == 3 || kind == 11)) {
-            st.visualTree.slots.Add(new DataTableVisualSlot(kind, row, column, child));
+        DataTableVisualTree? vtSlot = st != null ? st.visualTree : null;
+        if (vtSlot != null && (kind == 2 || kind == 3 || kind == 11)) {
+            vtSlot.slots.Add(new DataTableVisualSlot(kind, row, column, child));
         }
         return true;
     }
 
-    internal static Control PreparedControl(DataTableState st, int kind, int row, int column) {
-        if (st == null || st.visualTree == null) { return null; }
+    internal static Control? PreparedControl(DataTableState st, int kind, int row, int column) {
+        if (st == null) { return null; }
+        DataTableVisualTree? vt = st.visualTree;
+        if (vt == null) { return null; }
         if (kind == 11 && row == 1) {
-            DataTableTextField field = null;
-            if (st.inputControls != null && st.inputControls.filterInputs != null) {
-                st.inputControls.filterInputs.TryGetValue(column, out field);
+            DataTableTextField field;
+            DataTableInputControls? ic = st.inputControls;
+            if (ic != null && ic.filterInputs != null
+                && ic.filterInputs.TryGetValue(column, out field)) {
+                return field;
             }
-            return field;
+            return null;
         }
-        List<DataTableVisualSlot> preparedSlots = st.visualTree.slots;
+        List<DataTableVisualSlot> preparedSlots = vt.slots;
         for (int i = 0; i < preparedSlots.Count; i = i + 1) {
             DataTableVisualSlot slot = preparedSlots[i];
             if (slot.kind == kind && slot.row == row && slot.column == column) { return slot.control; }
@@ -395,15 +407,17 @@ internal partial class DataTableVisualTree {
         Control child = hit;
         while (child != null && child != host && child.parent != host) { child = child.parent; }
         if (child == null || child == host) { return hit; }
-        Rect bounds = null;
+        Rect bounds;
         if (!this.prepared || this.hitClips == null || !this.hitClips.TryGetValue(child, out bounds)
         || !bounds.Contains(x, y)) { return host; }
         return hit;
     }
 
     internal static void SetVisibleClip(DataTableState st, int x, int y, int w, int h) {
-        if (st == null || st.visualTree == null || !DataTableVisualTree.IsCurrentRender(st)) { return; }
-        Control host = st.visualTree.owner;
+        if (st == null || !DataTableVisualTree.IsCurrentRender(st)) { return; }
+        DataTableVisualTree? tree = st.visualTree;
+        if (tree == null) { return; }
+        Control host = tree.owner;
         if (host == null) { return; }
         int left = x > host.bx ? x : host.bx;
         int top = y > host.by ? y : host.by;
@@ -411,7 +425,6 @@ internal partial class DataTableVisualTree {
         int bottom = y + h < host.by + host.bh ? y + h : host.by + host.bh;
         int width = right > left ? right - left : 0;
         int height = bottom > top ? bottom - top : 0;
-        DataTableVisualTree tree = st.visualTree;
         Rect bounds = tree.clip;
         // 同一冻结带的标题、拖柄和菜单共用裁剪框。已登记的框不得随下一个区域改变。
         if (tree.clipShared) {
@@ -422,13 +435,16 @@ internal partial class DataTableVisualTree {
     }
 
     internal static bool IsCurrentRender(DataTableState st) {
-        return st == null || st.visualTree == null || st.activeDetails == st.visualTree.visible;
+        if (st == null) { return true; }
+        DataTableVisualTree? vt = st.visualTree;
+        return vt == null || st.activeDetails == vt.visible;
     }
 
     internal static bool AttachVisibleControl(DataTableState st, Control child) {
         if (child == null) { return false; }
         if (st == null) { return true; }
-        if (st.visualTree != null) { return st.visualTree.Attach(st, child); }
+        DataTableVisualTree? vt = st.visualTree;
+        if (vt != null) { return vt.Attach(st, child); }
         if (st.activeDetails != null && !st.activeDetails.Contains(child)) { st.activeDetails.Add(child); }
         return true;
     }

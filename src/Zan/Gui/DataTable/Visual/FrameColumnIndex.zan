@@ -113,7 +113,7 @@ internal class FrameColumnIndex {
     }
 
     // 调用方可直接原地修改列配置。结构变化返回 null，由调用方重建完整索引。
-    internal FrameColumnIndex Reuse(DataTableState st, List<DataColumn> cols, bool bandsChecked) {
+    internal FrameColumnIndex? Reuse(DataTableState st, List<DataColumn> cols, bool bandsChecked) {
         if (cols.Count != this.positions.Length || st.dispW.Count != st.colWidths.Count
             || this.sequence.Length != st.colOrder.Count
             || !FrameColumnIndex.Same(this.groups, st.groupCols)) { return null; }

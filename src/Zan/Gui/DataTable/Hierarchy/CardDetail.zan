@@ -37,7 +37,7 @@ public class CardDetail : DetailProvider {
     }
 
     // 逐行绘制 label: value 两列；超出详情带高度的行不再绘制。
-    override void Paint(App app, DataSource src, int row,
+    override void Paint(App app, DataSource? src, int row,
                         int x, int y, int w, int h) {
         Canvas c = app.canvas;
         Theme t = app.theme;

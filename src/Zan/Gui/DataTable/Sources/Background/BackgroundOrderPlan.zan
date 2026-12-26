@@ -34,7 +34,7 @@ public class BackgroundOrderPlan {
             DataColumn src = cols[i];
             DataColumn c = this.table.columns[i];
             c.title = src.title; c.dateFmt = src.dateFmt;
-            c.cfRule = src.cfRule != null ? src.cfRule.Clone() : null;
+            ColumnCfRule? cfr = src.cfRule; c.cfRule = cfr != null ? cfr.Clone() : null;
             c.fmt = src.fmt; c.grouped = src.grouped; c.prefix = src.prefix; c.suffix = src.suffix;
             c.deriveOp = src.deriveOp; c.deriveA = src.deriveA; c.deriveB = src.deriveB;
             c.summaryFmt = src.summaryFmt;
@@ -43,7 +43,7 @@ public class BackgroundOrderPlan {
         if (st.cfExtraRules != null && st.cfExtraRules.Count > 0) {
             for (int ri = 0; ri < st.cfExtraRules.Count; ri++) { work.cfExtraRules.Add(st.cfExtraRules[ri].Clone()); }
         }
-        GroupReportOptions report = st.groupReport;
+        GroupReportOptions? report = st.groupReport;
         if (report != null) {
             GroupReportOptions copy = new GroupReportOptions();
             copy.sortColumn = report.sortColumn; copy.descending = report.descending;
@@ -70,16 +70,18 @@ public class BackgroundOrderPlan {
         this.Checkpoint(1);
         this.table.FilterRows(reader, this.token, this.progress);
         this.Checkpoint(15);
-        List<int> ends = null;
+        List<int>? ends = null;
         if (work.order.Count > 1) {
             if (work.groupCols.Count == 1 && work.sortKeys.Count == 0) {
                 ends = DataTable.SortBucketRangesCore(work, cols, reader, this.token);
             } else if (defaultOrder) {
                 DataTable.SortOrderGroupedCore(work, cols, reader, this.token);
             } else if (work.groupCols.Count > 0 || work.sortKeys.Count > 0) {
-                List<int> sorted = reader.OrderRows(work.order, cols, work.groupCols, work.sortKeys, out ends);
+                List<int> sortedEnds;
+                List<int>? sorted = reader.OrderRows(work.order, cols, work.groupCols, work.sortKeys, out sortedEnds);
                 if (sorted == null) { throw new InvalidOperationException("DataTable: missing background sort"); }
                 work.order = sorted;
+                ends = sortedEnds;
             }
         }
         this.Checkpoint(90);

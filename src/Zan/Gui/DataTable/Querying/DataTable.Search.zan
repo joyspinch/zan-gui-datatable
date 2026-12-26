@@ -169,7 +169,7 @@ public partial class DataTable {
             c.DrawText(bx, Canvas.CenterTextY(barY, barH, fs), count,
             Style.Part(app, "datatable", "hint", "", "", "", Style.SNormal()).FgOr(0), fs);
         }
-        Control input = DataTableVisualTree.PreparedControl(st, 11, 2, -1);
+        Control? input = DataTableVisualTree.PreparedControl(st, 11, 2, -1);
         if (input != null) { input.RenderTree(app); }
         bx = bx + countW;
         for (int i = 0; i < 3; i = i + 1) {

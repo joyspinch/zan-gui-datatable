@@ -24,7 +24,7 @@ public class DataColumn {
     public bool MixedValues;
     public int summary;  // 总计行聚合：0 无，1 总和，2 平均，3 最小，4 最大，5 计数，6 派生，7 勾选行数
     public string summaryFmt;
-    public CustomSummaryProvider customSummary;
+    public CustomSummaryProvider? customSummary;
 
     // ---- 派生汇总（summary==6） ----
     public int deriveOp;
@@ -32,7 +32,7 @@ public class DataColumn {
     public int deriveB;
 
     // ---- 条件格式（单一惰性分配热缓存规则实体，未启用列零字段膨胀） ----
-    public ColumnCfRule cfRule;
+    public ColumnCfRule? cfRule;
 
     // ---- 显示格式化 ----
     public int fmt;
@@ -66,13 +66,13 @@ public class DataColumn {
     public int sparkNegColor;
 
     // ---- 组件列插槽（CellWidgetProvider）----
-    public CellWidgetProvider widgetProvider;
+    public CellWidgetProvider? widgetProvider;
 
     public int editorKind;
     public List<string> choices;
     public List<int> choiceColors;
     // 各选项对应的主题色，编码与 tagType 相同。显式 choiceColors 优先。
-    public int[] choiceTagTypes;
+    public int[] choiceTagTypes = new int[0];
     public bool choicesStrict;
     public bool allowCreateChoice;
     public double editStep;
@@ -94,10 +94,10 @@ public class DataColumn {
     public int wrapLines;
 
     // ---- 现代单元格体系（Renderer / Editor / Slot 模板对齐） ----
-    public CellRenderer renderer;
-    public CellEditor editor;
+    public CellRenderer? renderer;
+    public CellEditor? editor;
     public string slot;
-    public CellValidator validator;
+    public CellValidator? validator;
 
     public DataColumn() : this("", 100) { }
 
@@ -429,19 +429,23 @@ public class DataColumn {
 
     public ColumnCfRule EnsureCf() {
         DataTable.InstallConditionalFormatting();
-        if (this.cfRule == null) {
-            this.cfRule = new ColumnCfRule();
-            this.cfRule.columnField = this.field != null ? this.field : "";
+        ColumnCfRule? r = this.cfRule;
+        if (r == null) {
+            r = new ColumnCfRule();
+            r.columnField = this.field != null ? this.field : "";
+            this.cfRule = r;
         }
-        return this.cfRule;
+        return r;
     }
 
     public bool HasActiveCf() {
-        return this.cfRule != null && !this.cfRule.off && !this.cfRule.paused && this.cfRule.mode != 0;
+        ColumnCfRule? r = this.cfRule;
+        return r != null && !r.off && !r.paused && r.mode != 0;
     }
 
     public int CfMode() {
-        return this.HasActiveCf() ? this.cfRule.mode : 0;
+        ColumnCfRule? r = this.cfRule;
+        return (r != null && !r.off && !r.paused && r.mode != 0) ? r.mode : 0;
     }
 
     // 省略颜色时在绘制时取当前主题色，切换皮肤和强调色时无需重建列。
@@ -692,8 +696,8 @@ public class DataColumn {
 // 3. 焦点收敛：依托 Control.WidgetId() 统一将键盘输入焦点授予组件内部交互内核。
 internal class ControlCellEditor : CellEditor {
     Control widget;
-    CellValueSetter customSetter;
-    CellValueGetter customGetter;
+    CellValueSetter? customSetter;
+    CellValueGetter? customGetter;
 
     ControlCellEditor(Control ctl) { this.widget = ctl; }
 
@@ -703,11 +707,12 @@ internal class ControlCellEditor : CellEditor {
         this.customGetter = getter;
     }
 
-    override Control CreateWidget(App app, DataTableState st, DataColumn col) { return this.widget; }
+    override Control? CreateWidget(App? app, DataTableState st, DataColumn col) { return this.widget; }
 
-    override void BeginEdit(Control ctl, string initValue, DataColumn col) {
+    override void BeginEdit(Control? ctl, string initValue, DataColumn col) {
         if (ctl == null) { return; }
-        if (this.customSetter != null) { this.customSetter(ctl, initValue); return; }
+        CellValueSetter? cs = this.customSetter;
+        if (cs != null) { cs(ctl, initValue); return; }
         // Selection controls expose the item key separately from its numeric index.
         ctl.SetProp(ctl.PropOf("selectedValue") != null ? "selectedValue" : "value", initValue);
         if (ctl is Input) { Input inp = (Input)ctl; inp.SelectAll(); }
@@ -715,7 +720,8 @@ internal class ControlCellEditor : CellEditor {
 
     override string GetValue(Control ctl, DataColumn col) {
         if (ctl == null) { return ""; }
-        if (this.customGetter != null) { return this.customGetter(ctl); }
+        CellValueGetter? cg = this.customGetter;
+        if (cg != null) { return cg(ctl); }
         return ctl.GetProp(ctl.PropOf("selectedValue") != null ? "selectedValue" : "value");
     }
 

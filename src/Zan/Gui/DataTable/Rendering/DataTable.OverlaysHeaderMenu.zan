@@ -420,7 +420,7 @@ public partial class DataTable {
             DataTable.OpenCfEditor(st, cols, src, col, 5);
         } else if (act == DataTable.HdrActCfFilterMatch) {
             DataTable.ToggleFilterByCf(st, col);
-            st.FilterChanged.Raise(st.host);
+            st.RaiseEvent(st.FilterChanged);
         } else if (act == DataTable.HdrActCfSortMatchFirst) {
             DataTable.SortByCf(st, col, true);
             st.hitCol = col; st.Sort.Raise();
@@ -518,8 +518,9 @@ public partial class DataTable {
         DataTable.HdrActResetCols));
 
         // 业务层自定义列头右键菜单项扩展
-        if (st.headerMenuFunc != null) {
-            st.activeCustomHdrMenuItems = st.headerMenuFunc(st, cols, src, col);
+        HeaderMenuFunc? hmf = st.headerMenuFunc;
+        if (hmf != null) {
+            st.activeCustomHdrMenuItems = hmf(st, cols, src, col);
             if (st.activeCustomHdrMenuItems != null && st.activeCustomHdrMenuItems.Count > 0) {
                 items.Add(MenuItem.Separator());
                 for (int ci = 0; ci < st.activeCustomHdrMenuItems.Count; ci = ci + 1) {

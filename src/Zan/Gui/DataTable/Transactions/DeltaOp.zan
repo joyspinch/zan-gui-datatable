@@ -18,7 +18,7 @@ public class DeltaOp {
     public static const int Cell = 2;
 
     public int kind;
-    public string key;
+    public string key = "";
     public int revision;
     public List<string> cells;
     public string field;
@@ -100,7 +100,7 @@ public class DeltaOp {
     }
 
     // 从 JsonDoc 槽位解析单条 op；结构不完整或 kind 未知时返回 null。
-    public static DeltaOp FromJsonDoc(JsonDoc doc, int slot) {
+    public static DeltaOp? FromJsonDoc(JsonDoc doc, int slot) {
         if (doc == null || slot < 0 || doc.KindAt(slot) != 5) { return null; }
         int opSlot = doc.Get(slot, "op");
         int keySlot = doc.Get(slot, "key");
@@ -130,7 +130,7 @@ public class DeltaOp {
     }
 
     // 解析单条 op；结构不完整或 kind 未知时返回 null。
-    public static DeltaOp FromJsonValue(JsonValue node) {
+    public static DeltaOp? FromJsonValue(JsonValue node) {
         if (node == null || !node.IsObject()) { return null; }
         if (!node.Has("op") || !node.Has("key")) { return null; }
         int kind = node.Int("op", -1);

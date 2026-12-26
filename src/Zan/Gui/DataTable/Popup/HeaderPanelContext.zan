@@ -9,7 +9,7 @@ namespace Zan.Gui.DataTable;
 public class HeaderPanelContext {
     // 弹层由状态持有，工厂保留的上下文不应延长表格生命周期。
     public weak DataTableState state;
-    public List<DataColumn> columns;
+    public List<DataColumn> columns = new List<DataColumn>();
     public DataSource source;
     public int column;
     public DataColumn col;
@@ -34,6 +34,6 @@ public class HeaderPanelContext {
     public void Invalidate(bool recompute) {
         if (this.state == null) { return; }
         if (recompute) { this.state.dirty = true; }
-        if (this.state.retainedTree != null) { this.state.retainedTree.InputChanged(); }
+        DataTableVisualTree? rt = this.state.retainedTree; if (rt != null) { rt.InputChanged(); }
     }
 }

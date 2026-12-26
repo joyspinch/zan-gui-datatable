@@ -23,7 +23,7 @@ public class CellWidgetProvider {
     // 内置渲染路径（cellType 分派）。控件随后被渲染循环
     // 摆放到 [x,y,w,h] 内（列头之下的格矩形），池化由
     // 实现负责（见类注释）。
-    virtual Control Provide(App app, DataSource src, int row, int col,
+    virtual Control? Provide(App app, DataSource src, int row, int col,
                             int x, int y, int w, int h) { return null; }
 
     // （可选）框架在销毁/重建网格状态时通知 provider

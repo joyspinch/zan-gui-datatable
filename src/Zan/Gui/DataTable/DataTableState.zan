@@ -13,7 +13,16 @@ namespace Zan.Gui.DataTable;
 // 每帧传入，使选择/排序/过滤/滚动在重绘之间得以保留。
 public class DataTableState {
     // 事件 sender：持有本状态的表格控件（DataGrid / DataTableControl）。
-    public weak Control host;
+    public weak Control? host;
+    internal App? ResolveHostApp(App? fallback, App? alt) {
+        Control? h = this.host;
+        if (h == null) { return alt; }
+        return fallback != null ? h.ResolveApp(fallback) : h.App;
+    }
+    internal void RaiseEvent(UiEvent ev) {
+        Control? h = this.host;
+        if (h != null) { ev.Raise(h); } else { ev.Raise(); }
+    }
     bool inited;
     int sortCol;
     int sortDir;
@@ -21,12 +30,12 @@ public class DataTableState {
     // 主排序列键（索引 0）；空列表表示“未排序”。
     List<SortKey> sortKeys;
     List<bool> selected;
-    internal PositionSelection positions;
+    internal PositionSelection? positions;
     internal int hdrLegacyViewRev = -1;
     // 稳定 RowKey 选择模型：普通模式维护显式业务键；全选模式
     // 维护排除键；selected 数组为视口高速渲染投影。
     SelectionModel selectionModel;
-    public RowListSource cachedRowSource;
+    public RowListSource? cachedRowSource;
     // 首次 SyncSelectionModel 将初始状态导入模型后置 true；
     // 此后模型为权威状态，selected 由模型直接投影生成。
     bool selectionModelAuthoritative;
@@ -41,7 +50,7 @@ public class DataTableState {
     internal int defaultWidthDpi = 100;
     internal int DefaultColumnWidth(int width) { return defaultWidthDpi == 100 ? width : width * defaultWidthDpi / 100; }
     List<int> dispW;
-    internal FrameColumnIndex columnIndex;
+    internal FrameColumnIndex? columnIndex;
     // 仅用于选择在哪一轮检查表头，不缓存换行列或行高。
     internal bool sampledWrap;
     List<int> order;
@@ -55,7 +64,7 @@ public class DataTableState {
     bool dirty;
     bool dispDirty;
 
-    RowKeyProvider keyProvider;
+    RowKeyProvider? keyProvider;
     List<RowKey> rowKeys;
     Dict<string, int> rowKeyIndex;
     int rowKeysRevision;
@@ -73,7 +82,7 @@ public class DataTableState {
     List<TableDiagnostic> diagnostics;
     // 在已有的重算扫描中判定，轮询时不再逐列检查筛选、公式和条件格式。
     // null 表示不能增量维护。筛选后的 order.Count 不能作为源行号上界。
-    internal List<int> pollFilters;
+    internal List<int>? pollFilters;
     internal int pollSourceRows;
     int dataRevision;
     int queryRevision;
@@ -89,9 +98,11 @@ public class DataTableState {
     int editFocus;
     List<string> batchLines;
     int batchExactFlag;
-    internal FilterRange menuRange;
-    internal FilterValueCache menuCache;
-    internal FilterValueCache menuFirstPage;
+    internal FilterRange? menuRange;
+    internal int MenuRangeSteps() { FilterRange? mr = this.menuRange; return mr != null ? mr.Steps() : 0; }
+    internal bool MenuRangeHasStates() { FilterRange? mr = this.menuRange; return mr != null && (mr.states.Count > 0 || mr.more); }
+    internal FilterValueCache? menuCache;
+    internal FilterValueCache? menuFirstPage;
     internal long menuSearchDue;
     List<string> menuVals;
     public bool menuHasPrevious;
@@ -126,7 +137,7 @@ public class DataTableState {
     List<double> aggMaxR;
 
     // ---- 条件格式：过滤集合上每列的极值与分位数（单一强类型表示） ----
-    List<ColumnCfExtents> cfExtents;
+    List<ColumnCfExtents> cfExtents = new List<ColumnCfExtents>();
     // Top/Bottom 规则（mode 5/6）的降序排名缓存：rankDesc[oi]
     // = 该行在此列过滤集合中的名次（0 起，值相同并列按先见者高）。
     // 与 min/max 同周期重建（Recompute -> ComputeColStats）。
@@ -135,7 +146,7 @@ public class DataTableState {
     // 行源索引 -> st.order 显示序，仅当存在 Top/Bottom 规则列时
     // 维护（ComputeColStats 同周期重建）。渲染的命中判定 O(1)
     // 查表，替代对 st.order 的逐格线性查找。
-    Dict<int, int> cfOrderPos;
+    Dict<int, int>? cfOrderPos;
 
     // ---- 条件格式：右键菜单应用的规则 ----
     // 调用方常每帧重建列（新 DataColumn 实例），菜单 dispatch
@@ -145,15 +156,17 @@ public class DataTableState {
     // 首次读取前只记应有的槽数。列表一旦交给调用方，后续增列必须
     // 继续补齐同一实例，外部可能保留列表并直接修改其中的规则。
     private int pendingRuleCount;
-    private List<ColumnCfRule> columnRules;
-    internal List<ColumnCfRule> ExistingRules { get { return this.columnRules; } }
+    private List<ColumnCfRule>? columnRules;
+    internal List<ColumnCfRule>? ExistingRules { get { return this.columnRules; } }
     public List<ColumnCfRule> cfRules {
         get {
-            if (this.columnRules == null) {
-                this.columnRules = new List<ColumnCfRule>(this.pendingRuleCount);
+            List<ColumnCfRule>? rules = this.columnRules;
+            if (rules == null) {
+                rules = new List<ColumnCfRule>(this.pendingRuleCount);
+                this.columnRules = rules;
                 this.EnsureRuleSlots(this.pendingRuleCount);
             }
-            return this.columnRules;
+            return rules;
         }
         set { this.columnRules = value; this.pendingRuleCount = 0; }
     }
@@ -175,26 +188,28 @@ public class DataTableState {
 
     internal void ClearRuleSlots() {
         this.pendingRuleCount = 0;
-        if (this.columnRules != null) { this.columnRules.Clear(); }
-        if (this.cfExtraRules != null) { this.cfExtraRules.Clear(); }
-        if (this.cfValueCounts != null) { this.cfValueCounts.Clear(); }
-        if (this.cfLastFields != null) { this.cfLastFields.Clear(); }
+        List<ColumnCfRule>? rules = this.columnRules;
+        if (rules != null) { rules.Clear(); }
+        this.cfExtraRules.Clear();
+        this.cfValueCounts.Clear();
+        this.cfLastFields.Clear();
         this.cfAnyRowRule = false;
         this.cfClearOpen = false;
         this.cfEditOpen = false;
         this.cfManageOpen = false;
-        if (this.cfUndoStack != null) { this.cfUndoStack.Clear(); }
-        if (this.cfRedoStack != null) { this.cfRedoStack.Clear(); }
+        this.cfUndoStack.Clear();
+        this.cfRedoStack.Clear();
     }
 
-    internal List<ColumnCfRule> EnsureRuleSlots(int count) {
-        if (this.columnRules == null) { this.pendingRuleCount = Math.Max(this.pendingRuleCount, count); return null; }
-        while (this.columnRules.Count < count) { this.columnRules.Add(ColumnCfRule.Create()); }
-        return this.columnRules;
+    internal List<ColumnCfRule>? EnsureRuleSlots(int count) {
+        List<ColumnCfRule>? rules = this.columnRules;
+        if (rules == null) { this.pendingRuleCount = Math.Max(this.pendingRuleCount, count); return null; }
+        while (rules.Count < count) { rules.Add(ColumnCfRule.Create()); }
+        return rules;
     }
 
     // ---- 条件格式弹窗状态（清除 / 参数化规则编辑器 / 规则管理器） ----
-    internal weak List<DataColumn> activeColumns;  // 当前绑定的列引用（供单元格渲染期公式规则求值，弱引用零环）
+    internal weak List<DataColumn>? activeColumns;  // 当前绑定的列引用（供单元格渲染期公式规则求值，弱引用零环）
     bool cfClearOpen;  // 清除规则弹窗打开中
     List<CfClearItem> cfClearItems;  // 强类型清除选择项实体
     int cfClearScroll;  // 规则多到超出弹窗高度时的滚动
@@ -207,7 +222,7 @@ public class DataTableState {
     bool cfEditFromManager;  // 编辑弹窗由管理器唤起（关闭后返回管理器）
     int cfDraftCol;  // 正在编辑规则的目标列索引
     int cfDraftExtraIdx;  // -1 编辑主规则槽，-2 新增叠加规则，>=0 编辑 cfExtraRules[idx]
-    ColumnCfRule cfDraftRule;  // 编辑中的规则草稿
+    ColumnCfRule? cfDraftRule;  // 编辑中的规则草稿
     string cfDraftTextA;  // 主参数输入文本缓冲
     string cfDraftTextB;  // 第二参数（区间上界）输入文本缓冲
     string cfDraftTextC;  // 第三阈值（4/5 档图标自定义阈值）
@@ -228,10 +243,10 @@ public class DataTableState {
     // 选中行双向同步。绑定值是第一个选中行的
     // 源行索引（无选中时为 -1）；从模型侧写入
     // 会独占选中该行。
-    Binding<int> selection;
+    Binding<int>? selection;
     // 绑定的当前页：`st.page = vm.page;` 使从 1 起的页码
     // （pageModel）双向同步。
-    Binding<int> page;
+    Binding<int>? page;
     int lastSelSync;  // 上次对账的选择值（较新一侧胜出）
     int lastPageSync;  // 上次对账的页码值（较新一侧胜出）
 
@@ -271,12 +286,12 @@ public class DataTableState {
     bool dragMoved;  // 指针移动足够远，变为重排拖拽
     bool rowGripDrag;  // 本次行拖拽由行号右侧的专用手柄发起
     bool rowSelDrag;  // 正在行号列上拖动多选行
-    internal Control ctxRetainedMenuHost;
-    internal Control hdrRetainedMenuHost;
-    internal Control sumRetainedMenuHost;
-    public RichMenu ctxRetainedMenu { get { return this.ctxRetainedMenuHost as RichMenu; } set { this.ctxRetainedMenuHost = value; } }
-    public RichMenu hdrRetainedMenu { get { return this.hdrRetainedMenuHost as RichMenu; } set { this.hdrRetainedMenuHost = value; } }
-    public RichMenu sumRetainedMenu { get { return this.sumRetainedMenuHost as RichMenu; } set { this.sumRetainedMenuHost = value; } }
+    internal Control? ctxRetainedMenuHost;
+    internal Control? hdrRetainedMenuHost;
+    internal Control? sumRetainedMenuHost;
+    public RichMenu? ctxRetainedMenu { get { return this.ctxRetainedMenuHost as RichMenu; } set { this.ctxRetainedMenuHost = value; } }
+    public RichMenu? hdrRetainedMenu { get { return this.hdrRetainedMenuHost as RichMenu; } set { this.hdrRetainedMenuHost = value; } }
+    public RichMenu? sumRetainedMenu { get { return this.sumRetainedMenuHost as RichMenu; } set { this.sumRetainedMenuHost = value; } }
     bool ctxOpen;  // 右键上下文菜单已打开
     bool externalRowMenu;  // 行右键交给外部菜单处理
     int ctxX;  // 上下文菜单锚点 X
@@ -284,18 +299,18 @@ public class DataTableState {
     int ctxRow;  // 最近一次行右键命中的源行索引（-1 = 空白/非数据行）
     int ctxOrder;  // 最近一次行右键命中的顺序索引（-1 = 空白/非数据行）
     int ctxCol;  // 最近一次行右键命中的数据列索引（-1 = 序号列/选择列/空白处）
-    ContextMenuFunc contextMenuFunc;  // 业务行右键菜单自定义构建插槽
+    ContextMenuFunc? contextMenuFunc;  // 业务行右键菜单自定义构建插槽
     List<TableContextMenuItem> activeCustomMenuItems; // 当前菜单打开时生成的自定义项集合
-    HeaderMenuFunc headerMenuFunc;  // 业务列头上下文菜单自定义构建插槽
+    HeaderMenuFunc? headerMenuFunc;  // 业务列头上下文菜单自定义构建插槽
     List<TableContextMenuItem> activeCustomHdrMenuItems; // 当前列头菜单打开时生成的自定义项集合
-    HeaderPanelFunc headerPanelFunc;  // 业务表头点击展开自定义面板动态提供委托
+    HeaderPanelFunc? headerPanelFunc;  // 业务表头点击展开自定义面板动态提供委托
     List<HeaderPanelTab> headerPanels;  // 业务静态注册的表头展开自定义面板列表
     string openMenuTabKey;  // 程序化打开表头面板时指定的默认激活页签 key（一次性消费）
     bool sumCtxOpen;  // 页脚汇总聚合菜单已打开
     int sumCtxCol;  // 页脚汇总菜单针对的列
     int sumCtxX;  // 页脚汇总菜单锚点 X
     int sumCtxY;  // 页脚汇总菜单锚点 Y
-    RowStyleFunc rowStyleFunc;  // 业务整行样式条件回调 (AG Grid getRowStyle / DevExpress RowStyle)
+    RowStyleFunc? rowStyleFunc;  // 业务整行样式条件回调 (AG Grid getRowStyle / DevExpress RowStyle)
     List<bool> colHidden;  // 逐列可见性（true = 隐藏）
     List<int> colFreeze;  // 逐列冻结：0 无，1 左边缘，2 右边缘
     List<int> colOrder;  // 用户列顺序（列索引的主序列）
@@ -375,10 +390,10 @@ public class DataTableState {
     // 透视与转置互斥：进入其一先退出另一个。
     bool transposeView;  // 表格当前显示转置投影
     List<DataColumn> trViewCols;  // 生成列（0 号 = 列标题列）
-    internal DataSource trSourceHost;  // 包装源（行列互换的 CellText）
-    internal TransposeDataSource trSource { get { return this.trSourceHost as TransposeDataSource; } set { this.trSourceHost = value; } }
-    DataSource trInner;  // 进入视图时的源引用
-    List<DataColumn> trOrigColsList;  // 进入视图时的原始列引用
+    internal DataSource? trSourceHost;  // 包装源（行列互换的 CellText）
+    internal TransposeDataSource? trSource { get { return this.trSourceHost as TransposeDataSource; } set { this.trSourceHost = value; } }
+    DataSource? trInner;  // 进入视图时的源引用
+    List<DataColumn>? trOrigColsList;  // 进入视图时的原始列引用
     int trOrigCols;  // 进入视图时的列数（退出时裁掉生成槽位）
     int trRows;  // 已转置的行数（列数随之确定）
     bool trDirty;  // 需要重新物化（行数变化等）
@@ -390,7 +405,7 @@ public class DataTableState {
     int chartMax;  // 最大的条值（>=1），用于缩放
 
     // ---- 导出进度弹层（居中模态，ExportToXlsxAsyncUi 驱动） ----
-    DataTableExportUi exportUi;  // null = 无弹层；状态类见 DataTable.ExportUi.zan
+    DataTableExportUi? exportUi;  // null = 无弹层；状态类见 DataTable.ExportUi.zan
 
     // ---- 透视视图（ag-Grid 风格：表格整体切换为交叉表） ----
     // 激活后 RenderSource 用 PivotDataSource 包住原源，把
@@ -430,7 +445,7 @@ public class DataTableState {
     // ---- 行分组（ag-Grid / DevExpress 风格） ----
     List<int> groupCols;  // 分组列，外→内（空 = 扁平表格）
     List<string> collapsedKeys;  // 其行被折叠隐藏的分组路径键
-    internal GroupProjection projection;
+    internal GroupProjection? projection;
     List<DispRow> dispRows;  // 扁平显示模型（见 DispRow）
 
     // ---- 树模式（TreeGrid） ----
@@ -438,7 +453,7 @@ public class DataTableState {
     // 其可见后代），树列渲染缩进与展开箭头。展开状态
     // 按源行索引保存在 expandedTree；行经历排序/筛选时
     // 身份随源索引走，与选择/详情一致。
-    TreeAdapter treeAdapter;
+    TreeAdapter? treeAdapter;
     List<bool> expandedTree;  // 按源行索引对齐的展开标志
     int treeCol;  // 渲染缩进/箭头的列（-1 = 无，首列前不显示）
     List<bool> treeLoading;  // 懒加载进行中的行（按源行索引对齐；
@@ -448,7 +463,7 @@ public class DataTableState {
     // 程序化构建的 AND/OR 嵌套树，与逐列 ColFilter 正交：
     // Recompute 在逐列筛选与筛选行之外整体求值。
     // null = 未启用（RowPassesFilterTree 恒真）。
-    FilterGroup filterTree;
+    FilterGroup? filterTree;
     // 显示模型为隐式时为 true：未分组且无
     // 展开详情带的表格，每个有序行对应一个显示槽位，
     // 槽位可从 `order` 推导，`dispRows` 保持为空。
@@ -525,14 +540,15 @@ public class DataTableState {
     public int firstRejectedCol;
     public string firstRejection;
     public int contentRevision;
-    public GroupReportOptions groupReport;
+    public GroupReportOptions? groupReport;
+    internal bool ShowGroupLevel(int level) { GroupReportOptions? gr = this.groupReport; return gr == null || gr.ShowLevel(level); }
     public int historyDepth { get { return undoState.depth; } set { undoState.depth = value; } }
-    internal SelectionStatistics rangeCache;
-    internal string rangeCacheKey;
+    internal SelectionStatistics? rangeCache;
+    internal string rangeCacheKey = "";
     internal int computeRevision;
     public bool incomplete;
     // 最近交付的分组列来自独占的工作状态。空列表表示已交付平表，null 表示没有可复用结果。
-    internal List<int> publishedGroupCols;
+    internal List<int>? publishedGroupCols;
     internal int publishedDataRevision;
     internal int previewRows;
     public bool ShowingPreview { get { return this.previewRows > 0; } }
@@ -582,9 +598,10 @@ public class DataTableState {
 
     internal bool CanProjectGroups() {
         if (!this.ShowingPreviousView) { return true; }
-        if (this.publishedGroupCols.Count != this.groupCols.Count) { return false; }
+        List<int>? pgc = this.publishedGroupCols;
+        if (pgc == null || pgc.Count != this.groupCols.Count) { return false; }
         for (int i = 0; i < this.groupCols.Count; i++) {
-            if (this.publishedGroupCols[i] != this.groupCols[i]) { return false; }
+            if (pgc[i] != this.groupCols[i]) { return false; }
         }
         return true;
     }
@@ -610,38 +627,39 @@ public class DataTableState {
     // 表格体不得同时响应按压
 
     // ---- 外观钩子 ----
-    CellStyler styler;  // 可选的行/单元格着色 + 自定义单元格绘制
+    CellStyler? styler;  // 可选的行/单元格着色 + 自定义单元格绘制
     // （null = 默认外观；见 CellStyler）
 
     // ---- 单元格控件插槽 ----
     // 非 null 时渲染循环对每格调用 provider.Provide 取真控件
     // （PropertyGrid 同款控件内嵌），控件按格矩形渲染；
     // 返回 null 的格走内置 cellType 渲染。见 CellWidgetProvider。
-    CellWidgetProvider cellWidgets;
+    CellWidgetProvider? cellWidgets;
 
     // ---- 现代单元格体系（Renderer / Editor / Slot 模板对齐） ----
-    CellRenderer cellRenderer;  // 全局单元格享元画笔
-    CellEditor cellEditor;      // 全局单元格悬浮编辑器
-    CellEditor activeEditor;    // 当前激活的编辑器实例（列级优先于全局）
-    Control activeEditorWidget; // 当前处于激活态的单例悬浮控件
-    CellSpanProvider spanProvider; // 动态单元格跨行与跨列提供器（对标 DevExpress CellMerge / AG Grid colSpan & rowSpan）
-    CustomSummaryProvider customSummaryProvider; // 全局自定义汇总计算器（对标 DevExpress CustomSummaryCalculate）
-    Control emptyWidget; // 自定义空数据状态呈现控件（对标 AG Grid noRowsOverlayComponent / DevExpress CustomDrawEmptyForeground）
-    Control loadingWidget; // 自定义加载中状态呈现控件（对标 AG Grid loadingOverlayComponent）
-    GroupDisplayFormatter groupFormatter; // 自定义分组行标题格式化器（对标 DevExpress CustomGroupDisplayText / AG Grid groupRowRendererParams）
+    CellRenderer? cellRenderer;  // 全局单元格享元画笔
+    CellEditor? cellEditor;      // 全局单元格悬浮编辑器
+    CellEditor? activeEditor;    // 当前激活的编辑器实例（列级优先于全局）
+    Control? activeEditorWidget; // 当前处于激活态的单例悬浮控件
+    CellSpanProvider? spanProvider; // 动态单元格跨行与跨列提供器（对标 DevExpress CellMerge / AG Grid colSpan & rowSpan）
+    CustomSummaryProvider? customSummaryProvider; // 全局自定义汇总计算器（对标 DevExpress CustomSummaryCalculate）
+    Control? emptyWidget; // 自定义空数据状态呈现控件（对标 AG Grid noRowsOverlayComponent / DevExpress CustomDrawEmptyForeground）
+    Control? loadingWidget; // 自定义加载中状态呈现控件（对标 AG Grid loadingOverlayComponent）
+    GroupDisplayFormatter? groupFormatter; // 自定义分组行标题格式化器（对标 DevExpress CustomGroupDisplayText / AG Grid groupRowRendererParams）
 
     // ---- 主从详情 ----
     // 用户展开的行，以*源*行索引保存，
     // 展开状态随行经历排序和过滤，而不是钉在
     // 某个显示位置上。provider 为 null = 功能关闭，零开销。
-    DetailProvider detail;
+    DetailProvider? detail;
     public List<Control> activeDetails;
-    public weak Control ownerControl;
-    internal DataTableVisualTree visualTree;
-    internal weak DataTableVisualTree retainedTree;
-    internal DataTableInputControls inputControls;
-    internal Control featurePopupHost;
-    internal DataTableFeaturePopup featurePopup { get { return this.featurePopupHost as DataTableFeaturePopup; } set { this.featurePopupHost = value; } }
+    public weak Control? ownerControl;
+    internal App ResolveOwnerApp(App fallback) { Control? c = this.ownerControl; return c != null ? c.ResolveApp(fallback) : fallback; }
+    internal DataTableVisualTree? visualTree;
+    internal weak DataTableVisualTree? retainedTree;
+    internal DataTableInputControls? inputControls;
+    internal Control? featurePopupHost;
+    internal DataTableFeaturePopup? featurePopup { get { return this.featurePopupHost as DataTableFeaturePopup; } set { this.featurePopupHost = value; } }
     // 兼容的源索引列表；新 API 以 expandedKeys 为权威身份。
     List<int> expandedRows;
     List<RowKey> expandedKeys;
@@ -656,14 +674,14 @@ public class DataTableState {
     string lastCreatedChoiceText;  // 最近一次快速新增选项的文案
     public DataTableUndoState undoState;
     // 帧内热路径复用的临时缓冲（按需懒初始化，消除每格/每行堆分配）。
-    internal List<double> formulaScratch;
-    internal List<double> sparkVals;
-    internal List<int> sparkXs;
-    internal List<int> sparkYs;
-    internal List<int> sparkNx;
-    internal List<int> sparkNy;
-    internal DataTableStyleSnapshot cachedStyles;
-    internal weak App cachedStylesApp;
+    internal List<double> formulaScratch = new List<double>();
+    internal List<double> sparkVals = new List<double>();
+    internal List<int> sparkXs = new List<int>();
+    internal List<int> sparkYs = new List<int>();
+    internal List<int> sparkNx = new List<int>();
+    internal List<int> sparkNy = new List<int>();
+    internal DataTableStyleSnapshot? cachedStyles;
+    internal weak App? cachedStylesApp;
     internal int cachedStylesThemeGen = -1;
     internal int cachedStylesScale = -1;
     internal int cachedStylesDpi = -1;
@@ -985,7 +1003,7 @@ public class DataTableState {
     // 导出进度弹层是否显示中（模态：表体按下/滚轮/按键等
     // 事件路径据此抑制，弹层由 RenderExportUi 最后绘制并
     // 独占处理自己的按钮）。
-    public bool ExportUiOpen() { return this.exportUi != null && this.exportUi.visible; }
+    public bool ExportUiOpen() { DataTableExportUi? ui = this.exportUi; return ui != null && ui.visible; }
 
     public int HitOrderIndex() { return hitOrder; }
     public int CtxRow() { return ctxRow; }
@@ -1006,7 +1024,7 @@ public class DataTableState {
     // 返回当前全部选中行的源行索引，顺序与数据源索引一致。
     // 业务侧可在 RowContext 处理器中读取多选对象。
     public List<int> SelectedRowIndices() {
-        if (this.positions != null) { return this.positions.Indices(); }
+        PositionSelection? pos = this.positions; if (pos != null) { return pos.Indices(); }
         List<int> rows = new List<int>();
         for (int i = 0; i < selected.Count; i = i + 1) {
             if (selected[i]) { rows.Add(i); }

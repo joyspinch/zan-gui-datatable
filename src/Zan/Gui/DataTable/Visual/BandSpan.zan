@@ -12,7 +12,7 @@ namespace Zan.Gui.DataTable;
 // 两个同名叶节点分组之间发生冲突。
 public class BandSpan {
     string label;
-    string path;
+    string path = "";
     int level;
     int from;
     int to;

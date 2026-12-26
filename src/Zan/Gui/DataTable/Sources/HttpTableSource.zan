@@ -26,21 +26,21 @@ namespace Zan.Gui.DataTable;
 // 拉取（全局单工 + 基类在途合并兜底）、写穿透（SubmitTransaction
 // 事务链路的远端回写需服务端配合，另案）。
 public class HttpTableSource : ServerDataSource {
-    string host;
+    string host = "";
     int port;
-    string basePath;
-    string cacheDir;
+    string basePath = "";
+    string cacheDir = "";
     bool useTls;
-    string token;
-    string lastError;
+    string token = "";
+    string lastError = "";
 
     // 磁盘块缓存有界淘汰（UI 线程维护访问序，<= 0 表示不限制）。
     int maxCacheFiles;
-    List<string> cachedPaths;
+    List<string> cachedPaths = new List<string>();
 
     static UiWorkQueue requests = new UiWorkQueue();
-    UiWorkItem pending;
-    HttpTablePage page;
+    UiWorkItem? pending;
+    HttpTablePage? page;
 
     // 创建普通（明文）HTTP 块源。cacheDir 是块缓存目录，须已存在。
     public static HttpTableSource Create(string host, int port,
@@ -162,10 +162,11 @@ public class HttpTableSource : ServerDataSource {
         Socket.Initialize();
         string err = "";
         string body = "";
-        HttpClient client = null;
+        HttpClient? client = null;
         try {
-            client = tls ? HttpClient.CreateHttps(host, port) : new HttpClient(host, port);
-            HttpResponse resp = await client.SendBytesAsync("GET", url, "");
+            HttpClient c = tls ? HttpClient.CreateHttps(host, port) : new HttpClient(host, port);
+            client = c;
+            HttpResponse resp = await c.SendBytesAsync("GET", url, "");
             if (resp.statusCode != 200) {
                 err = "HTTP " + Convert.ToString(resp.statusCode);
             } else { body = resp.body; }
@@ -187,12 +188,12 @@ public class HttpTableSource : ServerDataSource {
     }
 
     override bool Poll() {
-        UiWorkItem job = this.pending;
+        UiWorkItem? job = this.pending;
         if (job != null && job.IsCompleted()) {
-            HttpTablePage result = this.page;
+            HttpTablePage? result = this.page;
             this.pending = null;
             this.page = null;
-            if (this.loading) {
+            if (this.loading && result != null) {
                 Exception err = job.Error();
                 this.lastError = err != null ? err.Message : result.error;
                 if (err == null && result.error == "") {
@@ -228,7 +229,7 @@ public class HttpTableSource : ServerDataSource {
     // 字符串单元格；total >= 0 时固定总数。坏页返回 false。
     public bool ParsePage(string body, List<DataRow> dst) {
         if (body == null || body.Length == 0) { return false; }
-        JsonDoc doc = null;
+        JsonDoc? doc = null;
         try {
             doc = JsonDoc.Parse(body);
         } catch (Exception ex) { return false; }
@@ -257,7 +258,7 @@ public class HttpTableSource : ServerDataSource {
 }
 
 internal class HttpTablePage {
-    internal string path;
+    internal string path = "";
     internal string body = "";
     internal string error = "";
 }

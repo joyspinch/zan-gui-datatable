@@ -13,10 +13,10 @@ public class RowEdit {
     int kind;
     int row;  // 更改所作用的数据行索引
     int col;  // 单元格编辑：列；否则为 -1
-    string before;  // 单元格编辑：原有的值
-    string after;  // 单元格编辑：写入的值
+    string before = "";  // 单元格编辑：原有的值
+    string after = "";  // 单元格编辑：写入的值
     // 只有删除行需要快照。其他记录仍允许调用者按需取得独立空列表。
-    private List<string> rowCells;
+    private List<string> rowCells = new List<string>();
     List<string> cells {
         get {
             if (this.rowCells == null) { this.rowCells = new List<string>(); }

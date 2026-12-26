@@ -10,28 +10,29 @@ namespace Zan.Gui.DataTable;
 // 请求、取消及 Poll 由同一 UI 线程驱动；每个源至多有一个执行中和一个待启动请求。
 public class BackgroundQuerySource : QueryDataSource {
     LocalDataSource engine;
+    BackgroundRows frozen;
     LocalQueryIndex index;
-    LocalQueryJob running;
-    LocalQueryJob queued;
-    string dataset;
+    LocalQueryJob? running;
+    LocalQueryJob? queued;
+    string dataset = "";
     bool automatic;
     bool editable;
     bool modified;
     private static AtomicInt nextSnapshot = new AtomicInt(0);
     // 仅在查询完成后发布。换页不会改写此列表，切换条件时丢弃旧引用。
-    List<int> visibleOrder;
+    List<int>? visibleOrder;
     bool orderReady;
     int pendingColumn = -1;
     private int keepValuesRevision = -1;
     string boundary = "";
     bool previous;
-    BackgroundValuesJob values;
-    weak DataTableState owner;
+    BackgroundValuesJob? values;
+    weak DataTableState? owner;
     int criteriaRevision;
     int sourceGeneration;
     int columnCount;
-    BackgroundTablePlan table;
-    string tableText;
+    BackgroundTablePlan? table;
+    string tableText = "";
     int serial;
 
     // 自动模式的源与单个表格绑定。普通构造仍由宿主显式发起 RequestQuery。
@@ -39,7 +40,7 @@ public class BackgroundQuerySource : QueryDataSource {
         BackgroundQuerySource source = new BackgroundQuerySource(rows);
         source.automatic = true;
         long id = BackgroundQuerySource.nextSnapshot.Add(1);
-        source.engine.frozen.keyPrefix = "snapshot:" + id.ToString() + ":";
+        source.frozen.keyPrefix = "snapshot:" + id.ToString() + ":";
         source.dataset = dataset == null || dataset == "" ? "table" : dataset;
         return source;
     }
@@ -52,33 +53,34 @@ public class BackgroundQuerySource : QueryDataSource {
     }
 
     public bool CanWriteSnapshot() {
-        DataTableState st = this.owner;
-        QueryResult result = this.CurrentResult();
+        DataTableState? st = this.owner;
+        QueryResult? result = this.CurrentResult();
         return this.editable && st != null && this.orderReady && this.sourceGeneration == this.generation
             && this.criteriaRevision == st.criteriaRevision && result != null && result.QueryText() == this.tableText
             && !this.NeedsPoll() && !this.requestActive && this.ErrorResult() == null;
     }
 
     // 宿主可按原始行号取回修改后的副本，不暴露后台持有的行对象。
-    public DataRow SnapshotRow(int originalRow) {
-        if (!this.editable || originalRow < 0 || originalRow >= this.engine.frozen.RowCount()) { return null; }
-        return this.engine.frozen.CopyRow(originalRow);
+    public DataRow? SnapshotRow(int originalRow) {
+        if (!this.editable || originalRow < 0 || originalRow >= this.frozen.RowCount()) { return null; }
+        return this.frozen.CopyRow(originalRow);
     }
 
     private int OriginalRow(int row) {
         if (row < 0 || row >= this.RowCount() || !this.orderReady) { return -1; }
-        if (this.visibleOrder == null) { return row; }
-        return row < this.visibleOrder.Count ? this.visibleOrder[row] : -1;
+        List<int>? vo = this.visibleOrder;
+        if (vo == null) { return row; }
+        return row < vo.Count ? vo[row] : -1;
     }
 
     override string CellText(int row, int col) {
-        if (this.modified && this.CellReady(row, col)) { return this.engine.frozen.CellText(this.OriginalRow(row), col); }
+        if (this.modified && this.CellReady(row, col)) { return this.frozen.CellText(this.OriginalRow(row), col); }
         return base.CellText(row, col);
     }
 
     internal bool CanEditCell(int row, int col) {
         return this.CanWriteSnapshot() && this.CellReady(row, col) && col < this.columnCount
-            && this.engine.frozen.HasCell(this.OriginalRow(row), col);
+            && this.frozen.HasCell(this.OriginalRow(row), col);
     }
 
     override void SetCell(int row, int col, string value) { this.TrySetCell(row, col, value); }
@@ -86,8 +88,8 @@ public class BackgroundQuerySource : QueryDataSource {
     public override bool TrySetCell(int row, int col, string value) {
         if (value == null || !this.CanEditCell(row, col)) { return false; }
         int original = this.OriginalRow(row);
-        if (this.engine.frozen.CellText(original, col) != value) {
-            this.engine.frozen.Write(original, col, value);
+        if (this.frozen.CellText(original, col) != value) {
+            this.frozen.Write(original, col, value);
             this.modified = true;
         }
         return true;
@@ -95,7 +97,7 @@ public class BackgroundQuerySource : QueryDataSource {
 
     internal void StampEdit(RowEdit edit) {
         if (!this.editable) { return; }
-        edit.snapshotId = this.engine.frozen.keyPrefix;
+        edit.snapshotId = this.frozen.keyPrefix;
         edit.snapshotRow = this.OriginalRow(edit.row);
         edit.atomic = true;
     }
@@ -105,7 +107,7 @@ public class BackgroundQuerySource : QueryDataSource {
     // 历史重放按快照行号寻址，即使排序、换页或过滤已改变显示位置。组内重复写入须前后衔接。
     internal bool ApplySnapshot(List<RowEdit> edits, bool replay) {
         if (edits == null || edits.Count == 0 || !this.CanWriteSnapshot()) { return false; }
-        BackgroundRows rows = this.engine.frozen;
+        BackgroundRows rows = this.frozen;
         Dictionary<long, RowEdit> pending = new Dictionary<long, RowEdit>();
         List<RowEdit> writes = new List<RowEdit>();
         foreach (RowEdit e in edits) {
@@ -115,7 +117,7 @@ public class BackgroundQuerySource : QueryDataSource {
             int row = replay ? e.snapshotRow : this.OriginalRow(e.row);
             if (!rows.HasCell(row, e.col)) { return false; }
             long key = (long)row * 4294967296L + (long)e.col;
-            RowEdit prior = null;
+            RowEdit prior;
             if (pending.TryGetValue(key, out prior)) {
                 if (!replay || prior.after != e.before) { return false; }
                 prior.after = e.after;
@@ -138,7 +140,8 @@ public class BackgroundQuerySource : QueryDataSource {
         this.modified = false;
         this.visibleOrder = null;
         this.orderReady = false;
-        if (this.values != null) { this.values.cancel.Store(1); }
+        BackgroundValuesJob? curVals = this.values;
+        if (curVals != null) { curVals.cancel.Store(1); }
         this.pendingColumn = -1;
         if (st.openMenu >= 0 && st.openMenu < cols.Count && !DataTable.IsFormula(cols, st.openMenu)) {
             bool stay = this.owner == st && this.keepValuesRevision == st.criteriaRevision;
@@ -151,9 +154,10 @@ public class BackgroundQuerySource : QueryDataSource {
         this.Refresh();
         this.sourceGeneration = this.generation;
         DataTable.EnsureColumnSlots(st, cols);
-        this.table = new BackgroundTablePlan(st, cols, this.dataset, this.serial);
-        this.tableText = this.table.query.QueryJson();
-        this.RequestQuery(this.table.query, null, null);
+        BackgroundTablePlan tblPlan = new BackgroundTablePlan(st, cols, this.dataset, this.serial);
+        this.table = tblPlan;
+        this.tableText = tblPlan.query.QueryJson();
+        this.RequestQuery(tblPlan.query, null, null);
         st.scrollRow = 0;
         st.virtualPrimary = -1;
         st.pageModel.Set(1);
@@ -163,7 +167,9 @@ public class BackgroundQuerySource : QueryDataSource {
     public BackgroundQuerySource(List<DataRow> rows) {
         this.Setup();
         this.engine = new LocalDataSource(null);
-        this.engine.frozen = new BackgroundRows(rows);
+        BackgroundRows fr = new BackgroundRows(rows);
+        this.frozen = fr;
+        this.engine.frozen = fr;
         this.index = new LocalQueryIndex();
     }
 
@@ -197,7 +203,8 @@ public class BackgroundQuerySource : QueryDataSource {
 
     private void PrepareValues(DataTableState st, int column, string cursor, bool reverse, bool delaySearch = false) {
         this.keepValuesRevision = -1;
-        if (this.values != null) { this.values.cancel.Store(1); }
+        BackgroundValuesJob? curVals = this.values;
+        if (curVals != null) { curVals.cancel.Store(1); }
         this.pendingColumn = column; this.boundary = cursor; this.previous = reverse;
         BackgroundValuesJob.Begin(st, delaySearch);
     }
@@ -232,10 +239,10 @@ public class BackgroundQuerySource : QueryDataSource {
 
     // 菜单独立于页事务。切列只保留最后一列，完成时不使行键和选择失效。
     private void PollValues() {
-        DataTableState st = this.owner;
+        DataTableState? st = this.owner;
         if (st != null && st.openMenu < 0) { this.pendingColumn = -1; st.menuLoading = false; st.menuSearchDue = 0L; }
-        if (this.values != null) {
-            BackgroundValuesJob job = this.values;
+        BackgroundValuesJob? job = this.values;
+        if (job != null) {
             if (st == null || st.openMenu != job.column || st.searchText != job.search || this.sourceGeneration != this.generation
                 || st.criteriaRevision != this.criteriaRevision) { job.cancel.Store(1); }
             if (job.done.Load() == 0) { return; }
@@ -254,13 +261,15 @@ public class BackgroundQuerySource : QueryDataSource {
             || st.criteriaRevision != this.criteriaRevision) { this.pendingColumn = -1; return; }
         if (st.menuSearchDue > Environment.TickCount64) { return; }
         this.pendingColumn = -1; st.menuSearchDue = 0L;
-        BackgroundValuesJob next = new BackgroundValuesJob(this.engine.frozen, this.visibleOrder, column, st.searchText, this.boundary, this.previous);
+        BackgroundValuesJob next = new BackgroundValuesJob(this.frozen, this.visibleOrder, column, st.searchText, this.boundary, this.previous);
         // 当前行序已经剔除了取消勾选的值。使用本次查询的快照，避免工作线程读取正在编辑的筛选器。
-        if (this.table != null && column < this.table.work.filters.Count) {
-            next.excluded = this.table.work.filters[column].hidden;
+        BackgroundTablePlan? tbl = this.table;
+        if (tbl != null && column < tbl.work.filters.Count) {
+            next.excluded = tbl.work.filters[column].hidden;
         }
-        if (st.menuRange != null && !st.menuRange.ready) {
-            next.range = st.menuRange.EmptyCopy();
+        FilterRange? mr = st.menuRange;
+        if (mr != null && !mr.ready) {
+            next.range = mr.EmptyCopy();
             next.restoreRange = st.filters[column].Active();
         }
         if (Thread.Start(next.Run)) { this.values = next; }
@@ -275,24 +284,25 @@ public class BackgroundQuerySource : QueryDataSource {
     }
 
     override bool Poll() {
-        LocalQueryJob job = this.running;
+        LocalQueryJob? job = this.running;
         if (job != null && job.done.Load() != 0) {
             this.running = null;
             if (!job.token.IsCancelled()) {
-                if (job.table != null && job.table == this.table && job.result != null && !job.result.Failed()) {
+                QueryResult? jr = job.result;
+                if (job.table != null && job.table == this.table && jr != null && !jr.Failed()) {
                     this.visibleOrder = this.index.order;
                     this.orderReady = true;
                 }
                 this.FinishQuery(job.result, job.token);
             }
-            LocalQueryJob next = this.queued;
+            LocalQueryJob? next = this.queued;
             this.queued = null;
             if (next != null) { this.StartJob(next); }
         }
         if (this.values != null || this.pendingColumn >= 0) { this.PollValues(); }
         bool changed = base.Poll();
-        DataTableState st = this.owner;
-        QueryResult page = this.CurrentResult();
+        DataTableState? st = this.owner;
+        QueryResult? page = this.CurrentResult();
         if (changed && st != null && page != null && st.selectionModelAuthoritative) {
             for (int i = 0; i < page.Count(); i = i + 1) {
                 int row = page.Start() + i;
@@ -308,11 +318,11 @@ public class BackgroundQuerySource : QueryDataSource {
 
 // 仅保留最近一个逻辑查询的行序和形状，换页无需再次排序或聚合。
 internal class LocalQueryIndex {
-    internal string text;
-    internal List<int> order;
+    internal string text = "";
+    internal List<int>? order;
     internal bool identity;
-    internal List<QueryGroupBucket> groups;
-    internal List<QueryAggregateValue> aggregates;
+    internal List<QueryGroupBucket> groups = new List<QueryGroupBucket>();
+    internal List<QueryAggregateValue> aggregates = new List<QueryAggregateValue>();
 }
 
 [ThreadSafe]
@@ -322,8 +332,8 @@ internal class LocalQueryJob {
     QueryDescriptor query;
     internal QueryViewport viewport;
     internal QueryRequestToken token;
-    internal QueryResult result;
-    internal BackgroundTablePlan table;
+    internal QueryResult? result;
+    internal BackgroundTablePlan? table;
     internal AtomicInt done = new AtomicInt(0);
 
     internal LocalQueryJob(LocalDataSource source, LocalQueryIndex cache, QueryDescriptor descriptor,
@@ -338,13 +348,14 @@ internal class LocalQueryJob {
     internal void Run() {
         try {
             if (this.token.IsCancelled()) { return; }
-            if (this.table != null && ((!this.index.identity && this.index.order == null) || this.index.text != this.token.QueryText())) {
-                QueryPlan plan = this.query.BuildPlan(this.table.ColumnCount(), this.engine.Capabilities());
-                if (this.table.error != "" || !plan.IsValid()) {
-                    this.result = QueryResult.Failure(this.token, this.viewport, this.table.error != "" ? this.table.error : plan.Error());
+            BackgroundTablePlan? tbl = this.table;
+            if (tbl != null && ((!this.index.identity && this.index.order == null) || this.index.text != this.token.QueryText())) {
+                QueryPlan plan = this.query.BuildPlan(tbl.ColumnCount(), this.engine.Capabilities());
+                if (tbl.error != "" || !plan.IsValid()) {
+                    this.result = QueryResult.Failure(this.token, this.viewport, tbl.error != "" ? tbl.error : plan.Error());
                     return;
                 }
-                this.table.Build(this.engine, plan, this.index, this.token);
+                tbl.Build(this.engine, plan, this.index, this.token);
             }
             if (!this.token.IsCancelled()) {
                 this.result = this.engine.ExecutePage(this.query, this.viewport, this.token, this.index);

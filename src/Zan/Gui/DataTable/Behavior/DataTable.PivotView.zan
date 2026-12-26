@@ -213,7 +213,7 @@ public partial class DataTable {
         // 本地阶段跳过（与 Recompute 的处置一致）。
         List<ColFilter> of = st.pvSavedFilters;
         List<string> ofr = st.pvSavedFilterRowText;
-        List<int> quick = st.showFilterRow ? DataTable.QuickFilterColumns(ofr, cols.Count) : null;
+        List<int>? quick = st.showFilterRow ? DataTable.QuickFilterColumns(ofr, cols.Count) : null;
         bool server = src.ServerControlled();
         int today = DataTable.Today();
         List<int> rows = new List<int>();
@@ -542,7 +542,7 @@ public partial class DataTable {
         r.deriveOp = c.deriveOp;
         r.deriveA = c.deriveA;
         r.deriveB = c.deriveB;
-        r.cfRule = c.cfRule != null ? c.cfRule.Clone() : null;
+        ColumnCfRule? cfr = c.cfRule; r.cfRule = cfr != null ? cfr.Clone() : null;
         r.fmt = c.fmt;
         r.grouped = c.grouped;
         r.prefix = c.prefix;

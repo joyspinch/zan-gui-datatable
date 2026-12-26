@@ -11,32 +11,32 @@ namespace Zan.Gui.DataTable.Sources.Background;
 [ThreadSafe]
 internal class BackgroundValuesJob {
     DataSource rows;
-    internal BackgroundTablePlan plan;
-    internal QueryRequestToken token;
-    List<int> order;
+    internal BackgroundTablePlan? plan;
+    internal QueryRequestToken? token;
+    List<int>? order;
     internal int column;
     internal AtomicInt cancel = new AtomicInt(0);
     internal AtomicInt done = new AtomicInt(0);
     internal List<string> items = new List<string>();
-    internal List<string> excluded;
+    internal List<string> excluded = new List<string>();
 
     internal string search;
     internal string boundary;
     internal bool reverse;
-    internal FilterRange range;
+    internal FilterRange? range;
     internal bool restoreRange;
     internal bool more;
     internal bool failed;
     private static const int PageLimit = 512;
     // 每份快照最多保留一组完整的命中下标，最多 512 KiB 的 int 数据。
     private static const int MatchLimit = 131072;
-    internal List<int> matchedRows;
+    internal List<int>? matchedRows;
     internal int firstMatch;
-    private int[] shifts;
+    private int[] shifts = new int[0];
     private int tail;
     HashSet<string> seen = new HashSet<string>();
 
-    internal BackgroundValuesJob(DataSource snapshot, List<int> visible, int col, string text, string cursor, bool previous) {
+    internal BackgroundValuesJob(DataSource snapshot, List<int>? visible, int col, string text, string cursor, bool previous) {
         this.rows = snapshot; this.order = visible; this.column = col;
         this.search = text; this.boundary = cursor; this.reverse = previous;
     }
@@ -54,7 +54,8 @@ internal class BackgroundValuesJob {
     internal void Publish(DataTableState st, DataSource src) {
         st.menuLoading = false; st.menuFailed = this.failed;
         if (!this.failed) {
-            if (this.range != null) { st.menuRange = this.range; }
+            FilterRange? rng = this.range;
+            if (rng != null) { st.menuRange = rng; }
             st.menuVals = this.items; st.menuMatched = this.items; st.menuSearchCache = this.search;
             st.menuHasPrevious = this.reverse ? this.more : this.boundary != "";
             st.menuHasNext = this.reverse ? this.boundary != "" : this.more;
@@ -122,7 +123,7 @@ internal class BackgroundValuesJob {
 
     // 等宽快照按列连续读取。首次空搜索顺带验证相邻值，一旦失序就继续用有界堆选页。
     // 已经略过的有序段在堆满且确认还有下一项之后，均不可能挤进当前页。
-    internal bool ScanColumn(string[] cells, int start, int count, bool descending, List<int> subset, bool remember, bool exact) {
+    internal bool ScanColumn(string[] cells, int start, int count, bool descending, List<int>? subset, bool remember, bool exact) {
         // 保存的是按首次扫描方向排列的绝对下标，反向翻页只反转一次。
         if (subset != null) { start = 0; count = subset.Count; }
         bool backward = (subset == null && descending) != this.reverse;
@@ -142,9 +143,10 @@ internal class BackgroundValuesJob {
             }
             if (value.Length == 0 || (cursor && !this.Farther(value, this.boundary))) { continue; }
             if (match && !this.MatchesSearch(value)) { continue; }
-            if (this.matchedRows != null) {
-                if (this.matchedRows.Count == MatchLimit) { this.matchedRows = null; }
-                else { this.matchedRows.Add(index); }
+            List<int>? mr = this.matchedRows;
+            if (mr != null) {
+                if (mr.Count == MatchLimit) { this.matchedRows = null; }
+                else { mr.Add(index); }
             }
             this.Offer(value);
         }
@@ -200,40 +202,44 @@ internal class BackgroundValuesJob {
                 }
             }
             // 常规过滤边读边匹配，只有 Top-N 等集合条件才需要独立的行索引。
-            if (this.plan != null && this.plan.NeedsRank()) {
-                this.plan.FilterRows(this.rows, this.token, null);
+            BackgroundTablePlan? plan = this.plan;
+            QueryRequestToken? tok = this.token;
+            if (plan != null && tok != null && plan.NeedsRank()) {
+                plan.FilterRows(this.rows, tok, null);
                 if (this.cancel.Load() != 0) { return; }
-                this.order = this.plan.work.order;
+                this.order = plan.work.order;
             }
+            FilterRange? rng = this.range;
+            List<int>? ord = this.order;
             // 已筛窄的快照只用可见行生成值列表。另从原列恢复滑块两端，允许向外拖动。
-            bool fullRange = this.restoreRange && this.range != null && this.order != null && this.order.Count < this.rows.RowCount();
-            if (fullRange) {
+            bool fullRange = this.restoreRange && rng != null && ord != null && ord.Count < this.rows.RowCount();
+            if (fullRange && rng != null) {
                 int total = this.rows.RowCount();
                 for (int r = 0; r < total; r++) {
                     if ((r & 1023) == 0 && this.cancel.Load() != 0) { return; }
-                    this.range.Add(this.rows.CellText(r, this.column));
+                    rng.Add(this.rows.CellText(r, this.column));
                 }
             }
-            int count = this.order == null ? this.rows.RowCount() : this.order.Count;
+            int count = ord == null ? this.rows.RowCount() : ord.Count;
             // 预先合并了隐藏项、需统计全列范围或有独立行序时，仍走通用扫描。
-            BackgroundRows snapshot = this.rows as BackgroundRows;
-            if (snapshot != null && this.order == null && this.plan == null && this.range == null
+            BackgroundRows? snapshot = this.rows as BackgroundRows;
+            if (snapshot != null && ord == null && plan == null && rng == null
                 && count > PageLimit && this.items.Count == 0 && snapshot.TryScanValues(this)) { return; }
             // 优先从更接近所求一端开始，避免有序列逆向翻页时每行都替换堆顶。
             // 首尾仅影响访问顺序，任意乱序仍检查全量记录。
             bool backward = false;
             if (count > PageLimit) {
-                int first = this.order == null ? 0 : this.order[0];
-                int last = this.order == null ? count - 1 : this.order[count - 1];
+                int first = ord == null ? 0 : ord[0];
+                int last = ord == null ? count - 1 : ord[count - 1];
                 backward = this.Farther(this.rows.CellText(first, this.column), this.rows.CellText(last, this.column));
             }
             for (int i = 0; i < count; i = i + 1) {
                 if ((i & 1023) == 0 && this.cancel.Load() != 0) { return; }
                 int pos = backward ? count - 1 - i : i;
-                int row = this.order == null ? pos : this.order[pos];
-                if (this.order == null && this.plan != null && !this.plan.Matches(this.rows, row)) { continue; }
+                int row = ord == null ? pos : ord[pos];
+                if (ord == null && plan != null && !plan.Matches(this.rows, row)) { continue; }
                 string value = this.rows.CellText(row, this.column);
-                if (!fullRange && this.range != null) { this.range.Add(value); }
+                if (!fullRange && rng != null) { rng.Add(value); }
                 if (value.Length == 0 || (this.boundary != "" && !this.Farther(value, this.boundary))) { continue; }
                 if (this.search == "" || this.MatchesSearch(value)) { this.Offer(value); }
             }

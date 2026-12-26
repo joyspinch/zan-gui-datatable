@@ -31,7 +31,7 @@ public partial class DataTable {
     internal static void RenderFooter(App app, int x, int y, int viewW, int viewH,
     DataTableFrame f, DataTableBodyLayout lay,
     List<DataColumn> cols, DataSource src,
-    DataTableState st, SelectionStatistics selection) {
+    DataTableState st, SelectionStatistics? selection) {
         Canvas c = app.canvas;
         Theme t = app.theme;
         bool touchUi = app.TouchDevice();
@@ -129,7 +129,8 @@ public partial class DataTable {
             int totalPages = 1;
             if (total > 0) { totalPages = (total + visRows - 1) / visRows; }
             int cur = st.pageModel.Get();
-            Control pager = st.inputControls != null ? st.inputControls.pager : null;
+            DataTableInputControls? icPager = st.inputControls;
+            Control? pager = icPager != null ? icPager.pager : null;
             if (pager != null) { pager.RenderTree(app); }
             int pgY = fY + (pagerH - t.heightMedium) / 2;
             int from = (cur - 1) * visRows + 1;
@@ -148,7 +149,7 @@ public partial class DataTable {
             int sbFs = Style.FontFallback(app, "small");
             int sbTy = Canvas.CenterTextY(sbY, statusBarH, sbFs);
 
-            DataTableInputControls controls = st.inputControls;
+            DataTableInputControls? controls = st.inputControls;
             int summaryLeft = x + t.paddingMedium;
             if (controls != null) {
                 c.DrawText(summaryLeft, sbTy, controls.statusText, sFooter.FgOr(0), sbFs);

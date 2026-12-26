@@ -16,7 +16,7 @@ public class MutationResult {
     string canonicalValue;
     string serverValue;
     int serverRevision;
-    string message;
+    string message = "";
 
     // 构造结果；各文本字段为 null 时记为空串。
     MutationResult(string id, int resultStatus, string canonical,

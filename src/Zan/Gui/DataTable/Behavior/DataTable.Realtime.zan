@@ -54,13 +54,13 @@ public partial class DataTable {
     // 对齐，行重排/插删不漂移。显示模型的脏标记已置位，
     // 下一帧 Recompute（渲染路径每帧调用）会自动重排。
     // 源不支持合并（sentinel null）时返回 null，表格不动。
-    public static DeltaResult ApplyDeltas(DataTableState st, List<DataColumn> cols,
+    public static DeltaResult? ApplyDeltas(DataTableState st, List<DataColumn> cols,
                                    DataSource src, DeltaBatch batch) {
         if (src == null || batch == null) { return null; }
         // cell 增量按稳定 Field 名寻址：列列表在手时自动安装
         // 查找委托，调用方无需手动配置。
         if (cols != null && cols.Count > 0) { DataTable.SetCellFieldLookup(src, DataTable.FieldLookupOf(cols)); }
-        DeltaResult result = src.ApplyDeltas(batch);
+        DeltaResult? result = src.ApplyDeltas(batch);
         if (result == null) { return null; }
         // 源已刷新：键快照、选择模型、显示模型与新数据对齐。
         // st 为 null（纯源级测试）时只应用数据，不做表格侧对齐。
@@ -86,7 +86,7 @@ public partial class DataTable {
     }
 
     // 便捷入口：直接用 op 列表构造并应用一批，顺序即应用顺序。
-    public static DeltaResult ApplyDeltas(DataTableState st, List<DataColumn> cols,
+    public static DeltaResult? ApplyDeltas(DataTableState st, List<DataColumn> cols,
                                    DataSource src, List<DeltaOp> ops) {
         if (ops == null) { return null; }
         DeltaBatch batch = DeltaBatch.Create();

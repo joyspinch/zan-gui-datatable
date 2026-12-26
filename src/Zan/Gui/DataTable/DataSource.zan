@@ -18,7 +18,7 @@ public class DataSource {
 
     // 本地筛选后的源行号按原序传入。可选地一次完成分组列升序及组内多键稳定排序。
     // 不修改输入，返回 null 时沿用默认排序。单层分组可同时给出每组排他结束位置，其余情况传 null。
-    public virtual List<int> OrderRows(List<int> order, List<DataColumn> columns, List<int> groups,
+    public virtual List<int>? OrderRows(List<int> order, List<DataColumn> columns, List<int> groups,
                                      List<SortKey> keys, out List<int> ends) { ends = null; return null; }
 
     // 大表可仅保留 GroupRow.start/count，直接在排序结果上定位成员。
@@ -132,7 +132,7 @@ public class DataSource {
     // 未加载的页不能当作空字符串或零参与统计和导出。
     public virtual bool CanExport() { return true; }
     public virtual bool DataComplete() { return !this.HasMore(); }
-    public virtual QueryResult ReportResult() { return null; }
+    public virtual QueryResult? ReportResult() { return null; }
     public virtual bool HasMore() { return false; }
 
     // 仅在下帧仍需交付后台结果时返回 true，避免空闲控件持续重绘。
@@ -153,7 +153,7 @@ public class DataSource {
 
     // 最近一次 Poll 成功后，可选地返回所有受影响的显示值（含间接写入）。
     // 仅限行数、行键和列定义都未变的本地源。无法给出完整坐标时返回 null。
-    public virtual List<SourceCell> PollChangedCells() { return null; }
+    public virtual List<SourceCell>? PollChangedCells() { return null; }
 
     // 仅在使用表格默认本地排序、且上述坐标涵盖所有类型化排序键和筛选值变化时启用。
     public virtual bool SupportsIncrementalOrder() { return false; }
@@ -162,7 +162,7 @@ public class DataSource {
     // 默认不支持：返回 null。支持按键定位的源（本地列表源、
     // 服务端缓存源）重写它；应用完成后源自行刷新页与缓存，
     // 网格经由 Poll 感知变化。见 DataTable.Realtime.zan。
-    public virtual DeltaResult ApplyDeltas(DeltaBatch batch) { return null; }
+    public virtual DeltaResult? ApplyDeltas(DeltaBatch batch) { return null; }
 
     protected virtual int ResolveDeltaRow(List<DataRow> list, string canonical) {
         for (int r = 0; r < list.Count; r = r + 1) {
@@ -173,8 +173,8 @@ public class DataSource {
         return -1;
     }
 
-    protected DeltaResult ApplyDeltasToRows(List<DataRow> list, DeltaBatch batch,
-                                            CellFieldLookup fieldLookup, bool numericFallback) {
+    protected DeltaResult? ApplyDeltasToRows(List<DataRow> list, DeltaBatch batch,
+                                            CellFieldLookup? fieldLookup, bool numericFallback) {
         if (batch == null) { return null; }
         batch.Compress();
         DeltaResult result = DeltaResult.Create();

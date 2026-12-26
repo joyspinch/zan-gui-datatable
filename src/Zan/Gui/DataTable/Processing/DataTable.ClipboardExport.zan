@@ -21,7 +21,7 @@ public partial class DataTable {
 
     // 当前已有任意选中行（勾选框或范围选中）时为 true。
     public static bool HasSelection(DataTableState st) {
-        if (st.positions != null) { return st.positions.count > 0; }
+        PositionSelection? pos = st.positions; if (pos != null) { return pos.count > 0; }
         if (st.virtualRows) {
             return st.selectionModel.AllSelected() ? st.selectionModel.ExcludedCount() < st.virtualCount : st.selectionModel.ExplicitCount() > 0;
         }

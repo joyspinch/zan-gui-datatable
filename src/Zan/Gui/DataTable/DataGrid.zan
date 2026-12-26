@@ -13,13 +13,13 @@ namespace Zan.Gui.DataTable;
 public class DataGrid<T> : DataTableHostBase {
     public override string Kind() { return "DataGrid"; }
     public override Control CreateCloneShell() { return new DataGrid<T>(); }
-    public List<GridColumn<T>> gcols;
-    public List<T> data;
-    public DataTableState st;
-    public GridSource<T> source;
-    public List<DataColumn> descs;
+    public List<GridColumn<T>> gcols = new List<GridColumn<T>>();
+    public List<T>? data;
+    public DataTableState st = new DataTableState();
+    public GridSource<T> source = new GridSource<T>();
+    public List<DataColumn> descs = new List<DataColumn>();
     public int boundN;
-    public string of;
+    public string of = "";
     public bool defaultFactory;
 
     public void InitGrid() {
@@ -42,14 +42,14 @@ public class DataGrid<T> : DataTableHostBase {
 
     public DataGrid() { this.InitGrid(); }
 
-    protected override List<DataColumn> HostColumns() { return this.descs; }
-    protected override DataSource HostSource() { return this.source; }
-    protected override DataTableState HostState() { return this.st; }
+    protected override List<DataColumn>? HostColumns() { return this.descs; }
+    protected override DataSource? HostSource() { return this.source; }
+    protected override DataTableState? HostState() { return this.st; }
     protected override void BeforePrepareVisualTree() { this.SyncDescs(); }
 
     public List<GridColumn<T>> Columns { get { return this.gcols; } }
 
-    public List<T> ItemsSource { get { return this.data; } set { this.Bind(value); } }
+    public List<T>? ItemsSource { get { return this.data; } set { this.Bind(value); } }
 
     public GridKey<T> KeySelector {
         get { return this.source.key; }
@@ -69,10 +69,11 @@ public class DataGrid<T> : DataTableHostBase {
 
     private void InstallDefaultFactory() {
         this.defaultFactory = true;
-        List<T> boundData = this.data;
+        List<T>? boundData = this.data;
         this.source.factory = () => {
-            if (GridReflectHooks.CreateRowSlot != null && boundData != null && boundData.Count > 0 && boundData[0] != null) {
-                object inst = GridReflectHooks.CreateRowSlot((object)boundData[0]);
+            GridReflectCreateRowFn? crFn = GridReflectHooks.CreateRowSlot;
+            if (crFn != null && boundData != null && boundData.Count > 0 && boundData[0] != null) {
+                object? inst = crFn((object)boundData[0]);
                 if (inst != null) { return (T)inst; }
             }
             return null;
@@ -89,8 +90,9 @@ public class DataGrid<T> : DataTableHostBase {
 
     public string ColumnsJsonText() { return ""; }
     public void SetColumnsJsonText(string val) {
-        if (val.Length > 0 && val[0] == 91 && GridReflectHooks.ParseColumnsJsonSlot != null) {
-            this.ApplyParsedColumns(GridReflectHooks.ParseColumnsJsonSlot(val));
+        GridJsonParseColsFn? parseFn = GridReflectHooks.ParseColumnsJsonSlot;
+        if (val.Length > 0 && val[0] == 91 && parseFn != null) {
+            this.ApplyParsedColumns(parseFn(val));
         }
     }
 
@@ -108,8 +110,9 @@ public class DataGrid<T> : DataTableHostBase {
     }
 
     public int Count() {
-        if (this.data == null) { return 0; }
-        return this.data.Count;
+        List<T>? d = this.data;
+        if (d == null) { return 0; }
+        return d.Count;
     }
 
     public void SyncDescs() {

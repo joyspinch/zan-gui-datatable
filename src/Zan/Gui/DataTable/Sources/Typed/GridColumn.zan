@@ -188,8 +188,9 @@ public class GridColumn<T> {
             if (this.truth(row)) { return this.desc.boolTrue; }
             return this.desc.boolFalse;
         }
-        if (row != null && this.desc != null && this.desc.field != null && this.desc.field != "" && GridReflectHooks.RawSlot != null) {
-            return GridReflectHooks.RawSlot((object)row, this.desc);
+        GridReflectRawFn? rawFn = GridReflectHooks.RawSlot;
+        if (row != null && this.desc != null && this.desc.field != null && this.desc.field != "" && rawFn != null) {
+            return rawFn((object)row, this.desc);
         }
         return "";
     }

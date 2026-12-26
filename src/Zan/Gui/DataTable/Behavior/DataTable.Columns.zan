@@ -155,7 +155,7 @@ public partial class DataTable {
         DataTable.ShowAllColumns(st);
         for (int i = 0; i < st.aggMode.Count; i = i + 1) { st.aggMode[i] = 0; }
         st.showSummary = false;
-        List<ColumnCfRule> rules = st.ExistingRules;
+        List<ColumnCfRule>? rules = st.ExistingRules;
         if (rules != null) {
             for (int i = 0; i < rules.Count; i = i + 1) { rules[i].Reset(); }
         }
@@ -602,13 +602,13 @@ public partial class DataTable {
     // 将列宽设为 MeasureColWidth 的测量值；列越界为空操作。
     public static void AutoFitColumn(List<DataColumn> cols, DataSource src,
                               DataTableState st, int col) {
-        App a = st != null && st.ownerControl != null ? st.ownerControl.ResolveApp(null) : App.FrameApp();
+        App a = st != null ? st.ResolveOwnerApp(App.FrameApp()) : App.FrameApp();
         DataTable.AutoFitColumn(a, cols, src, st, col);
     }
     public static void AutoFitColumn(App app, List<DataColumn> cols, DataSource src,
                               DataTableState st, int col) {
         if (col < 0 || col >= st.colWidths.Count) { return; }
-        if (app == null) { app = st != null && st.ownerControl != null ? st.ownerControl.ResolveApp(null) : App.FrameApp(); }
+        if (app == null) { app = st != null ? st.ResolveOwnerApp(App.FrameApp()) : App.FrameApp(); }
         st.colWidths[col] = DataTable.MeasureColWidth(app, cols, src, st, col);
         DataTable.InvalidateView(st);
     }
@@ -616,12 +616,12 @@ public partial class DataTable {
     // 对全部未隐藏列执行自动适配。
     public static void AutoFitAll(List<DataColumn> cols, DataSource src,
                            DataTableState st) {
-        App a = st != null && st.ownerControl != null ? st.ownerControl.ResolveApp(null) : App.FrameApp();
+        App a = st != null ? st.ResolveOwnerApp(App.FrameApp()) : App.FrameApp();
         DataTable.AutoFitAll(a, cols, src, st);
     }
     public static void AutoFitAll(App app, List<DataColumn> cols, DataSource src,
                            DataTableState st) {
-        if (app == null) { app = st != null && st.ownerControl != null ? st.ownerControl.ResolveApp(null) : App.FrameApp(); }
+        if (app == null) { app = st != null ? st.ResolveOwnerApp(App.FrameApp()) : App.FrameApp(); }
         bool changed = false;
         for (int i = 0; i < cols.Count && i < st.colWidths.Count; i = i + 1) {
             if (!st.colHidden[i]) { st.colWidths[i] = DataTable.MeasureColWidth(app, cols, src, st, i); changed = true; }
@@ -630,8 +630,8 @@ public partial class DataTable {
     }
 
     // 每次查询只收集一次非空条件。列缩减后，旧槽位不能访问新数据源。
-    internal static List<int> QuickFilterColumns(List<string> text, int count) {
-        List<int> active = null;
+    internal static List<int>? QuickFilterColumns(List<string> text, int count) {
+        List<int>? active = null;
         if (text == null) { return null; }
         for (int c = 0; c < count && c < text.Count; c++) {
             if (text[c] == null || text[c] == "") { continue; }

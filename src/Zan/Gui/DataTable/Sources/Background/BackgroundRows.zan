@@ -15,14 +15,14 @@ internal class BackgroundRows : DataSource {
         if (this.keyPrefix == "") { return RowKey.Legacy(row); }
         return RowKey.Of(this.keyPrefix + row.ToString());
     }
-    string[] cells;
-    List<DataRow> ragged;
+    string[] cells = new string[0];
+    List<DataRow> ragged = new List<DataRow>();
     private int orderedColumn = -1;
     private bool descending;
     private int searchColumn = -1;
-    private string searchTerm;
+    private string? searchTerm = "";
     private int firstMatch;
-    private List<int> matches;
+    private List<int>? matches = new List<int>();
 
     internal BackgroundRows(List<DataRow> rows) {
         if (rows == null || rows.Count == 0) { return; }
@@ -64,7 +64,8 @@ internal class BackgroundRows : DataSource {
         if (this.cells == null || col < 0 || col >= this.width) { return false; }
         int start = col * this.count;
         bool searchable = job.search.Length > 0 && job.search.Length <= 64;
-        bool reuse = searchable && this.searchColumn == col && DataTable.ContainsCI(job.search, this.searchTerm);
+        string? sterm = this.searchTerm;
+        bool reuse = searchable && this.searchColumn == col && sterm != null && DataTable.ContainsCI(job.search, sterm);
         bool remember = searchable && job.boundary == "" && !job.reverse;
         if (this.orderedColumn == col) {
             // 有序列找到第 513 项即可结束，只能复用首次命中之前已排除的区间。
@@ -72,7 +73,7 @@ internal class BackgroundRows : DataSource {
             job.ScanOrdered(this.cells, start, this.count, this.descending, lower);
         } else {
             bool backward = this.cells[start] > this.cells[start + this.count - 1];
-            List<int> subset = reuse ? this.matches : null;
+            List<int>? subset = reuse ? this.matches : null;
             bool exact = subset != null && job.search == this.searchTerm;
             if (job.ScanColumn(this.cells, start, this.count, backward, subset, remember && !exact, exact)) {
                 this.orderedColumn = col;

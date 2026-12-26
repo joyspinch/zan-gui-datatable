@@ -36,12 +36,14 @@ public class QueryRequestEnvelope {
     // 指纹同 pushed/residual 一致。
     public bool IsValid() {
         if (this.contract == null || !this.contract.IsValid()
-            || this.contract.Pushed() == null || this.contract.Residual() == null
             || this.viewport == null || this.token == null) { return false; }
-        return this.token.QueryText() == this.contract.Pushed().QueryText()
-            && this.token.QueryHash() == this.contract.Pushed().QueryHash()
-            && this.token.QueryText() == this.contract.Residual().QueryText()
-            && this.token.QueryHash() == this.contract.Residual().QueryHash();
+        QueryPlan? pushed_ = this.contract.Pushed();
+        QueryPlan? residual_ = this.contract.Residual();
+        if (pushed_ == null || residual_ == null) { return false; }
+        return this.token.QueryText() == pushed_.QueryText()
+            && this.token.QueryHash() == pushed_.QueryHash()
+            && this.token.QueryText() == residual_.QueryText()
+            && this.token.QueryHash() == residual_.QueryHash();
     }
 
     // canonical JSON：顶层先写请求身份和视口，再写完整 plan 包，

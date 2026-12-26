@@ -8,37 +8,37 @@ namespace Zan.Gui.DataTable;
 // 一次性解析并缓存当前主题下 DataTable 绘制所需的全部 StyleBox，
 // 避免在虚拟滚动行循环与各管道子阶段中重复触发样式表查找与字典哈希计算。
 public class DataTableStyleSnapshot {
-    public StyleBox surface;
-    public StyleBox header;
-    public StyleBox headerHover;
-    public StyleBox icon;
-    public StyleBox iconHover;
-    public StyleBox iconSel;
-    public StyleBox bandHdr;
-    public StyleBox accent;
-    public StyleBox row;
-    public StyleBox rowStriped;
-    public StyleBox rowHover;
-    public StyleBox rowSel;
-    public StyleBox rowSelHover;
-    public StyleBox groupRow;
-    public StyleBox detail;
-    public StyleBox hint;
-    public StyleBox cellBox;
-    public StyleBox cellSecondary;
-    public StyleBox cellLink;
-    public StyleBox markOn;
-    public StyleBox markOff;
-    public StyleBox progressTrack;
-    public StyleBox progressFill;
-    public StyleBox progressFillDone;
-    public StyleBox tag;
-    public StyleBox sparkNeg;
-    public StyleBox footer;
-    public StyleBox scrollbar;
-    public StyleBox scrollbarHover;
-    public StyleBox grid;
-    public StyleBox toast;
+    public StyleBox surface = new StyleBox();
+    public StyleBox header = new StyleBox();
+    public StyleBox headerHover = new StyleBox();
+    public StyleBox icon = new StyleBox();
+    public StyleBox iconHover = new StyleBox();
+    public StyleBox iconSel = new StyleBox();
+    public StyleBox bandHdr = new StyleBox();
+    public StyleBox accent = new StyleBox();
+    public StyleBox row = new StyleBox();
+    public StyleBox rowStriped = new StyleBox();
+    public StyleBox rowHover = new StyleBox();
+    public StyleBox rowSel = new StyleBox();
+    public StyleBox rowSelHover = new StyleBox();
+    public StyleBox groupRow = new StyleBox();
+    public StyleBox detail = new StyleBox();
+    public StyleBox hint = new StyleBox();
+    public StyleBox cellBox = new StyleBox();
+    public StyleBox cellSecondary = new StyleBox();
+    public StyleBox cellLink = new StyleBox();
+    public StyleBox markOn = new StyleBox();
+    public StyleBox markOff = new StyleBox();
+    public StyleBox progressTrack = new StyleBox();
+    public StyleBox progressFill = new StyleBox();
+    public StyleBox progressFillDone = new StyleBox();
+    public StyleBox tag = new StyleBox();
+    public StyleBox sparkNeg = new StyleBox();
+    public StyleBox footer = new StyleBox();
+    public StyleBox scrollbar = new StyleBox();
+    public StyleBox scrollbarHover = new StyleBox();
+    public StyleBox grid = new StyleBox();
+    public StyleBox toast = new StyleBox();
     public int tagColorDefault;
     public int tagColorPrimary;
     public int tagColorInfo;
@@ -106,7 +106,7 @@ public class DataTableStyleSnapshot {
         int dpi = app.HostDpiScale();
         int rsig = app.CurrentStyleRuleSig();
         if ((rsig & 1) != 0) { rsig = rsig ^ (app.CssViewportWidth() * 397) ^ (app.CssViewportHeight() * 17); }
-        DataTableStyleSnapshot hit = st.cachedStyles;
+        DataTableStyleSnapshot? hit = st.cachedStyles;
         if (hit != null
             && st.cachedStylesApp == app
             && st.cachedStylesThemeGen == gen

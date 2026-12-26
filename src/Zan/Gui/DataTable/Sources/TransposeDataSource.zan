@@ -23,10 +23,12 @@ public class TransposeDataSource : DataSource {
     override string CellText(int row, int col) {
         DataTableState s = this.st;
         if (s == null || row < 0 || row >= s.trOrigCols) { return ""; }
-        if (col == 0) { string title = DataTable.ColTitle(s.trOrigColsList, row); return title; }
+        List<DataColumn>? orig = s.trOrigColsList;
+        if (orig == null) { return ""; }
+        if (col == 0) { string title = DataTable.ColTitle(orig, row); return title; }
         int srcRow = col - 1;
         if (srcRow >= s.trRows || this.inner == null) { return ""; }
-        return DataTable.CellTextRouted(s.trOrigColsList, this.inner, srcRow, row);
+        return DataTable.CellTextRouted(orig, this.inner, srcRow, row);
     }
 
     override bool Poll() {

@@ -64,11 +64,11 @@ public class ChildGridDetail : DetailProvider {
 
     // 在详情带内绘制子表格：内缩留边后画表头行与最多
     // maxSlots-1 行斑马纹数据；子行为空时画 "(no records)" 占位。
-    override void Paint(App app, DataSource src, int row,
+    override void Paint(App app, DataSource? src, int row,
                         int x, int y, int w, int h) {
         Canvas c = app.canvas;
         Theme t = app.theme;
-        string masterKey = src.CellText(row, this.masterKeyCol);
+        string masterKey = src != null ? src.CellText(row, this.masterKeyCol) : "";
         DataTable.ChildRowsOf(this.childSrc, this.childKeyCol, masterKey, this.rows);
 
         StyleBox sHeader = Style.Part(app, "datatable", "header", "", "", "",

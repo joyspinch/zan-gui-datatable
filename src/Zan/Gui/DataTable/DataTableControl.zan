@@ -14,11 +14,11 @@ namespace Zan.Gui.DataTable;
 public class DataTableControl : DataTableHostBase {
     public override string Kind() { return "DataTableControl"; }
     public override Control CreateCloneShell() { return new DataTableControl(); }
-    public List<DataColumn> columns;
-    public DataSource source;
-    public DataTableState state;
+    public List<DataColumn> columns = new List<DataColumn>();
+    public DataSource? source;
+    public DataTableState state = new DataTableState();
 
-    public void InitGrid(List<DataColumn> cols, DataSource src, DataTableState st) {
+    public void InitGrid(List<DataColumn>? cols, DataSource? src, DataTableState? st) {
         this.InitControl("datatable");
         DataTable.InstallBuiltinMenus();
         DataTable.InstallPager();
@@ -35,9 +35,9 @@ public class DataTableControl : DataTableHostBase {
 
     public DataTableControl() { this.InitGrid(null, null, null); }
 
-    protected override List<DataColumn> HostColumns() { return this.columns; }
-    protected override DataSource HostSource() { return this.source; }
-    protected override DataTableState HostState() { return this.state; }
+    protected override List<DataColumn>? HostColumns() { return this.columns; }
+    protected override DataSource? HostSource() { return this.source; }
+    protected override DataTableState? HostState() { return this.state; }
 
     public List<DataColumn> Columns { get { return this.columns; } set { this.Bind(value, this.source); } }
 

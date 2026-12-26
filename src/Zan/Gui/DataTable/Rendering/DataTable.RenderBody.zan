@@ -19,6 +19,11 @@ internal struct BodyPaintContext {
     internal DataSource src;
     internal DataTableState st;
     internal DataTableStyleSnapshot ss;
+
+    internal BodyPaintContext(App app, DataTableFrame f, DataTableBodyLayout lay,
+                              List<DataColumn> cols, DataSource src, DataTableState st, DataTableStyleSnapshot ss) {
+        this.app = app; this.f = f; this.lay = lay; this.cols = cols; this.src = src; this.st = st; this.ss = ss;
+    }
     internal bool hasRange;
     internal bool focused;
     internal int focusColor;
@@ -28,7 +33,7 @@ internal struct BodyPaintContext {
     internal int rgC1;
     internal int multiN;
     internal bool clipTextRows;
-    internal object[] frameFormulaExprs;
+    internal object[] frameFormulaExprs = new object[0];
     internal int firstCell;
     internal int endCell;
 }
@@ -44,7 +49,7 @@ public partial class DataTable {
 
     internal static DataTableBodyLayout ComputeBodyLayoutInto(App app, int y, int viewH,
     DataTableFrame f, DataSource src,
-    DataTableState st, DataTableBodyLayout reuseLay) {
+    DataTableState st, DataTableBodyLayout? reuseLay) {
         DataTableBodyLayout lay = reuseLay != null ? reuseLay : new DataTableBodyLayout();
         lay.total = DataTable.DispCount(st);
         lay.summaryH = 0;
@@ -101,7 +106,7 @@ public partial class DataTable {
             GroupAggregateEntry gEntry = col < grp.aggregates.Count ? grp.aggregates[col] : null;
             string value = gEntry != null ? gEntry.text : "";
             double gReal = gEntry != null ? gEntry.realValue : 0.0;
-            if (st.groupReport != null && !st.groupReport.ShowLevel(grp.level)) { value = ""; }
+            if (!st.ShowGroupLevel(grp.level)) { value = ""; }
             if (value.Length == 0) {
                 // 标题只占同一冻结带内连续的空列，不能覆盖小计或穿过冻结线。
                 if (labelBand < 0) { labelBand = cell.band; labelLeft = left; labelRight = right; }
@@ -206,7 +211,7 @@ public partial class DataTable {
         StyleBox sDetail = ss.detail;
         StyleBox sHint = ss.hint;
 
-        BodyPaintContext ctx = new BodyPaintContext();
+        BodyPaintContext ctx = new BodyPaintContext(app, f, lay, cols, src, st, ss);
         ctx.app = app;
         ctx.x = x;
         ctx.y = y;
@@ -221,7 +226,8 @@ public partial class DataTable {
 
         // 归一化的单元格范围边界
         bool hasRange = DataTable.HasRange(st);
-        bool focused = (st.host == null || st.host.IsFocused(app)) && st.openMenu < 0;
+        Control? h = st.host;
+        bool focused = (h == null || h.IsFocused(app)) && st.openMenu < 0;
         int focusColor = focused ? sAccent.BgOr(0) : sHint.FgOr(0);
         int rgR0 = 0;
         int rgR1 = -1;
@@ -238,13 +244,13 @@ public partial class DataTable {
         // 仅对普通文本格按行裁剪。跨行合并、编辑、业务回调和冻结列超宽时保留完整流程。
         bool clipTextRows = DataTable.CanClipTextRows(st, f);
         // 按视口槽位缓存表达式，公式内部仍按原始列号解析依赖。
-        object[] frameFormulaExprs = null;
+        object[] frameFormulaExprs = new object[0];
         for (int slot = 0; slot < viewportColumns.Count; slot++) {
             int col = viewportColumns[slot].column;
             DataColumn column = cols[col];
             if (!DataTable.CanClipTextColumn(column)) { clipTextRows = false; }
             if (column.formula.Length == 0) { continue; }
-            if (frameFormulaExprs == null) {
+            if (frameFormulaExprs.Length == 0) {
                 frameFormulaExprs = new object[viewportColumns.Count];
                 if (st.formulaScratch == null) { st.formulaScratch = new List<double>(); }
             }
@@ -324,7 +330,8 @@ public partial class DataTable {
 
                 string glbl = "";
                 if (st.groupFormatter != null) {
-                    glbl = st.groupFormatter.Format(grp, cols, src);
+                    GroupDisplayFormatter? gf = st.groupFormatter;
+                        if (gf != null) { glbl = gf.Format(grp, cols, src); }
                     if (!DataTableVisualTree.IsCurrentRender(st)) { return; }
                 }
                 DataTable.DrawGroupCells(app, f, st, cols, grp, glbl, gcbX + gcbSz + app.Scale(6),
@@ -356,12 +363,12 @@ public partial class DataTable {
 
                     c.PushClip(dx, clipTop, dw, clipBottom - clipTop);
                     try {
-                        DetailProvider provider = st.detail;
-                        Control dc = DataTableVisualTree.PreparedControl(st, 2, dRow, -1);
+                        DetailProvider? provider = st.detail;
+                        Control? dc = DataTableVisualTree.PreparedControl(st, 2, dRow, -1);
                         if (!DataTableVisualTree.IsCurrentRender(st)) { return; }
                         if (dc != null) {
                             dc.RenderTree(app);
-                        } else { provider.Paint(app, src, dRow, dx, ry, dw, dh); }
+                        } else if (provider != null) { provider.Paint(app, src, dRow, dx, ry, dw, dh); }
                     } finally { c.PopClip(); }
                     if (!DataTableVisualTree.IsCurrentRender(st)) { return; }
                 }
@@ -392,9 +399,10 @@ public partial class DataTable {
             int rowBg = DataTable.RowBackground(st, src, rowIdx, stripeBg,
                 (rSel && rHover ? ss.rowSelHover : sRowSel).BgOr(0), DataTable.LerpColor(stripeBg, sRowHover.BgOr(0), 1, 2), rSel, rHover);
             if (!DataTableVisualTree.IsCurrentRender(st)) { return; }
-            RowStyle rStyle = null;
-            if (st.rowStyleFunc != null) {
-                rStyle = st.rowStyleFunc(src, rowIdx);
+            RowStyle? rStyle = null;
+            RowStyleFunc? rsf = st.rowStyleFunc;
+            if (rsf != null) {
+                rStyle = rsf(src, rowIdx);
                 if (!DataTableVisualTree.IsCurrentRender(st)) { return; }
                 if (rStyle != null && rStyle.bg != 0 && !rSel && !rHover) { rowBg = rStyle.bg; }
             }
@@ -510,7 +518,7 @@ public partial class DataTable {
                     DataTable.PushBandClip(c, frBand, firstDataX, bandX, bandW, rightX,
                     pinnedW, pinnedRW, fry, filterRowH, clipRight);
                 }
-                Control field = DataTableVisualTree.PreparedControl(st, 11, 1, filterColumn.column);
+                Control? field = DataTableVisualTree.PreparedControl(st, 11, 1, filterColumn.column);
                 if (field != null) { field.RenderTree(app); }
             }
             if (frBand >= 0) { c.PopClip(); }
@@ -519,7 +527,7 @@ public partial class DataTable {
     }
 
     private static void RenderBodyCells(ref BodyPaintContext ctx, int r, int rowIdx,
-        bool rowInRange, bool rSel, int rowBg, RowStyle rStyle) {
+        bool rowInRange, bool rSel, int rowBg, RowStyle? rStyle) {
         DataTableStyleSnapshot ss = ctx.ss;
         DataTableState st = ctx.st;
         DataSource src = ctx.src;
@@ -550,7 +558,7 @@ public partial class DataTable {
 
         int oiRow = lay.start + r;
         int ry = lay.bodyTop + r * f.rowH;
-        PreparedCellRow cells = DataTableVisualTree.PreparedCells(st, r, rowIdx);
+        PreparedCellRow? cells = DataTableVisualTree.PreparedCells(st, r, rowIdx);
         int cellCount = cells == null ? ctx.endCell : viewportColumns.Count;
         if (ctx.clipTextRows && cells == null && !c.IsRectInClip(firstDataX, ry, dataViewW, rowH)) { cellCount = 0; }
         int cBand = -1;
@@ -566,9 +574,9 @@ public partial class DataTable {
                     pinnedW, pinnedRW, ry, rowH, clipRight);
                 }
                 int ccl = bodyColumn.x;
-                CellSpan cSpan = null;
+                CellSpan? cSpan = null;
                 if (st.spanProvider != null) {
-                    cSpan = st.spanProvider.GetSpan(src, rowIdx, cc);
+                    CellSpanProvider? sp = st.spanProvider; if (sp != null) { cSpan = sp.GetSpan(src, rowIdx, cc); }
                     if (!DataTableVisualTree.IsCurrentRender(st)) { return; }
                 }
                 if (cSpan != null && cSpan.IsCovered()) { continue; }
@@ -607,7 +615,7 @@ public partial class DataTable {
                 }
 
                 bool painted = false;
-                CellWidgetProvider wp = (cols != null && cc < cols.Count) ? cols[cc].widgetProvider : null;
+                CellWidgetProvider? wp = (cols != null && cc < cols.Count) ? cols[cc].widgetProvider : null;
                 if (wp == null && st != null) { wp = st.cellWidgets; }
                 if (wp != null && cells != null) {
                     c.PushClip(ccl, ry, drawCw, drawRowH);
@@ -621,13 +629,14 @@ public partial class DataTable {
                 int painter = cells == null ? 0 : cells.Painter(coi);
                 if (!painted && painter == 1 && st.styler != null) {
                     c.PushClip(ccl, ry, drawCw, drawRowH);
-                    try { st.styler.PaintCell(app, src, rowIdx, cc, ccl, ry, drawCw, drawRowH); }
+                    CellStyler? sty = st.styler;
+                                try { if (sty != null) { sty.PaintCell(app, src, rowIdx, cc, ccl, ry, drawCw, drawRowH); } }
                     finally { c.PopClip(); }
                     painted = true;
                     if (!DataTableVisualTree.IsCurrentRender(st)) { return; }
                 }
                 if (!painted && painter == 2) {
-                    CellRenderer cr = cols[cc].renderer;
+                    CellRenderer? cr = cols[cc].renderer;
                     if (cr == null) { cr = st.cellRenderer; }
                     if (cr != null) {
                         c.PushClip(ccl, ry, drawCw, drawRowH);
@@ -646,7 +655,7 @@ public partial class DataTable {
                     }
                     string cellText = src.CellText(rowIdx, cc);
                     if (!DataTableVisualTree.IsCurrentRender(st)) { return; }
-                    if (ctx.frameFormulaExprs != null && ctx.frameFormulaExprs[coi] != null && cols[cc].formula.Length > 0) {
+                    if (ctx.frameFormulaExprs.Length > coi && ctx.frameFormulaExprs[coi] != null && cols[cc].formula.Length > 0) {
                         cellText = DataTable.RunFormulaTextScratch(ctx.frameFormulaExprs[coi], cols[cc], src, rowIdx, st.formulaScratch);
                         if (!DataTableVisualTree.IsCurrentRender(st)) { return; }
                     }
@@ -838,19 +847,19 @@ public partial class DataTable {
             bool oloading = more && rowCount == 0;
 
             if (oloading && st.loadingWidget != null) {
-                Control overlay = st.loadingWidget;
+                Control? overlay = st.loadingWidget;
                 if (st.visualTree != null && DataTableVisualTree.PreparedControl(st, 3, -1, -1) != overlay) { return; }
                 c.PushClip(firstDataX, bodyTop, dataViewW, bodyH);
                 try {
-                    overlay.RenderTree(app);
+                    if (overlay != null) { overlay.RenderTree(app); }
                 } finally { c.PopClip(); }
                 if (!DataTableVisualTree.IsCurrentRender(st)) { return; }
             } else if (!oloading && st.emptyWidget != null) {
-                Control overlay = st.emptyWidget;
+                Control? overlay = st.emptyWidget;
                 if (st.visualTree != null && DataTableVisualTree.PreparedControl(st, 3, -1, -1) != overlay) { return; }
                 c.PushClip(firstDataX, bodyTop, dataViewW, bodyH);
                 try {
-                    overlay.RenderTree(app);
+                    if (overlay != null) { overlay.RenderTree(app); }
                 } finally { c.PopClip(); }
                 if (!DataTableVisualTree.IsCurrentRender(st)) { return; }
             } else {
@@ -872,7 +881,7 @@ public partial class DataTable {
             int hc1 = DataTable.MaxI(st.rangeC0, st.rangeC1);
             if (hc1 >= 0 && hc1 < st.dispW.Count && hr1 >= start && hr1 < start + r) {
                 int hy = bodyTop + (hr1 - start + 1) * rowH;
-                FrameColumn handle = f.ColumnFor(hc1);
+                FrameColumn? handle = f.ColumnFor(hc1);
                 if (handle != null) {
                     int fhBand = handle.band;
                     int fhClipL = f.BandClipLeft(fhBand);
@@ -943,16 +952,17 @@ public partial class DataTable {
         }
 
         // The editor was mounted and arranged during preparation.
-        if (st.inputControls != null && st.inputControls.editor != null) {
-            st.inputControls.editor.RenderTree(app);
-            for (int i = 0; i < st.inputControls.editorButtons.Count; i = i + 1) {
-                DataTableInputRegion button = st.inputControls.editorButtons[i];
+        DataTableInputControls? icBody = st.inputControls;
+        if (icBody != null && icBody.editor != null) {
+            Control? edCtrl = icBody.editor; if (edCtrl != null) { edCtrl.RenderTree(app); }
+            for (int i = 0; i < icBody.editorButtons.Count; i = i + 1) {
+                DataTableInputRegion button = icBody.editorButtons[i];
                 if (st.activeDetails.Contains(button)) { button.RenderTree(app); }
             }
         }
         // 编辑校验失败提示气泡（紧贴激活编辑格下方，越界时折到上方）。
         if (st.editing && st.editError != null && st.editError.Length > 0) {
-            Rect edRect = DataTable.EditorRect(f, lay, cols, st);
+            Rect? edRect = DataTable.EditorRect(f, lay, cols, st);
             if (edRect != null) {
                 int errFs = Style.FontFallback(app, "small");
                 int padH = app.Scale(8);

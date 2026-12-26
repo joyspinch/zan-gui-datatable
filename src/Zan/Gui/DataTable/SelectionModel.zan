@@ -198,9 +198,9 @@ public class SelectionModel {
 
     // 从 ToJson 文本恢复；文本为空或非对象返回 null。
     // all=true 时只保留排除表，否则只保留显式集。
-    public static SelectionModel FromJson(string text) {
+    public static SelectionModel? FromJson(string text) {
         if (text == null || text.Length == 0) { return null; }
-        JsonDoc doc = null;
+        JsonDoc? doc = null;
         try {
             doc = JsonDoc.Parse(text);
         } catch (Exception ex) { return null; }
@@ -238,7 +238,7 @@ public class SelectionModel {
     }
 
     // 从 JsonValue 节点直接恢复，避免二次序列化与字符串解析开销。
-    public static SelectionModel FromJsonValue(JsonValue root) {
+    public static SelectionModel? FromJsonValue(JsonValue root) {
         if (root == null || !root.IsObject()) { return null; }
         int mode = root.Int("mode", SelectionMode.Row);
         SelectionModel result = new SelectionModel(mode);

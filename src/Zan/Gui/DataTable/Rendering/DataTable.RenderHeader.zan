@@ -178,7 +178,7 @@ public partial class DataTable {
             HeaderBandCell cell = st.bandCells[i];
             cell.caption.RenderTree(app);
             if (!DataTableVisualTree.IsCurrentRender(st)) { return; }
-            if (cell.toggle) { cell.arrow.RenderTree(app); }
+            if (cell.toggle) { Control? arr = cell.arrow; if (arr != null) { arr.RenderTree(app); } }
             if (!DataTableVisualTree.IsCurrentRender(st)) { return; }
         }
 

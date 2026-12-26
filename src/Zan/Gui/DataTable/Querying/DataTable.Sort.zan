@@ -30,7 +30,7 @@ public partial class DataTable {
                              int stripeBg, int activeBg, int hoverBg,
                              bool sel, bool hover) {
         int custom = 0;
-        if (st.styler != null) { custom = st.styler.RowBg(src, row); }
+        CellStyler? sty = st.styler; if (sty != null) { custom = sty.RowBg(src, row); }
         if (custom == 0) {
             if (sel) { return activeBg; }
             if (hover) { return hoverBg; }
@@ -43,16 +43,16 @@ public partial class DataTable {
 
     // 单个单元格的背景，0 则露出行背景。
     public static int CellBackground(DataTableState st, DataSource src, int row, int col) {
-        if (st.styler == null) { return 0; }
-        return st.styler.CellBg(src, row, col);
+        CellStyler? sty = st.styler; if (sty == null) { return 0; }
+        return sty.CellBg(src, row, col);
     }
 
     // 单个单元格的文本颜色，0 用主题默认色。单元格级颜色
     // 覆盖行级颜色；行级颜色应用于所有未设颜色的单元格。
     public static int CellForeground(DataTableState st, DataSource src, int row, int col) {
-        if (st.styler == null) { return 0; }
-        int fg = st.styler.CellFg(src, row, col);
-        if (fg == 0) { fg = st.styler.RowFg(src, row); }
+        CellStyler? sty = st.styler; if (sty == null) { return 0; }
+        int fg = sty.CellFg(src, row, col);
+        if (fg == 0) { fg = sty.RowFg(src, row); }
         return fg;
     }
 
@@ -66,7 +66,7 @@ public partial class DataTable {
 
     // `kind` 选择装饰后的键数组：0 字符串、1 int、2 实数。
     public static void MergeKeyed(int kind, int dir,
-                           List<int> order, List<int> nkey, List<string> skey, List<double> rkey,
+                           List<int> order, List<int> nkey, List<string>? skey, List<double>? rkey,
                            int lo, int mid, int hi,
                            List<int> otmp, List<int> ntmp, List<string> stmp, List<double> rtmp) {
         DataTableSortHelper.MergeKeyed(kind, dir, order, nkey, skey, rkey, lo, mid, hi, otmp, ntmp, stmp, rtmp);
@@ -196,7 +196,7 @@ public partial class DataTable {
     }
 
     internal static void SortOrderByColCore(DataTableState st, List<DataColumn> cols, DataSource src,
-                                            int sc, int dir, QueryRequestToken token) {
+                                            int sc, int dir, QueryRequestToken? token) {
         int n = st.order.Count;
         if (n < 2) { return; }
         if (sc < 0 || sc >= cols.Count) { return; }
@@ -209,10 +209,10 @@ public partial class DataTable {
         int kind = cfSort ? 1 : (fcol ? 2 : DataTableSortHelper.KeyKind(column));
         bool mixed = !cfSort && !fcol && !column.isBool && (column.numeric || column.isDate) && TableValue.Mixed(column, src);
         if (mixed) { kind = 2; }
-        List<int> other = null;
-        List<int> blanks = null;
+        List<int>? other = null;
+        List<int>? blanks = null;
         bool grouping = mixed && st.groupCols.Contains(sc);
-        List<string> labels = null;
+        List<string>? labels = null;
 
         // 装饰：为每个可见行提取一次排序键（O(n)），
         // 使比较只是简单的 int/double/string 比较，而非

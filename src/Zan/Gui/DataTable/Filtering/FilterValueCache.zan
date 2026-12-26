@@ -6,10 +6,10 @@ namespace Zan.Gui.DataTable.Filtering;
 
 // 本次菜单内保留一组完整结果用于缩小搜索。分页列额外保留空搜索首页，仅用于清空。
 internal class FilterValueCache {
-    private weak DataSource source;
+    private weak DataSource? source;
     private int column;
     private int revision;
-    private string term;
+    private string term = "";
     private List<string> items = new List<string>();
 
     internal static void Remember(DataTableState st, DataSource src, BackgroundValuesJob job) {
@@ -33,8 +33,9 @@ internal class FilterValueCache {
 
     internal static bool TrySearch(DataTableState st, DataSource src) {
         bool restorePage = st.searchText == "" && st.menuFirstPage != null;
-        FilterValueCache cache = restorePage ? st.menuFirstPage : st.menuCache;
-        if (cache == null || cache.source != src || cache.column != st.openMenu || cache.revision != st.queryRevision
+        FilterValueCache? cache = restorePage ? st.menuFirstPage : st.menuCache;
+        if (cache == null) { return false; }
+        if (cache.source != src || cache.column != st.openMenu || cache.revision != st.queryRevision
             || st.menuLoading || st.menuFailed || st.searchText.Length > 64
             || !DataTable.ContainsCI(st.searchText, cache.term)) { return false; }
         List<string> matches = new List<string>();

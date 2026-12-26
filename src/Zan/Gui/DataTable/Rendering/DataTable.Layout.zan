@@ -31,26 +31,27 @@ public partial class DataTable {
     }
 
     // 采用国际通用标准协议 MessagePack 导出紧凑二进制字节流（彻底消除 JSON 字符串臃肿与 GC 浪费）：
-    public static byte[] SaveLayoutMsgPack(DataTableState st, List<DataColumn> cols) {
+    public static byte[] SaveLayoutMsgPack(DataTableState? st, List<DataColumn>? cols) {
+        if (st == null || cols == null) { return MsgPack.Pack(JsonValue.NewObject()); }
         JsonValue root = DataTable.BuildLayoutTree(st, cols);
         return MsgPack.Pack(root);
     }
 
     // 从标准 MessagePack 紧凑二进制字节流极速恢复视图状态（亚微秒级解析）：
-    public static bool LoadLayoutMsgPack(DataTableState st, List<DataColumn> cols, byte[] bytes) {
-        if (bytes == null || bytes.Length == 0) { return false; }
+    public static bool LoadLayoutMsgPack(DataTableState? st, List<DataColumn>? cols, byte[] bytes) {
+        if (st == null || cols == null || bytes == null || bytes.Length == 0) { return false; }
         JsonValue root = MsgPack.Unpack(bytes);
         return DataTable.ApplyLayoutTree(st, cols, root);
     }
 
     // 导出为超紧凑单行令牌（基于 MessagePack 二进制的 Base64 编码，体积仅为 JSON 的一小部分，适合存单行配置/数据库普通字段）：
-    public static string SaveLayoutToken(DataTableState st, List<DataColumn> cols) {
+    public static string SaveLayoutToken(DataTableState? st, List<DataColumn>? cols) {
         byte[] b = DataTable.SaveLayoutMsgPack(st, cols);
         return Convert.ToBase64String(b);
     }
 
     // 从超紧凑单行令牌恢复视图状态：
-    public static bool LoadLayoutToken(DataTableState st, List<DataColumn> cols, string token) {
+    public static bool LoadLayoutToken(DataTableState? st, List<DataColumn>? cols, string token) {
         if (token == null || token.Length == 0) { return false; }
         byte[]? b = Convert.FromBase64String(token);
         if (b == null) { return false; }
@@ -106,12 +107,12 @@ public partial class DataTable {
                     c.Put("frow", JsonValue.NewStr(st.filterRowText[i]));
                 }
                 if (i < st.filters.Count) {
-                    JsonValue fj = DataTable.FilterToJson(st.filters[i]);
+                    JsonValue? fj = DataTable.FilterToJson(st.filters[i]);
                     if (fj != null) { c.Put("filter", fj); }
                 }
-                List<ColumnCfRule> rules = st.ExistingRules;
+                List<ColumnCfRule>? rules = st.ExistingRules;
                 if (rules != null && i < rules.Count && (rules[i].mode != 0 || rules[i].off)) {
-                    JsonValue cfj = DataTable.CfRuleToJson(rules[i], "");
+                    JsonValue? cfj = DataTable.CfRuleToJson(rules[i], "");
                     if (cfj != null) { c.Put("cf", cfj); }
                 }
                 arr.Append(c);
@@ -124,7 +125,7 @@ public partial class DataTable {
             for (int erIdx = 0; erIdx < st.cfExtraRules.Count; erIdx = erIdx + 1) {
                 ColumnCfRule er = st.cfExtraRules[erIdx];
                 if (er != null && !er.off && er.mode != 0 && er.column >= 0 && er.column < cols.Count && cols[er.column].field.Length > 0) {
-                    JsonValue ej = DataTable.CfRuleToJson(er, cols[er.column].field);
+                    JsonValue? ej = DataTable.CfRuleToJson(er, cols[er.column].field);
                     if (ej != null) { cfx.Append(ej); }
                 }
             }
@@ -207,7 +208,7 @@ public partial class DataTable {
 
     // 序列化某列的筛选器；没有活动阶段时返回 null——
     // 未筛选的列不向布局贡献内容。
-    public static JsonValue FilterToJson(ColFilter f) {
+    public static JsonValue? FilterToJson(ColFilter f) {
         if (!f.Active()) { return null; }
         JsonValue o = JsonValue.NewObject();
         if (f.hidden.Count > 0) {
@@ -292,7 +293,7 @@ public partial class DataTable {
 
     // 逐列状态：宽度 / 隐藏 / 冻结 / 聚合 / 筛选行 / 筛选器 / 条件格式。
     public static void LoadColumnState(DataTableState st, List<DataColumn> cols, JsonValue root) {
-        List<ColumnCfRule> existingRules = st.ExistingRules;
+        List<ColumnCfRule>? existingRules = st.ExistingRules;
         if (existingRules != null) {
             for (int k = 0; k < existingRules.Count; k = k + 1) { existingRules[k].Reset(); }
         }
@@ -331,7 +332,7 @@ public partial class DataTable {
         }
     }
 
-    public static JsonValue CfRuleToJson(ColumnCfRule r, string fieldName) {
+    public static JsonValue? CfRuleToJson(ColumnCfRule r, string fieldName) {
         if (r == null || (r.mode == 0 && !r.off)) { return null; }
         JsonValue o = JsonValue.NewObject();
         if (fieldName != null && fieldName.Length > 0) { o.Put("field", JsonValue.NewStr(fieldName)); }
@@ -546,7 +547,7 @@ public partial class DataTable {
     public static void LoadSelection(DataTableState st, JsonValue root) {
         JsonValue sel = root.Get("selection");
         if (sel == null || !sel.IsObject()) { return; }
-        SelectionModel model = SelectionModel.FromJsonValue(sel);
+        SelectionModel? model = SelectionModel.FromJsonValue(sel);
         if (model == null) { return; }
         DataTable.SetSelectionModel(st, model);
         st.selectionModelAuthoritative = true;

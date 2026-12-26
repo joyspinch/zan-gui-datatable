@@ -30,12 +30,13 @@ public partial class DataTable {
         st.editError = "";
         st.editRejected = false;
 
-        CellEditor ed = c.editor;
+        CellEditor? ed = c.editor;
         if (ed == null) { ed = st.cellEditor; }
         st.activeEditor = ed;
         if (ed != null) {
-            App editorApp = st.ownerControl != null ? st.ownerControl.App : null;
-            Control ctl = ed.CreateWidget(editorApp, st, c);
+            Control? oc = st.ownerControl;
+        App? editorApp = oc != null ? oc.App : null;
+            Control? ctl = ed.CreateWidget(editorApp, st, c);
             st.activeEditorWidget = ctl;
             ed.BeginEdit(ctl, st.editBuf, c);
         }
@@ -164,9 +165,10 @@ public partial class DataTable {
     // 关闭编辑器并丢弃未提交的缓冲区，同时收起弹层、
     // 清空错误与拒绝标记。
     public static void CancelEdit(DataTableState st) {
-        if (st.activeEditorWidget != null) {
-            CellEditor ed = st.activeEditor != null ? st.activeEditor : st.cellEditor;
-            if (ed != null) { ed.EndEdit(st.activeEditorWidget); }
+        Control? aew = st.activeEditorWidget;
+        if (aew != null) {
+            CellEditor? ed = st.activeEditor != null ? st.activeEditor : st.cellEditor;
+            if (ed != null) { ed.EndEdit(aew); }
             st.activeEditorWidget = null;
         }
         st.activeEditor = null;
@@ -196,7 +198,7 @@ public partial class DataTable {
         st.hitRow = row;
         st.hitCol = col;
         st.dirty = true;
-        st.CellEdit.Raise(st.host);
+        st.RaiseEvent(st.CellEdit);
     }
 
     // 校验缓冲区并写回行。值必须通过
@@ -211,9 +213,10 @@ public partial class DataTable {
         if (rr < 0 || rr >= src.RowCount() || cc < 0 || cc >= cols.Count) { DataTable.CancelEdit(st); return; }
         DataColumn c = cols[cc];
 
-        CellEditor ed = c.editor;
+        CellEditor? ed = c.editor;
         if (ed == null) { ed = st.cellEditor; }
-        if (ed != null && st.activeEditorWidget != null) { st.editBuf = ed.GetValue(st.activeEditorWidget, c); }
+        Control? aew = st.activeEditorWidget;
+        if (ed != null && aew != null) { st.editBuf = ed.GetValue(aew, c); }
 
         // 严格下拉框提交高亮项而非输入的
         // 前缀，因此从列表选"Ship"会存储"Shipping"。
@@ -231,9 +234,10 @@ public partial class DataTable {
             st.editVal = src.CellEditText(rr, cc);
             st.hitRow = rr;
             st.hitCol = cc;
-            st.CellEdit.Raise(st.host);
+            st.RaiseEvent(st.CellEdit);
         }
-        if (ed != null && st.activeEditorWidget != null) { ed.EndEdit(st.activeEditorWidget); st.activeEditorWidget = null; }
+        Control? aew2 = st.activeEditorWidget;
+        if (ed != null && aew2 != null) { ed.EndEdit(aew2); st.activeEditorWidget = null; }
         st.activeEditor = null;
         st.editing = false;
         st.editRow = -1;

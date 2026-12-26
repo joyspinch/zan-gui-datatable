@@ -46,12 +46,13 @@ public partial class DataTable {
                 DataTable.SortStr(st.menuVals);
             }
         }
-        if (st.menuRange != null) {
+        FilterRange? mr = st.menuRange;
+        if (mr != null) {
             // 小表复用候选值。已筛选的内存表从原始列恢复两端，重新打开仍可扩大范围。
             if (st.filters[col].Active() && ((src as RowListSource) != null || virtualSource != null)) {
                 int count = src.RowCount();
-                for (int r = 0; r < count; r++) { st.menuRange.Add(DataTable.CellTextRouted(cols, src, r, col)); }
-            } else { foreach (string item in st.menuVals) { st.menuRange.Add(item); } }
+                for (int r = 0; r < count; r++) { mr.Add(DataTable.CellTextRouted(cols, src, r, col)); }
+            } else { foreach (string item in st.menuVals) { mr.Add(item); } }
         }
         st.menuMatched = st.menuVals;
         st.menuSearchCache = "";
@@ -60,8 +61,9 @@ public partial class DataTable {
     // 自定义表头面板也可以读取跨分页的范围。端点保留原列文本及单位。
     public static bool TryMenuRange(DataTableState st, out string low, out string high) {
         low = ""; high = "";
-        if (st == null || st.openMenu < 0 || st.menuRange == null || !st.menuRange.ready) { return false; }
-        low = st.menuRange.lowText; high = st.menuRange.highText;
+        FilterRange? mr = st != null ? st.menuRange : null;
+        if (st == null || st.openMenu < 0 || mr == null || !mr.ready) { return false; }
+        low = mr.lowText; high = mr.highText;
         return true;
     }
 

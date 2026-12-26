@@ -19,8 +19,9 @@ public class CardDetailProvider : DetailProvider {
 
     override int Slots(DataSource src, int row) { return this.slotCount; }
 
-    override void Paint(App app, DataSource src, int row,
+    override void Paint(App app, DataSource? src, int row,
                        int x, int y, int w, int h) {
+        if (src == null) { return; }
         Canvas c = app.canvas;
         int fs = Style.FontFallback(app, "small");
         int pad = app.Scale(12);

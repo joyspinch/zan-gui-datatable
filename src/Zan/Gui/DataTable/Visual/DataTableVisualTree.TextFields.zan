@@ -10,7 +10,10 @@ namespace Zan.Gui.DataTable.Visual;
 internal partial class DataTableVisualTree {
     private DataTableTextField TextField(App app, DataTableState st, int field, int column,
     string value, int x, int y, int w, int h) {
-        DataTableTextField input = st.inputControls.TextInput(field, column);
+        DataTableInputControls? ic = st.inputControls;
+        DataTableInputControls controls = ic != null ? ic : new DataTableInputControls();
+        if (ic == null) { st.inputControls = controls; }
+        DataTableTextField input = controls.TextInput(field, column);
         input.tree = this; input.state = st; input.field = field; input.column = column; input.Sync(value);
         DataTableVisualTree.LayoutControl(app, st, input, 11, field, column, x, y, w, h);
         return input;
@@ -54,7 +57,7 @@ internal partial class DataTableVisualTree {
             }
         }
         if (st.editing && st.activeEditorWidget == null) {
-            Rect rect = DataTable.EditorRect(f, lay, cols, st);
+            Rect? rect = DataTable.EditorRect(f, lay, cols, st);
             if (rect != null) {
                 DataColumn col = cols[st.editCol];
                 int buttons = col.editorKind == 3 ? app.Scale(34)
@@ -71,13 +74,14 @@ internal partial class DataTableVisualTree {
                     this.Region(app, st, "editpopup", 28, -1, st.editCol, rect.x + rect.width - buttons,
                     rect.y, buttons, rect.height);
                 }
-                st.inputControls.editor = DataTableVisualTree.PreparedControl(st, 11, 3, st.editCol);
+                DataTableInputControls? icEd = st.inputControls;
+                if (icEd != null) { icEd.editor = DataTableVisualTree.PreparedControl(st, 11, 3, st.editCol); }
             }
         }
     }
 
     private void PrepareTextFocus(App app, DataTableState st) {
-        Control target = null;
+        Control? target = null;
         if (st.editing && st.editorFocusPending && st.activeEditorWidget != null) {
             target = st.activeEditorWidget;
         } else {
@@ -95,14 +99,14 @@ internal partial class DataTableVisualTree {
     }
 
     internal void TextChanged(DataTableTextField field) {
-        DataTableInputContext context = this.InputContext();
+        DataTableInputContext? context = this.InputContext();
         if (context == null) { return; }
         DataTableState st = context.state; string text = field.GetText();
         if (field.field == 1) {
             if (!st.showFilterRow || field.column < 0 || field.column >= st.filterRowText.Count
                     || st.filterRowText[field.column] == text) { return; }
             st.filterRowText[field.column] = text;
-            DataTable.InvalidateQuery(st); st.FilterChanged.Raise(st.host);
+            DataTable.InvalidateQuery(st); st.RaiseEvent(st.FilterChanged);
         } else if (field.field == 2) {
             st.findBuf = text; st.findCur = text.Length;
             DataTable.StartFind(st);
@@ -114,7 +118,7 @@ internal partial class DataTableVisualTree {
     }
 
     internal bool TextKey(DataTableTextField field, RoutedEventArgs e) {
-        DataTableInputContext context = this.InputContext();
+        DataTableInputContext? context = this.InputContext();
         if (context == null) { return false; }
         DataTableState st = context.state;
         // 编辑态下拉/日历弹层展开时，转发 Up/Down/PageUp/PageDown 以驱动选项与日期导航。
@@ -157,7 +161,7 @@ internal partial class DataTableVisualTree {
                     || field.column >= st.filterRowText.Count) { return false; }
             if (e.keyCode == 27 && st.filterRowText[field.column] != "") {
                 field.Sync(""); st.filterRowText[field.column] = "";
-                DataTable.InvalidateQuery(st); st.FilterChanged.Raise(st.host);
+                DataTable.InvalidateQuery(st); st.RaiseEvent(st.FilterChanged);
             } else {
                 st.filterRowFocusCol = -1;
                 if (owner != null) { owner.Focus(); }

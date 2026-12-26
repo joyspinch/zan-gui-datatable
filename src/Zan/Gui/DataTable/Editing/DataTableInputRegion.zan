@@ -8,13 +8,13 @@ namespace Zan.Gui.DataTable.Editing;
 // Persistent input endpoint. Painting belongs to the table; routing belongs to this child.
 internal class DataTableInputRegion : Control {
     public override string Kind() { return "DataTableInputRegion"; }
-    internal string key;
+    internal string key = "";
     internal int action;
     internal int row;
     internal int column;
     internal string path = "";
-    internal weak DataTableVisualTree tree;
-    internal weak DataTableState state;
+    internal weak DataTableVisualTree? tree;
+    internal weak DataTableState? state;
 
     public override int InputFocusCapabilities() { return 0; }
     public override string ResolveLazyA11yLabel() {
@@ -32,7 +32,7 @@ internal class DataTableInputRegion : Control {
     }
     public override void OnRoutedEvent(RoutedEventArgs e) {
         base.OnRoutedEvent(e);
-        DataTableVisualTree current = this.tree;
+        DataTableVisualTree? current = this.tree;
         if (current == null || !e.GestureRouteCurrent()) { return; }
         current.RouteRegion(this, e);
     }

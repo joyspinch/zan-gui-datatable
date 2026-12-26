@@ -12,16 +12,16 @@ public class GridCellTemplateProvider<T> : CellWidgetProvider {
 
     public GridCellTemplateProvider(GridTemplate<T> fn) { this.builder = fn; this.pool = new Dictionary<string, Control>(); }
 
-    override Control Provide(App app, DataSource src, int row, int col,
+    override Control? Provide(App app, DataSource src, int row, int col,
                              int x, int y, int w, int h) {
         if (this.builder == null || src == null || !(src is GridSource<T>)) { return null; }
         GridSource<T> gs = (GridSource<T>)src;
         if (!gs.Row(row)) { return null; }
         T item = gs.data[row];
-        RowKey rk = src.GetRowKey(row);
-        if (rk == null) { rk = RowKey.Legacy(row); }
+        RowKey? rkRaw = src.GetRowKey(row);
+        RowKey rk = rkRaw != null ? rkRaw : RowKey.Legacy(row);
         string k = rk.Canonical() + ":" + Convert.ToString(col);
-        Control cached = null;
+        Control cached;
         if (this.pool.TryGetValue(k, out cached) && cached != null) {
             cached.DataContext = item;
             return cached;

@@ -56,7 +56,7 @@ public partial class DataTable {
             DataTable.MoveCursor(st, src, nextSlot, nextCol, false);
             DataTable.ScrollSlotIntoView(st, nextSlot, visRows);
             if (isTab) { frame.RevealColumn(st, nextCol); }
-            st.CellClick.Raise(st.host);
+            st.RaiseEvent(st.CellClick);
         }
     }
 
@@ -224,7 +224,7 @@ public partial class DataTable {
                     st.editBuf = ch;
                     st.editCur = ch.Length;
                     if (st.activeEditorWidget != null) {
-                        CellEditor activeEd = cols[st.hitCol].editor;
+                        CellEditor? activeEd = cols[st.hitCol].editor;
                         if (activeEd == null) { activeEd = st.cellEditor; }
                         if (activeEd != null) { activeEd.BeginEdit(st.activeEditorWidget, ch, cols[st.hitCol]); }
                     }
@@ -279,7 +279,7 @@ public partial class DataTable {
                     st.hitOrder = ptrOi;
                     st.hitRow = DataTable.DispRowOf(st, ptrOi);
                     st.hitCol = ptrCol;
-                    st.CellClick.Raise(st.host);
+                    st.RaiseEvent(st.CellClick);
                     app.RequestRedraw();
                 } else if (DataTable.IsWidgetCol(cols, ptrCol)) {
                     app.RequestRedraw();
@@ -296,7 +296,7 @@ public partial class DataTable {
                         if (DataTable.HasMulti(st)) { DataTable.ClearMulti(st); }
                         if (!extend && st.showSelect && DataTable.AnyRowSelected(st, src)) {
                             DataTable.SelectAllRows(st, src, false);
-                            st.SelectionChanged.Raise(st.host);
+                            st.RaiseEvent(st.SelectionChanged);
                         }
                     }
                     st.rangeR0 = extend ? st.selAnchor : ptrOi;
@@ -311,7 +311,7 @@ public partial class DataTable {
                     st.hitRow = DataTable.DispRowOf(st, ptrOi);
                     st.hitCol = ptrCol;
 
-                    st.CellClick.Raise(st.host);
+                    st.RaiseEvent(st.CellClick);
                     app.RequestRedraw();
                 }
             }
@@ -343,7 +343,7 @@ public partial class DataTable {
                 DataTable.SelectRowSpan(st, src, st.selAnchor, ptrOi);
                 st.hitOrder = ptrOi;
                 st.hitRow = DataTable.DispRowOf(st, ptrOi);
-                st.SelectionChanged.Raise(st.host);
+                st.RaiseEvent(st.SelectionChanged);
                 app.RequestRedraw();
             }
             if (st.rangeDrag && ptrOi >= 0) {
@@ -411,8 +411,8 @@ public partial class DataTable {
             st.hitOrder = ptrOi;
             st.hitRow = DataTable.DispRowOf(st, ptrOi);
             st.hitCol = ptrCol;
-            st.RowDoubleClick.Raise(st.host);
-            st.CellDoubleClick.Raise(st.host);
+            st.RaiseEvent(st.RowDoubleClick);
+            st.RaiseEvent(st.CellDoubleClick);
         }
     }
 }

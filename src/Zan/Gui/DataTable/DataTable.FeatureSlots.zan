@@ -39,9 +39,9 @@ internal delegate void DataTableDrawCellSparklineFn(App app, DataColumn col, str
 
 // Pack C: 条件格式引擎
 internal class DataTableCfCellCtx {
-    public App app;
-    public DataColumn col;
-    public string val;
+    public App? app;
+    public DataColumn? col;
+    public string val = "";
     public int cx;
     public int cy;
     public int cw;
@@ -50,12 +50,12 @@ internal class DataTableCfCellCtx {
     public double cfHi;
     public int rowIdx;
     public int cc;
-    public DataTableState st;
-    public DataSource src;
+    public DataTableState? st;
+    public DataSource? src;
     public int fs;
     public int pad;
     public int innerW;
-    public DataTableStyleSnapshot styles;
+    public DataTableStyleSnapshot? styles;
     public bool isDarkTheme;
     public int cfText;
     public bool bold;
@@ -98,7 +98,7 @@ internal delegate bool DataTableFormulaTryRealFn(List<DataColumn> cols, DataSour
 internal delegate void DataTableDropFormulaFn(List<DataColumn> cols);
 
 // Pack E: 筛选芯片条（FilterStrip）
-internal delegate object DataTableFilterStripPrepareFn(object strip, App app, DataTableState st,
+internal delegate object DataTableFilterStripPrepareFn(object? strip, App app, DataTableState st,
     DataTableFrame frame, List<DataColumn> cols, List<FilterChip> chips,
     int left, int y, int right, int height, bool panel);
 internal delegate int DataTableFilterStripRenderFn(object strip, App app, DataTableState st);
@@ -106,7 +106,7 @@ internal delegate bool DataTableFilterStripEmptyFn(object strip);
 
 // Pack F: 增量轮询单元格排序/分组（PolledOrder / PolledGroups）
 internal delegate bool DataTableTryPollCellsFn(DataTableHostBase host, App owner,
-    DataTableVisualTree visualTree, List<DataColumn> cols, DataSource hostSrc,
+    DataTableVisualTree? visualTree, List<DataColumn> cols, DataSource hostSrc,
     DataTableState hostSt, DataTableState st, DataSource src);
 
 public partial class DataTable {
@@ -244,13 +244,13 @@ public partial class DataTable {
     }
 
     internal static void RunDrawCellImage(App app, string val, int cx, int cy, int cw, int rowH,
-    int pad, DataTableStyleSnapshot styles) {
+    int pad, DataTableStyleSnapshot? styles) {
         DataTableDrawCellImageFn fn = DataTable.sDrawCellImage;
         if (fn != null) { fn(app, val, cx, cy, cw, rowH, pad, styles); }
     }
 
     internal static void RunDrawCellSparkline(App app, DataColumn col, string val, int cx, int cy, int rowH,
-    int pad, int innerW, DataTableState st, DataTableStyleSnapshot styles) {
+    int pad, int innerW, DataTableState st, DataTableStyleSnapshot? styles) {
         DataTableDrawCellSparklineFn fn = DataTable.sDrawCellSparkline;
         if (fn != null) { fn(app, col, val, cx, cy, rowH, pad, innerW, st, styles); }
     }
@@ -313,13 +313,13 @@ public partial class DataTable {
     }
 
     internal static void RunComputeColStatsCore(DataTableState st, List<DataColumn> cols, DataSource src,
-    QueryRequestToken token) {
+    QueryRequestToken? token) {
         DataTableComputeColStatsFn fn = DataTable.sComputeColStatsCore;
         if (fn != null) { fn(st, cols, src, token); }
     }
 
     internal static void RunRemoteColStats(DataTableState st, List<DataColumn> cols, DataSource src,
-    QueryResult result) {
+    QueryResult? result) {
         DataTableRemoteColStatsFn fn = DataTable.sRemoteColStats;
         if (fn != null) { fn(st, cols, src, result); }
     }
@@ -424,19 +424,19 @@ public partial class DataTable {
         return strip == null || strip.empty;
     }
 
-    internal static object RunFilterStripPrepare(object strip, App app, DataTableState st,
+    internal static object RunFilterStripPrepare(object? strip, App app, DataTableState st,
     DataTableFrame frame, List<DataColumn> cols, List<FilterChip> chips,
     int left, int y, int right, int height, bool panel) {
         DataTableFilterStripPrepareFn fn = DataTable.sFilterStripPrepare;
         return fn != null ? fn(strip, app, st, frame, cols, chips, left, y, right, height, panel) : null;
     }
 
-    internal static int RunFilterStripRender(object strip, App app, DataTableState st) {
+    internal static int RunFilterStripRender(object? strip, App app, DataTableState st) {
         DataTableFilterStripRenderFn fn = DataTable.sFilterStripRender;
         return fn != null ? fn(strip, app, st) : 0;
     }
 
-    internal static bool RunFilterStripEmpty(object strip) {
+    internal static bool RunFilterStripEmpty(object? strip) {
         DataTableFilterStripEmptyFn fn = DataTable.sFilterStripEmpty;
         return fn == null || fn(strip);
     }
@@ -447,7 +447,7 @@ public partial class DataTable {
     }
 
     private static bool TryPollCellsSlot(DataTableHostBase host, App owner,
-    DataTableVisualTree visualTree, List<DataColumn> cols, DataSource hostSrc,
+    DataTableVisualTree? visualTree, List<DataColumn> cols, DataSource hostSrc,
     DataTableState hostSt, DataTableState st, DataSource src) {
         if (owner == null || visualTree == null || cols == null || st != hostSt
             || src != hostSrc || st.pollFilters == null || st.keyProvider != null
@@ -457,14 +457,15 @@ public partial class DataTable {
         if (grouped) {
             if (st.dispFlat || st.projection == null || !PolledGroups.Supports(st, cols)) { return false; }
         } else if (!st.dispFlat || st.projection != null) { return false; }
-        List<SourceCell> cells = src.PollChangedCells();
+        List<SourceCell>? cells = src.PollChangedCells();
         if (cells == null || cells.Count == 0) { return false; }
-        List<int> affected = null;
+        List<int>? affected = null;
         foreach (SourceCell cell in cells) {
             if (cell == null || cell.row < 0 || cell.row >= st.pollSourceRows || cell.col < 0 || cell.col >= cols.Count
                 || !visualTree.TryInvalidateCell(owner, cols, src, st, cell.row, cell.col, grouped)) { return false; }
             int mode = grouped ? DataTable.GetAggregate(st, cell.col) : 0;
-            if (st.pollFilters.IndexOf(cell.col) >= 0 || DataTable.SortIndexOf(st, cell.col) >= 0
+            List<int>? pf = st.pollFilters;
+            if ((pf != null && pf.IndexOf(cell.col) >= 0) || DataTable.SortIndexOf(st, cell.col) >= 0
                 || (grouped && (st.groupCols.IndexOf(cell.col) >= 0 || (mode >= 1 && mode <= 4)))) {
                 if (affected == null) { affected = new List<int>(); }
                 if (affected.IndexOf(cell.row) < 0) {
@@ -481,8 +482,8 @@ public partial class DataTable {
     }
 
     internal static bool RunTryPollCells(DataTableHostBase host, App owner,
-    DataTableVisualTree visualTree, List<DataColumn> cols, DataSource hostSrc,
-    DataTableState hostSt, DataTableState st, DataSource src) {
+    DataTableVisualTree? visualTree, List<DataColumn>? cols, DataSource? hostSrc,
+    DataTableState? hostSt, DataTableState st, DataSource src) {
         DataTableTryPollCellsFn fn = DataTable.sTryPollCells;
         return fn != null && fn(host, owner, visualTree, cols, hostSrc, hostSt, st, src);
     }

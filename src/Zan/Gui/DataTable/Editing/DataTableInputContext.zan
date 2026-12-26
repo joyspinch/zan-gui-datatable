@@ -15,5 +15,17 @@ internal class DataTableInputContext {
     internal int generation;
     internal weak DataTableVisualTree tree;
 
+    internal DataTableInputContext(DataTableFrame frame, DataTableBodyLayout body,
+    List<DataColumn> columns, DataSource source, DataTableState state,
+    int generation, DataTableVisualTree tree) {
+        this.frame = frame;
+        this.body = body;
+        this.columns = columns;
+        this.source = source;
+        this.state = state;
+        this.generation = generation;
+        this.tree = tree;
+    }
+
     internal bool Current() { return this.tree != null && this.tree.IsInputCurrent(this); }
 }

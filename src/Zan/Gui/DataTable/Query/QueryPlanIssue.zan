@@ -6,7 +6,7 @@ namespace Zan.Gui.DataTable;
 // 不持有数据源、UI 或可执行回调，因而可安全交给本地/远端执行器。
 public class QueryPlanIssue {
     int code;
-    string message;
+    string message = "";
     int column;
     int clause;
 

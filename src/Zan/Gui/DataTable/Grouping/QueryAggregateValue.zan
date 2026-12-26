@@ -8,7 +8,7 @@ public class QueryAggregateValue {
     int column;
     int mode;
     int kind;
-    string text;
+    string text = "";
     double number;
 
     // 构造聚合值；text 为 null 记空串。

@@ -10,20 +10,24 @@ namespace Zan.Gui.DataTable.Popup;
 
 internal partial class DataTableFeaturePopup {
     private void PrepareChooser(App app) {
+        DataTableState? st = this.state;
+        DataTableInputContext? ctx = this.context;
+        if (st == null || ctx == null) { return; }
+
         int p = app.Scale(10); int gap = app.Scale(6); int box = app.Scale(26);
         prefW = app.Scale(244); prefH = app.Scale(326);
-        InputAt("search", state.colChooserSearch, DataTable.T("Search columns...", "搜索列..."), 10,
+        InputAt("search", st.colChooserSearch, DataTable.T("Search columns...", "搜索列..."), 10,
         p, p, prefW - p * 2, box);
-        rowColumns = DataTable.ChooserOrder(state, context.columns);
+        rowColumns = DataTable.ChooserOrder(st, ctx.columns);
         StringBuilder stampSb = new StringBuilder();
         stampSb.Append("chooser:");
-        stampSb.Append(state.colChooserSearch);
+        stampSb.Append(st.colChooserSearch);
         stampSb.Append(":");
         for (int i = 0; i < rowColumns.Count; i = i + 1) {
             int col = rowColumns[i];
             stampSb.Append(Convert.ToString(col));
             stampSb.Append(":");
-            stampSb.Append(Convert.ToString(state.colHidden[col]));
+            stampSb.Append(Convert.ToString(st.colHidden[col]));
             stampSb.Append(";");
         }
         string stamp = stampSb.ToString();
@@ -36,48 +40,52 @@ internal partial class DataTableFeaturePopup {
 
     private void ClearCustomHeaderPanels() {
         customTabsCol = -1;
-        customTabs = null;
+        customTabs = new List<HeaderPanelTab>();
         customContext = null;
         customControls.Clear();
     }
 
     internal void CloseFromCustom() { Close(); }
 
-    private Control GetOrBuildCustomHeaderPanel(App app, HeaderPanelTab tab) {
-        if (tab == null || tab.build == null) { return null; }
+    private Control? GetOrBuildCustomHeaderPanel(App app, HeaderPanelTab tab) {
+        HeaderPanelContext? cctx = customContext;
+        if (tab == null || tab.build == null || cctx == null) { return null; }
         string k = tab.key != "" ? tab.key : tab.title;
-        Control hit = null;
+        Control hit;
         if (customControls.TryGetValue(k, out hit)) { return hit; }
-        Control built = tab.build(app, customContext);
+        Control? built = tab.build(app, cctx);
         if (built != null) { customControls[k] = built; }
         return built;
     }
 
     private void PrepareValues(App app, ColFilter filter, int p, int cy, int inner, int box, int bottom) {
-        InputAt("search", state.searchText, DataTable.T("Search values", "搜索候选值"), 1, p, cy, inner, box);
+        DataTableState? st = this.state;
+        if (st == null) { return; }
+
+        InputAt("search", st.searchText, DataTable.T("Search values", "搜索候选值"), 1, p, cy, inner, box);
         cy = cy + box + app.Scale(8);
-        if (state.menuLoading || state.menuFailed) {
-            if (state.menuFailed) {
+        if (st.menuLoading || st.menuFailed) {
+            if (st.menuFailed) {
                 ButtonAt("retry-values", DataTable.T("Load failed · Retry", "加载失败，点击重试"), 18, 0, p, cy, inner, box, false);
             } else { Caption("values-status", DataTable.T("Loading values…", "正在查找候选值…"), p, cy, inner, box); }
             return;
         }
-        if (state.menuSearchCache != state.searchText) {
-            state.menuMatched = new List<string>();
-            foreach (string item in state.menuVals) {
-                if (DataTable.ContainsCI(item, state.searchText)) { state.menuMatched.Add(item); }
+        if (st.menuSearchCache != st.searchText) {
+            st.menuMatched = new List<string>();
+            foreach (string item in st.menuVals) {
+                if (DataTable.ContainsCI(item, st.searchText)) { st.menuMatched.Add(item); }
             }
-            state.menuSearchCache = state.searchText;
-            state.menuRevision++;
+            st.menuSearchCache = st.searchText;
+            st.menuRevision++;
         }
-        rowValues = state.menuMatched;
+        rowValues = st.menuMatched;
         int count = rowValues.Count;
         if (count == 0) {
-            string empty = state.searchText == "" ? DataTable.T("No values", "暂无可选值") : DataTable.T("No matches", "没有匹配的候选值");
+            string empty = st.searchText == "" ? DataTable.T("No values", "暂无可选值") : DataTable.T("No matches", "没有匹配的候选值");
             Caption("values-status", empty, p, cy, inner, box);
             return;
         }
-        string stamp = "values:" + state.menuRevision.ToString() + ":" + state.queryRevision.ToString() + ":" + Convert.ToString(column);
+        string stamp = "values:" + st.menuRevision.ToString() + ":" + st.queryRevision.ToString() + ":" + Convert.ToString(column);
         if (stamp != listStamp) {
             checkedValues = count;
             if (filter.hidden.Count > 0) {
@@ -86,23 +94,23 @@ internal partial class DataTableFeaturePopup {
         }
         bool mixed = checkedValues > 0 && checkedValues < count;
         string ratio = checkedValues.ToString() + " / " + count.ToString();
-        if (state.menuHasPrevious || state.menuHasNext) {
+        if (st.menuHasPrevious || st.menuHasNext) {
             int gap = app.Scale(6);
             int nav = Math.Min(app.Scale(78), (inner - gap * 2) / 3);
-            int pages = state.menuHasPrevious && state.menuHasNext ? 2 : 1;
+            int pages = st.menuHasPrevious && st.menuHasNext ? 2 : 1;
             int checkWidth = inner - (nav + gap) * pages;
             string page = DataTable.T("This page", "本页");
             string summary = page + "  " + ratio;
             if (Canvas.MeasureText(summary, Style.FontFallback(app, "medium")) + app.Scale(40) > checkWidth) { summary = page; }
             CheckAt("select-page", summary, checkedValues == count, 11, 0, p, cy, checkWidth, box, mixed);
-            if (state.menuHasPrevious) {
+            if (st.menuHasPrevious) {
                 ButtonAt("prev-values", DataTable.T("Previous", "上一页"), 15, 0, p + checkWidth + gap, cy, nav, box, false);
             }
-            if (state.menuHasNext) {
+            if (st.menuHasNext) {
                 ButtonAt("next-values", DataTable.T("Next", "下一页"), 16, 0, p + inner - nav, cy, nav, box, false);
             }
         } else {
-            string label = state.searchText == "" ? DataTable.T("Select all", "全选") : DataTable.T("Select matches", "全选匹配项");
+            string label = st.searchText == "" ? DataTable.T("Select all", "全选") : DataTable.T("Select matches", "全选匹配项");
             label = label + DataTable.T("   Selected ", "   已选 ") + ratio;
             CheckAt("select-all", label, checkedValues == count, 11, 0, p, cy, inner, box, mixed);
         }
@@ -112,21 +120,25 @@ internal partial class DataTableFeaturePopup {
         int rowHeight = app.Scale(26);
         if (available >= rowHeight) { available = available / rowHeight * rowHeight; }
         ListAt(app, stamp, count, 26, p, cy, inner, available);
-        if (valuesRevision != state.menuRevision) { valuesRevision = state.menuRevision; list.SetScrollTop(0); }
+        if (valuesRevision != st.menuRevision) { valuesRevision = st.menuRevision; VirtualList? vl = list; if (vl != null) { vl.SetScrollTop(0); } }
     }
 
     private void PrepareFilter(App app) {
+        DataTableState? st = this.state;
+        DataTableInputContext? ctx = this.context;
+        if (st == null || ctx == null) { return; }
+
         int p = app.Scale(12); int gap = app.Scale(6); int rh = app.Scale(28);
         int box = app.Scale(28); int mi = column;
-        DataColumn col = context.columns[mi];
-        ColFilter filter = state.filters[mi];
+        DataColumn col = ctx.columns[mi];
+        ColFilter filter = st.filters[mi];
 
         if (customTabsCol != mi || customTabs == null) {
             ClearCustomHeaderPanels();
             customTabsCol = mi;
-            customTabs = DataTable.ResolveHeaderPanels(state, context.columns, context.source, mi);
+            customTabs = DataTable.ResolveHeaderPanels(st, ctx.columns, ctx.source, mi);
             DataTableHeaderPanelCloser closer = new DataTableHeaderPanelCloser(this);
-            customContext = new HeaderPanelContext(state, context.columns, context.source, mi, closer.Close);
+            customContext = new HeaderPanelContext(st, ctx.columns, ctx.source, mi, closer.Close);
         }
 
         bool showBuiltIn = col.filterable || customTabs.Count == 0;
@@ -144,34 +156,35 @@ internal partial class DataTableFeaturePopup {
             tabs.Add(title);
         }
 
-        if (state.openMenuTabKey != null && state.openMenuTabKey != "") {
-            string targetKey = state.openMenuTabKey;
-            state.openMenuTabKey = "";
+        if (st.openMenuTabKey != null && st.openMenuTabKey != "") {
+            string targetKey = st.openMenuTabKey;
+            st.openMenuTabKey = "";
             if (showBuiltIn) {
-                if (targetKey == "values") { state.filterTab = 0; }
-                else if (targetKey == "text") { state.filterTab = 1; }
-                else if (targetKey == "batch") { state.filterTab = 2; }
-                else if (targetKey == "rules") { state.filterTab = 3; }
+                if (targetKey == "values") { st.filterTab = 0; }
+                else if (targetKey == "text") { st.filterTab = 1; }
+                else if (targetKey == "batch") { st.filterTab = 2; }
+                else if (targetKey == "rules") { st.filterTab = 3; }
             }
             for (int i = 0; i < customTabs.Count; i = i + 1) {
-                if (customTabs[i].key == targetKey) { state.filterTab = builtInCount + i; break; }
+                if (customTabs[i].key == targetKey) { st.filterTab = builtInCount + i; break; }
             }
         }
-        if (state.filterTab < 0) { state.filterTab = 0; }
-        if (tabs.Count > 0 && state.filterTab >= tabs.Count) { state.filterTab = tabs.Count - 1; }
+        if (st.filterTab < 0) { st.filterTab = 0; }
+        if (tabs.Count > 0 && st.filterTab >= tabs.Count) { st.filterTab = tabs.Count - 1; }
 
         if (draftOwner != filter) { rangeInitialized = false; rulePage = 0; ruleDraft = null; draftOwner = filter; invalidDraft = false; draftDirty = false; }
-        if (showBuiltIn && state.filterTab == 3 && (col.numeric || col.isDate)) {
-            if (ruleDraft == null) { ruleDraft = new ColFilter(); ruleDraft.CopyRules(filter); }
-            filter = ruleDraft;
-            FilterRange range = state.menuRange;
+        if (showBuiltIn && st.filterTab == 3 && (col.numeric || col.isDate)) {
+            ColFilter? rd = ruleDraft;
+            if (rd == null) { rd = new ColFilter(); rd.CopyRules(filter); ruleDraft = rd; }
+            filter = rd;
+            FilterRange? range = st.menuRange;
             if (!rangeInitialized && !draftDirty && range != null && range.ready && filter.cmpMode == 0 && filter.datePreset == 0 && filter.topMode == 0) {
                 filter.cmpMode = 7; filter.cmpA = range.lowText; filter.cmpB = range.highText;
                 rangeInitialized = true;
             }
         }
-        bool isCustom = state.filterTab >= builtInCount && (state.filterTab - builtInCount) < customTabs.Count;
-        HeaderPanelTab activeCustom = isCustom ? customTabs[state.filterTab - builtInCount] : null;
+        bool isCustom = st.filterTab >= builtInCount && (st.filterTab - builtInCount) < customTabs.Count;
+        HeaderPanelTab? activeCustom = isCustom ? customTabs[st.filterTab - builtInCount] : null;
 
         int perRow = tabs.Count <= 4 ? tabs.Count : (tabs.Count <= 6 ? 3 : 4);
         if (perRow < 1) { perRow = 1; }
@@ -192,18 +205,19 @@ internal partial class DataTableFeaturePopup {
 
         int bodyTop = p + rh + app.Scale(8) + tabStripH;
         int footer = app.Scale(44);
-        int minBody = app.Scale(state.filterTab == 2 ? 140 : 112);
+        int minBody = app.Scale(st.filterTab == 2 ? 140 : 112);
         prefH = app.Scale(360);
-        if (!isCustom && showBuiltIn && state.filterTab == 3) {
+        if (!isCustom && showBuiltIn && st.filterTab == 3) {
             int body = DataTable.RulesTabHeight(app, filter, col);
             if (ruleDraft == filter) {
                 if (rulePage == 1) {
                     body = rh + gap + DataTable.ComparisonHeight(app) + DataTable.RankingHeight(app, filter) + gap;
                 }
                 if (rulePage == 2) { body = app.Scale(232); }
-                if (rulePage == 2 && state.menuRange != null && !NeedsStateInput(filter)) {
+                if (rulePage == 2 && st.menuRange != null && !NeedsStateInput(filter)) {
                     // 至多显示五行，更多候选由 VirtualList 滚动承载。
-                    body = app.Scale(78 + 26 * Math.Min(5, Math.Max(1, state.menuRange.states.Count)));
+                    FilterRange? mr = st.menuRange;
+                body = app.Scale(78 + 26 * Math.Min(5, Math.Max(1, mr != null ? mr.states.Count : 1)));
                 }
                 if (rulePage >= 4) { body = app.Scale(328); }
             }
@@ -220,11 +234,11 @@ internal partial class DataTableFeaturePopup {
         // 极低窗口连页签一起滚动，避免把可交互的正文压到一行以下。
         int scrollTop = footerTop - bodyTop >= app.Scale(72) ? bodyTop : 0;
         int bottom = overflow ? bodyTop + minBody : footerTop;
-        FilterPopupScroll viewport = null;
+        FilterPopupScroll? viewport = null;
         if (overflow) {
             viewport = Prior("filter-scroll") as FilterPopupScroll;
             if (viewport == null) { viewport = new FilterPopupScroll(); }
-            viewport.Begin(state.filterTab * 10 + (state.filterTab == 3 ? rulePage : 0), scrollTop, bottom - scrollTop);
+            viewport.Begin(st.filterTab * 10 + (st.filterTab == 3 ? rulePage : 0), scrollTop, bottom - scrollTop);
             if (scrollTop == 0) { Place("filter-scroll", viewport, 0, 0, prefW, Math.Max(0, footerTop)); scrolling = viewport; }
         }
         int inner = prefW - p * 2;
@@ -232,8 +246,8 @@ internal partial class DataTableFeaturePopup {
         int titleW = col.sortable ? (inner - sortBtnW * 2 - gap * 2) : inner;
         Caption("title", DataTable.Truncate(col.title, Style.FontFallback(app, "medium"), titleW), p, p, titleW, rh);
         if (col.sortable) {
-            int spos = DataTable.SortIndexOf(state, mi);
-            int sdir = spos >= 0 ? state.sortKeys[spos].dir : 0;
+            int spos = DataTable.SortIndexOf(st, mi);
+            int sdir = spos >= 0 ? st.sortKeys[spos].dir : 0;
             IconButtonAt(app, "asc", "arrow-up", 2, 1, prefW - p - sortBtnW * 2 - gap, p, sortBtnW, rh, sdir == 1);
             IconButtonAt(app, "desc", "arrow-down", 2, 2, prefW - p - sortBtnW, p, sortBtnW, rh, sdir == 2);
         }
@@ -249,7 +263,7 @@ internal partial class DataTableFeaturePopup {
                     int tx = p + (tw + gap) * j;
                     int wj = (j == count - 1) ? (inner - (tw + gap) * j) : tw;
                     ButtonAt("tab" + Convert.ToString(idx), tabs[idx], 3, idx, tx, cy,
-                    wj, rh, state.filterTab == idx);
+                    wj, rh, st.filterTab == idx);
                 }
                 cy = cy + rh + (r + 1 < tabRows ? gap : app.Scale(10));
             }
@@ -259,16 +273,16 @@ internal partial class DataTableFeaturePopup {
         if (viewport != null && scrollTop > 0) { Place("filter-scroll", viewport, 0, scrollTop, prefW, footerTop - scrollTop); }
         scrolling = viewport;
         if (isCustom && activeCustom != null) {
-            Control customCtrl = GetOrBuildCustomHeaderPanel(app, activeCustom);
+            Control? customCtrl = GetOrBuildCustomHeaderPanel(app, activeCustom);
             if (customCtrl != null) {
                 int bodyH = bottom - cy;
                 if (bodyH < app.Scale(24)) { bodyH = app.Scale(24); }
-                string partKey = "custom:" + (activeCustom.key != "" ? activeCustom.key : Convert.ToString(state.filterTab));
+                string partKey = "custom:" + (activeCustom.key != "" ? activeCustom.key : Convert.ToString(st.filterTab));
                 Place(partKey, customCtrl, p, cy, inner, bodyH);
             }
-        } else if (state.filterTab == 0) {
+        } else if (st.filterTab == 0) {
             PrepareValues(app, filter, p, cy, inner, box, bottom);
-        } else if (state.filterTab == 1) {
+        } else if (st.filterTab == 1) {
             List<string> modes = new List<string>{
                 DataTable.T("Contains", "包含"),
                 DataTable.T("Equals", "等于"),
@@ -284,21 +298,21 @@ internal partial class DataTableFeaturePopup {
             InputAt("query", filter.textQuery, DataTable.T("Enter filter text...", "输入筛选文本..."), 2, p, cy, inner, box);
             Caption("hint", DataTable.T("Live-filters as you type (case-insensitive).", "输入时实时筛选（不区分大小写）"), p,
             cy + box + app.Scale(10), inner, app.Scale(40));
-        } else if (state.filterTab == 2) {
+        } else if (st.filterTab == 2) {
             Caption("batch-label", DataTable.T("One condition per line:", "每行一个条件："), p, cy, inner, app.Scale(22));
             cy = cy + app.Scale(22);
-            TextArea area = (TextArea)Prior("batch");
-            if (area == null) { area = DataTablePopupRelay.MakeArea(this); }
+            TextArea? priorArea = Prior("batch") as TextArea;
+            TextArea area = priorArea != null ? priorArea : DataTablePopupRelay.MakeArea(this);
             StringBuilder batchSb = new StringBuilder();
-            for (int i = 0; i < state.batchLines.Count; i = i + 1) {
+            for (int i = 0; i < st.batchLines.Count; i = i + 1) {
                 if (i > 0) { batchSb.Append("\n"); }
-                batchSb.Append(state.batchLines[i]);
+                batchSb.Append(st.batchLines[i]);
             }
             string text = batchSb.ToString();
             if (area.GetText() != text) { area.SetText(text); }
             int ah = bottom - cy - app.Scale(66); if (ah < app.Scale(48)) { ah = app.Scale(48); }
             Place("batch", area, p, cy, inner, ah); cy = cy + ah + app.Scale(6);
-            CheckAt("exact", DataTable.T("Exact match", "精确匹配"), state.batchExactFlag == 1, 12, 0,
+            CheckAt("exact", DataTable.T("Exact match", "精确匹配"), st.batchExactFlag == 1, 12, 0,
             p, cy, inner, app.Scale(22)); cy = cy + app.Scale(28);
             int bw = (inner - app.Scale(6)) / 2;
             ButtonAt("keep", DataTable.T("Keep matching", "保留匹配"), 13, 1, p, cy, bw, box, true);
@@ -322,12 +336,18 @@ internal partial class DataTableFeaturePopup {
     }
 
     private bool RangeVisible(ColFilter filter) {
+        DataTableState? st = this.state;
+        if (st == null) { return false; }
+
         return filter == ruleDraft && (filter.cmpMode == 7 || filter.cmpMode == 8)
-            && state.menuRange != null && state.menuRange.Steps() > 0;
+            && st.menuRange != null && st.MenuRangeSteps() > 0;
     }
 
     private bool NeedsStateInput(ColFilter filter) {
-        FilterRange range = state.menuRange;
+        DataTableState? st = this.state;
+        if (st == null) { return true; }
+
+        FilterRange? range = st.menuRange;
         if (range == null || range.more) { return true; }
         if (filter.IncludedStates == "") { return false; }
         foreach (string item in filter.IncludedStates.Split("|")) {
@@ -337,12 +357,17 @@ internal partial class DataTableFeaturePopup {
     }
 
     private void RangeAt(App app, ColFilter filter, int p, int cy, int inner) {
-        FilterRange range = state.menuRange;
-        Slider slider = (Slider)Prior("range");
+        DataTableState? st = this.state;
+        DataTableInputContext? ctx = this.context;
+        if (st == null || ctx == null) { return; }
+
+        FilterRange? range = st.menuRange;
+        Slider? slider = Prior("range") as Slider;
+        if (range == null) { return; }
         if (slider == null) {
             slider = new Slider(0, range.Steps());
             slider.IsRange = true; slider.tooltip = false;
-            slider.A11y("slider", context.columns[column].title + DataTable.T(" range", "区间"));
+            slider.A11y("slider", ctx.columns[column].title + DataTable.T(" range", "区间"));
             DataTablePopupRelay relay = new DataTablePopupRelay(this, 0, 0);
             slider.Change.Add(relay.RangeChanged);
         }
@@ -354,11 +379,17 @@ internal partial class DataTableFeaturePopup {
     }
 
     internal void RangeChanged(Slider slider) {
-        if (syncing || !Current() || ruleDraft == null || !RangeVisible(ruleDraft)) { return; }
+        DataTableState? st = this.state;
+        ColFilter? rd = this.ruleDraft;
+        if (st == null || rd == null) { return; }
+
+        if (syncing || !Current() || !RangeVisible(rd)) { return; }
+        FilterRange? rng = st.menuRange;
+        if (rng == null) { return; }
         bool upper = slider.lastEdited == 2;
-        state.menuRange.MoveBound(ruleDraft, upper, upper ? slider.High() : slider.Low());
+        rng.MoveBound(rd, upper, upper ? slider.High() : slider.Low());
         draftDirty = true; invalidDraft = false;
-        if (state.retainedTree != null) { state.retainedTree.InputChanged(); }
+        DataTableVisualTree? rt = st.retainedTree; if (rt != null) { rt.InputChanged(); }
         if (this.App != null) { this.App.RequestRedraw(); }
     }
 
@@ -370,8 +401,12 @@ internal partial class DataTableFeaturePopup {
     }
 
     private void PrepareRules(App app, ColFilter filter, int p, int cy, int inner, int bottom) {
+        DataTableState? st = this.state;
+        DataTableInputContext? ctx = this.context;
+        if (st == null || ctx == null) { return; }
+
         int gap = app.Scale(6); int h = app.Scale(28); int half = (inner - gap) / 2;
-        DataColumn col = context.columns[column];
+        DataColumn col = ctx.columns[column];
         if (filter != ruleDraft) {
             cy = PrepareOperators(app, filter, p, cy, inner);
             cy = PrepareOperands(app, filter, p, cy, inner);
@@ -398,7 +433,7 @@ internal partial class DataTableFeaturePopup {
                 }
             } else {
                 string key = rulePage == 4 ? "low-calendar" : "high-calendar";
-                Calendar calendar = (Calendar)Prior(key);
+                Calendar? calendar = Prior(key) as Calendar;
                 if (calendar == null) {
                     calendar = new Calendar();
                     int day = DataTable.ParseDate(rulePage == 4 ? filter.cmpA : filter.cmpB, col.dateOrder);
@@ -429,11 +464,11 @@ internal partial class DataTableFeaturePopup {
             if (days[1] != days[0]) { heading += "  –  " + DataTable.FormatDate(days[1], 0); }
         }
         if (heading == "") { heading = DataTable.T("No condition", "尚未选择条件"); }
-        if (state.menuLoading && !rangeInitialized && !draftDirty) { heading = DataTable.T("Loading range…", "正在获取范围…"); }
+        if (st.menuLoading && !rangeInitialized && !draftDirty) { heading = DataTable.T("Loading range…", "正在获取范围…"); }
         if (invalidDraft) { heading = col.isDate ? DataTable.T("Check dates", "请选择有效日期") : DataTable.T("Check limits", "请填写有效的数值边界"); }
         int labelWidth = inner;
-        FilterRange range = state.menuRange;
-        if (filter.cmpMode == 7 && range != null && range.ready && !state.menuLoading
+        FilterRange? range = st.menuRange;
+        if (filter.cmpMode == 7 && range != null && range.ready && !st.menuLoading
             && (filter.cmpA != range.lowText || filter.cmpB != range.highText)) {
             string reset = DataTable.T("Full range", "全范围");
             int width = Canvas.MeasureText(reset, Style.FontFallback(app, "small")) + app.Scale(20);
@@ -446,13 +481,13 @@ internal partial class DataTableFeaturePopup {
         Caption("range-label", DataTable.Truncate(heading, Style.FontFallback(app, "medium"), labelWidth), p, cy, labelWidth, h);
         cy += h;
         if (filter.cmpMode >= 1 && filter.cmpMode <= 8) { PrepareOperands(app, filter, p, cy, inner); }
-        else if (!state.menuLoading) {
+        else if (!st.menuLoading) {
             ButtonAt("use-range", DataTable.T("Select range", "自定义区间"), 5, 7, p, cy, inner, h, false);
         }
         int line = bottom - h - gap;
         if (filter.HasRange()) {
-            bool others = filter.IncludeOtherText || filter.IncludedStates != "" || (state.menuRange != null
-                && (state.menuRange.states.Count > 0 || state.menuRange.more));
+            bool others = filter.IncludeOtherText || filter.IncludedStates != "" || (st.menuRange != null
+                && st.MenuRangeHasStates());
             if (others) {
                 string label = DataTable.T("Include other values", "同时包含其他值");
                 bool selected = filter.IncludeOtherText || filter.IncludeBlank || filter.IncludedStates != "";
@@ -466,21 +501,25 @@ internal partial class DataTableFeaturePopup {
     }
 
     private void PrepareOtherValues(App app, ColFilter filter, int p, int cy, int inner, int bottom) {
+        DataTableState? st = this.state;
+        if (st == null) { return; }
+
         int gap = app.Scale(6); int h = app.Scale(28); int half = (inner - gap) / 2;
         CheckAt("extras-text", DataTable.T("All text", "全部文本"), filter.IncludeOtherText, 24, 0, p, cy, half, h);
         CheckAt("extras-blank", DataTable.T("Blanks", "空白"), filter.IncludeBlank, 25, 0, p + half + gap, cy, half, h);
-        if (filter.IncludeOtherText || state.menuRange == null) { return; }
+        FilterRange? mr = st.menuRange;
+        if (filter.IncludeOtherText || mr == null) { return; }
         cy += h + gap;
         if (NeedsStateInput(filter)) {
             bottom -= h + gap;
             InputAt("extras-list", filter.IncludedStates, DataTable.T("Separate states with |", "其他值用 | 分隔"), 7, p, bottom, inner, h);
         }
-        bool first = rowValues != state.menuRange.states;
-        rowValues = state.menuRange.states;
-        string stamp = "states:" + Convert.ToString(state.menuRevision) + ":" + filter.IncludedStates;
+        bool first = rowValues != mr.states;
+        rowValues = mr.states;
+        string stamp = "states:" + Convert.ToString(st.menuRevision) + ":" + filter.IncludedStates;
         if (rowValues.Count > 0 && bottom > cy) {
             ListAt(app, stamp, rowValues.Count, 26, p, cy, inner, bottom - cy);
-            if (first) { list.SetScrollTop(0); }
+            if (first) { VirtualList? vl = list; if (vl != null) { vl.SetScrollTop(0); } }
         }
     }
 
@@ -505,7 +544,10 @@ internal partial class DataTableFeaturePopup {
     }
 
     private int PrepareOperands(App app, ColFilter filter, int p, int cy, int inner) {
-        DataColumn col = context.columns[column];
+        DataTableInputContext? ctx = this.context;
+        if (ctx == null) { return cy; }
+
+        DataColumn col = ctx.columns[column];
         int gap = app.Scale(4); int half = (inner - gap) / 2; int box = app.Scale(26);
         if (filter.cmpMode != 0 && filter.cmpMode != 9 && filter.cmpMode != 10) {
             bool two = filter.cmpMode == 7 || filter.cmpMode == 8;

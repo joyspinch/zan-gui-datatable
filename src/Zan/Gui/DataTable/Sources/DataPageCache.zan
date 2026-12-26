@@ -35,7 +35,7 @@ public class DataPageCache {
     }
 
     // 命中时返回页结果并刷新 LRU 时钟；未命中返回 null。
-    public QueryResult Get(DataPageKey key) {
+    public QueryResult? Get(DataPageKey key) {
         int at = this.Find(key);
         if (at < 0) { return null; }
         this.clock = this.clock + 1;
@@ -45,14 +45,14 @@ public class DataPageCache {
 
     // 按查询身份（dataset/text/hash + generation/schema/server）查找
     // 覆盖 row 的页并刷新 LRU；未命中返回 null。
-    QueryResult GetRow(QueryDescriptor query, int generation,
+    QueryResult? GetRow(QueryDescriptor? query, int generation,
                        int schema, int server, int row) {
         if (query == null || row < 0) { return null; }
         return this.GetRowByIdentity(query.Dataset(), query.QueryJson(), query.QueryFingerprint(), generation, schema, server, row);
     }
 
     // 已提交的页自带完整查询身份，逐格读取时不必序列化查询描述。
-    internal QueryResult GetRowByIdentity(string dataset, string text, int hash,
+    internal QueryResult? GetRowByIdentity(string dataset, string text, int hash,
                                           int generation, int schema, int server, int row) {
         for (int i = 0; i < this.entries.Count; i = i + 1) {
             DataPageCacheEntry e = this.entries[i];

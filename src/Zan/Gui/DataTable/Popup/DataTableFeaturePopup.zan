@@ -12,9 +12,9 @@ namespace Zan.Gui.DataTable.Popup;
 // Feature panels are real trees. OverlayHost owns dismissal, focus and outside input.
 internal partial class DataTableFeaturePopup : Control {
     public override string Kind() { return "DataTableFeaturePopup"; }
-    internal weak DataTableState state;
-    internal weak Control anchor;
-    internal DataTableInputContext context;
+    internal weak DataTableState? state;
+    internal weak Control? anchor;
+    internal DataTableInputContext? context;
     internal int kind;
     internal int column = -1;
     internal int viewX;
@@ -22,10 +22,10 @@ internal partial class DataTableFeaturePopup : Control {
     internal int viewW;
     internal int viewH;
     private List<DataTablePopupPart> parts = new List<DataTablePopupPart>();
-    private List<DataTablePopupPart> previous;
-    private FilterPopupScroll scrolling;
-    private VirtualList list;
-    private DataTablePopupRows popupRows;
+    private List<DataTablePopupPart>? previous;
+    private FilterPopupScroll? scrolling;
+    private VirtualList? list;
+    private DataTablePopupRows? popupRows;
     private List<int> rowColumns = new List<int>();
     private List<string> rowValues = new List<string>();
     private string listStamp = "";
@@ -33,26 +33,26 @@ internal partial class DataTableFeaturePopup : Control {
     private long lastSearchInput;
     private int checkedValues;
     private bool syncing;
-    private ColFilter ruleDraft;
-    private ColFilter draftOwner;
+    private ColFilter? ruleDraft;
+    private ColFilter? draftOwner;
     private bool invalidDraft;
     private bool draftDirty;
     private bool rangeInitialized;
     // 0 区间，1 更多条件，2 本列其他值，3 快捷日期，4/5 起止日历。各页共用一份草稿。
     private int rulePage;
     private int customTabsCol = -1;
-    private List<HeaderPanelTab> customTabs;
+    private List<HeaderPanelTab> customTabs = new List<HeaderPanelTab>();
     private Dictionary<string, Control> customControls = new Dictionary<string, Control>();
-    private HeaderPanelContext customContext;
+    private HeaderPanelContext? customContext;
 
     internal DataTableFeaturePopup() { this.InitControl("datatable-feature"); }
 
-    private bool Current() { return state != null && state.featurePopup == this && context != null && context.Current(); }
+    private bool Current() { DataTableState? st = state; DataTableInputContext? ctx = context; return st != null && st.featurePopup == this && ctx != null && ctx.Current(); }
 
     internal void Prepare(App app, DataTableInputContext snapshot, Control owner, int mode,
     int x, int y, int width, int height) {
-        context = snapshot; state = snapshot.state; anchor = owner;
-        kind = mode; column = mode == 1 ? state.openMenu : state.editCol;
+        context = snapshot; DataTableState st = snapshot.state; state = st; anchor = owner;
+        kind = mode; column = mode == 1 ? st.openMenu : st.editCol;
         viewX = x; viewY = y; viewW = width; viewH = height;
         syncing = true;
         previous = parts; parts = new List<DataTablePopupPart>();
@@ -84,9 +84,10 @@ internal partial class DataTableFeaturePopup : Control {
         if (kind == 1 && Current() && parent.ChildCount() == ordered.Count) { parent.ReorderChildren(ordered); }
     }
 
-    private Control Prior(string key) {
-        for (int i = 0; previous != null && i < previous.Count; i = i + 1) {
-            if (previous[i].key == key) { return previous[i].control; }
+    private Control? Prior(string key) {
+        List<DataTablePopupPart>? prev = previous;
+        for (int i = 0; prev != null && i < prev.Count; i = i + 1) {
+            if (prev[i].key == key) { return prev[i].control; }
         }
         return null;
     }
@@ -94,23 +95,26 @@ internal partial class DataTableFeaturePopup : Control {
     private void Place(string key, Control child, int x, int y, int w, int h) {
         DataTablePopupPart part = new DataTablePopupPart(key, child, new Rect(x, y, w, h));
         parts.Add(part);
-        if (scrolling != null) {
-            scrolling.fields.Add(part);
-            if (child.parent != scrolling) { scrolling.Add(child); }
+        FilterPopupScroll? sc = scrolling;
+        if (sc != null) {
+            sc.fields.Add(part);
+            if (child.parent != sc) { sc.Add(child); }
         } else if (child.parent != this) { this.Add(child); }
     }
 
     private void Caption(string key, string text, int x, int y, int w, int h) {
-        Label label = (Label)Prior(key);
-        if (label == null) { label = new Label(text); }
+        Label? prior = Prior(key) as Label;
+        Label label = prior != null ? prior : new Label(text);
         label.Text = text;
         Place(key, label, x, y, w, h);
     }
 
     private void ButtonAt(string key, string text, int action, int argument,
     int x, int y, int w, int h, bool active, string iconName = "") {
-        Button button = (Button)Prior(key);
-        if (button == null) { button = DataTablePopupRelay.MakeButton(this, action, argument); button.AddClass("small"); }
+        Button? prior = Prior(key) as Button;
+        Button button;
+        if (prior != null) { button = prior; }
+        else { button = DataTablePopupRelay.MakeButton(this, action, argument); button.AddClass("small"); }
         button.Icon = iconName != null ? iconName : "";
         button.SetText(text);
         if (active) { button.AddClass("primary"); } else { button.RemoveClass("primary"); }
@@ -119,8 +123,10 @@ internal partial class DataTableFeaturePopup : Control {
 
     private void IconButtonAt(App app, string key, string iconName, int action, int argument,
     int x, int y, int w, int h, bool active) {
-        Button button = (Button)Prior(key);
-        if (button == null) { button = DataTablePopupRelay.MakeButton(this, action, argument); button.AddClass("small"); }
+        Button? prior = Prior(key) as Button;
+        Button button;
+        if (prior != null) { button = prior; }
+        else { button = DataTablePopupRelay.MakeButton(this, action, argument); button.AddClass("small"); }
         string label = argument == 1 ? DataTable.T("Asc", "升序") : DataTable.T("Desc", "降序");
         button.SetText(w >= app.Scale(66) ? label : "");
         button.A11y("button", active ? DataTable.T("Clear sort", "取消排序") : label);
@@ -131,8 +137,8 @@ internal partial class DataTableFeaturePopup : Control {
 
     private void InputAt(string key, string value, string hint, int field,
     int x, int y, int w, int h) {
-        Input input = (Input)Prior(key);
-        if (input == null) { input = DataTablePopupRelay.MakeInput(this, field, hint); }
+        Input? prior = Prior(key) as Input;
+        Input input = prior != null ? prior : DataTablePopupRelay.MakeInput(this, field, hint);
         if (input.GetText() != value) { input.SetText(value); }
         Place(key, input, x, y, w, h);
     }
@@ -141,8 +147,10 @@ internal partial class DataTableFeaturePopup : Control {
 
     private void CheckAt(string key, string text, bool value, int action, int argument,
     int x, int y, int w, int h, bool mixed = false) {
-        Checkbox check = (Checkbox)Prior(key);
-        if (check == null) {
+        Checkbox? prior = Prior(key) as Checkbox;
+        Checkbox check;
+        if (prior != null) { check = prior; }
+        else {
             check = DataTablePopupRelay.MakeCheck(this, action, argument);
             if (key == "select-all" || key == "select-page") { check.SetInlineStyleCss(ValueCheckStyle); }
         }
@@ -154,27 +162,32 @@ internal partial class DataTableFeaturePopup : Control {
 
     private void ListAt(App app, string stamp, int count, int rowHeight,
     int x, int y, int w, int h) {
-        if (list == null) { list = new VirtualList(); }
-        list.SetRowHeight(rowHeight);
-        if (popupRows == null) { popupRows = new DataTablePopupRows(this); }
+        VirtualList? vl = list;
+        if (vl == null) { vl = new VirtualList(); list = vl; }
+        vl.SetRowHeight(rowHeight);
+        DataTablePopupRows? rows = popupRows;
+        if (rows == null) { rows = new DataTablePopupRows(this); popupRows = rows; }
         if (stamp != listStamp) {
             listStamp = stamp;
-            list.SetRows(count, popupRows.Build, popupRows.Recycle);
-            list.Refresh();
+            vl.SetRows(count, rows.Build, rows.Recycle);
+            vl.Refresh();
         }
-        Place("list", list, x, y, w, h);
+        Place("list", vl, x, y, w, h);
     }
 
     private void ComputeCfManageRowSpec(DataTableState st, int index,
                                         out bool enabled, out int swatchColor,
                                         out string lblTxt, out string scopeTxt,
                                         out bool disUp, out bool disDown) {
+        DataTableInputContext? ctx = this.context;
+        if (ctx == null) { enabled = true; swatchColor = 0; lblTxt = ""; scopeTxt = ""; disUp = true; disDown = true; return; }
+
         CfClearItem item = st.cfClearItems[index];
-        ColumnCfRule rule = DataTable.CfItemRule(st, context.columns, item);
+        ColumnCfRule? rule = DataTable.CfItemRule(st, ctx.columns, item);
         enabled = rule == null || !rule.paused;
-        swatchColor = DataTable.CfClearItemSwatchColor(st, context.columns, item);
-        lblTxt = DataTable.CfClearItemLabel(st, context.columns, item);
-        int hits = DataTable.CfCountRuleMatches(st, context.columns, context.source, item);
+        swatchColor = DataTable.CfClearItemSwatchColor(st, ctx.columns, item);
+        lblTxt = DataTable.CfClearItemLabel(st, ctx.columns, item);
+        int hits = DataTable.CfCountRuleMatches(st, ctx.columns, ctx.source, item);
         if (hits >= 0) {
             string hStr = (hits >= 5000 && st.order.Count > 5000) ? "5000+" : Convert.ToString(hits);
             lblTxt = lblTxt + " (" + hStr + ")";
@@ -187,17 +200,18 @@ internal partial class DataTableFeaturePopup : Control {
     }
 
     internal Control BuildRow(int index) {
-        if (!Current()) { return new Label(""); }
-        DataTableState st = state;
+        DataTableState? st = state;
+        DataTableInputContext? ctx = context;
+        if (!Current() || st == null || ctx == null) { return new Label(""); }
         if (kind == 2) {
             int col = rowColumns[index];
             bool shown = !(col < st.colHidden.Count && st.colHidden[col]);
-            return new PopupChooserRow(this, col, context.columns[col].title, shown);
+            return new PopupChooserRow(this, col, ctx.columns[col].title, shown);
         }
         if (kind == 3) {
             CfClearItem item = st.cfClearItems[index];
             return new PopupRelayCheck(this, 30, index,
-                DataTable.CfClearItemLabel(st, context.columns, item), item.selected, false);
+                DataTable.CfClearItemLabel(st, ctx.columns, item), item.selected, false);
         }
         if (kind == 8) {
             if (index < 0 || index >= st.cfClearItems.Count) { return new Label(""); }
@@ -211,12 +225,12 @@ internal partial class DataTableFeaturePopup : Control {
             return new PopupCfManageRow(this, index, enabled, sc, lblTxt, scopeTxt, disUp, disDown);
         }
         if (kind == 4) {
-            DataColumn col = context.columns[state.editCol];
+            DataColumn col = ctx.columns[st.editCol];
             string label = rowValues[index];
             int cc = DataTable.ChoiceColorOf(col, label);
             bool hasPalette = col.choiceColors != null && col.choiceColors.Count > 0;
             if (col.editorKind == 4) {
-                bool chk = DataTable.MultiChoiceHas(state.editBuf, label);
+                bool chk = DataTable.MultiChoiceHas(st.editBuf, label);
                 if (!hasPalette && cc == 0) {
                     return new PopupRelayCheck(this, 41, index, label, chk, false);
                 }
@@ -236,15 +250,16 @@ internal partial class DataTableFeaturePopup : Control {
             rowValues[index], !st.filters[column].IsHidden(rowValues[index]), true);
     }
 
-    internal Control RecycleRow(Control recycled, int index) {
-        if (!Current() || recycled == null) { return null; }
-        DataTableState st = state;
+    internal Control? RecycleRow(Control recycled, int index) {
+        DataTableState? st = state;
+        DataTableInputContext? ctx = context;
+        if (!Current() || recycled == null || st == null || ctx == null) { return null; }
         if (kind == 2) {
             if (recycled is PopupChooserRow) {
                 int col = rowColumns[index];
                 bool shown = !(col < st.colHidden.Count && st.colHidden[col]);
                 PopupChooserRow row = (PopupChooserRow)recycled;
-                row.Rebind(this, col, context.columns[col].title, shown);
+                row.Rebind(this, col, ctx.columns[col].title, shown);
                 return row;
             }
             return null;
@@ -254,7 +269,7 @@ internal partial class DataTableFeaturePopup : Control {
                 CfClearItem item = st.cfClearItems[index];
                 PopupRelayCheck check = (PopupRelayCheck)recycled;
                 check.Rebind(this, 30, index,
-                    DataTable.CfClearItemLabel(st, context.columns, item), item.selected, false);
+                    DataTable.CfClearItemLabel(st, ctx.columns, item), item.selected, false);
                 return check;
             }
             return null;
@@ -276,12 +291,12 @@ internal partial class DataTableFeaturePopup : Control {
             return null;
         }
         if (kind == 4) {
-            DataColumn col = context.columns[state.editCol];
+            DataColumn col = ctx.columns[st.editCol];
             string label = rowValues[index];
             int cc = DataTable.ChoiceColorOf(col, label);
             bool hasPalette = col.choiceColors != null && col.choiceColors.Count > 0;
             if (col.editorKind == 4) {
-                bool chk = DataTable.MultiChoiceHas(state.editBuf, label);
+                bool chk = DataTable.MultiChoiceHas(st.editBuf, label);
                 if (!hasPalette && cc == 0) {
                     if (recycled is PopupRelayCheck) {
                         PopupRelayCheck check = (PopupRelayCheck)recycled;
@@ -328,11 +343,15 @@ internal partial class DataTableFeaturePopup : Control {
     }
 
     private void PrepareEditor(App app) {
-        DataColumn col = context.columns[state.editCol];
+        DataTableState? st = this.state;
+        DataTableInputContext? ctx = this.context;
+        if (st == null || ctx == null) { return; }
+
+        DataColumn col = ctx.columns[st.editCol];
         if (col.editorKind == 2) {
-            Calendar calendar = (Calendar)Prior("calendar");
-            if (calendar == null) { calendar = DataTablePopupRelay.MakeCalendar(this); }
-            int day = DataTable.ParseDate(state.editBuf, col.dateOrder);
+            Calendar? priorCal = Prior("calendar") as Calendar;
+            Calendar calendar = priorCal != null ? priorCal : DataTablePopupRelay.MakeCalendar(this);
+            int day = DataTable.ParseDate(st.editBuf, col.dateOrder);
             if (day == DataTable.NoDate()) { day = DataTable.Today(); }
             // Keep keyboard navigation and the browsed month across layout passes.
             DateTime current = calendar.GetDate();
@@ -344,10 +363,10 @@ internal partial class DataTableFeaturePopup : Control {
         } else {
             rowValues = new List<string>();
             if (col.editorKind == 4) {
-                state.edPopItems = new List<int>();
-                for (int i = 0; i < col.choices.Count; i = i + 1) { state.edPopItems.Add(i); rowValues.Add(col.choices[i]); }
+                st.edPopItems = new List<int>();
+                for (int i = 0; i < col.choices.Count; i = i + 1) { st.edPopItems.Add(i); rowValues.Add(col.choices[i]); }
             } else {
-                for (int i = 0; i < state.edPopItems.Count; i = i + 1) { rowValues.Add(col.choices[state.edPopItems[i]]); }
+                for (int i = 0; i < st.edPopItems.Count; i = i + 1) { rowValues.Add(col.choices[st.edPopItems[i]]); }
             }
             bool multi = col.editorKind == 4;
             bool canCreate = col.allowCreateChoice;
@@ -364,7 +383,7 @@ internal partial class DataTableFeaturePopup : Control {
             stampSb.Append("editor:");
             stampSb.Append(Convert.ToString(col.editorKind));
             stampSb.Append(":");
-            stampSb.Append(state.editBuf);
+            stampSb.Append(st.editBuf);
             for (int i = 0; i < rowValues.Count; i = i + 1) {
                 stampSb.Append(":");
                 stampSb.Append(rowValues[i]);
@@ -376,7 +395,7 @@ internal partial class DataTableFeaturePopup : Control {
             int curY = p + listH + gap;
             if (canCreate) {
                 int addW = app.Scale(32);
-                InputAt("newchoice", state.edNewChoiceBuf, DataTable.T("New option...", "新增选项..."), 21,
+                InputAt("newchoice", st.edNewChoiceBuf, DataTable.T("New option...", "新增选项..."), 21,
                 p, curY, prefW - p * 2 - addW - gap, app.Scale(28));
                 ButtonAt("addchoice", "+", 44, 0, prefW - p - addW, curY, addW, app.Scale(28), false);
                 curY = curY + app.Scale(28) + gap;
@@ -390,7 +409,10 @@ internal partial class DataTableFeaturePopup : Control {
     }
 
     private void PrepareVisual(App app) {
-        DataTablePopupVisual visual = (DataTablePopupVisual)Prior("visual");
+        DataTableState? st = this.state;
+        if (st == null) { return; }
+
+        DataTablePopupVisual? visual = Prior("visual") as DataTablePopupVisual;
         if (visual == null) { visual = new DataTablePopupVisual(this); }
         prefW = viewW; prefH = viewH;
         Place("visual", visual, 0, 0, prefW, prefH);
@@ -402,7 +424,8 @@ internal partial class DataTableFeaturePopup : Control {
             DataTableUiExportProgress.SyncUi();
             int px; int py; int pw; int ph;
             DataTable.ExportUiRect(app, 0, 0, prefW, prefH, out px, out py, out pw, out ph);
-            string text = state.exportUi.finished ? DataTable.T("Close", "关闭") : DataTable.T("Cancel", "取消");
+            DataTableExportUi? exUi = st.exportUi;
+            string text = (exUi != null && exUi.finished) ? DataTable.T("Close", "关闭") : DataTable.T("Cancel", "取消");
             int width = Canvas.MeasureText(text, Style.FontFallback(app, "small")) + app.Scale(24);
             ButtonAt("close", text, 50, 0, px + pw - app.Scale(16) - width,
             py + ph - app.Scale(16) - app.theme.heightSmall, width, app.theme.heightSmall, false);
@@ -411,7 +434,7 @@ internal partial class DataTableFeaturePopup : Control {
 
     public override void Arrange(int x, int y, int w, int h) {
         bx = x; by = y; bw = w; bh = h;
-        DataTablePopupPart allValues = null;
+        DataTablePopupPart? allValues = null;
         bool hasValuesList = false;
         for (int i = 0; i < parts.Count; i = i + 1) {
             DataTablePopupPart part = parts[i];
@@ -425,7 +448,8 @@ internal partial class DataTableFeaturePopup : Control {
         // 列表边框由主题和缩放决定。全选与虚拟行共用实际内容区和复选框内边距。
         if (allValues != null) {
             Rect bounds = allValues.rect;
-            Rect viewport = hasValuesList ? list.ScrollViewport() : null;
+            VirtualList? vl = list;
+            Rect? viewport = (hasValuesList && vl != null) ? vl.ScrollViewport() : null;
             int left = viewport != null ? viewport.x : x + bounds.x;
             int width = viewport != null ? viewport.width : bounds.width;
             allValues.control.Arrange(left, y + bounds.y, width, bounds.height);
@@ -443,36 +467,42 @@ internal partial class DataTableFeaturePopup : Control {
     }
 
     internal void Execute(int action, int argument, bool value) {
-        if (syncing || !Current()) { return; }
-        DataTableInputContext proof = context; DataTableState st = state; App app = this.App;
+        DataTableInputContext? proof = context; DataTableState? st = state;
+        if (syncing || !Current() || proof == null || st == null) { return; }
+        App? app = this.App;
         if (action == 1) {
-            if (kind == 1 && draftDirty && ruleDraft != null && draftOwner == st.filters[column]) {
-                if (!DataTable.ValidBounds(ruleDraft, proof.columns[column])) {
+            ColFilter? rd = ruleDraft;
+            ColFilter? owner = draftOwner;
+            if (kind == 1 && draftDirty && rd != null && owner != null && owner == st.filters[column]) {
+                if (!DataTable.ValidBounds(rd, proof.columns[column])) {
                     invalidDraft = true; rulePage = 0; st.filterTab = 3;
-                    if (st.retainedTree != null) { st.retainedTree.InputChanged(); }
+                    { DataTableVisualTree? rt = st.retainedTree; if (rt != null) { rt.InputChanged(); } }
                     if (app != null) { app.RequestRedraw(); }
                     return;
                 }
-                draftOwner.CopyRules(ruleDraft);
-                DataTable.InvalidateQuery(st); Close(); st.FilterChanged.Raise(st.host); return;
+                owner.CopyRules(rd);
+                DataTable.InvalidateQuery(st); Close(); st.RaiseEvent(st.FilterChanged); return;
             }
             Close(); return;
         }
         if (action == 50) { CancelExport(); return; }
-        ColFilter filter = kind == 1 ? st.filters[column] : null;
+        ColFilter filter = kind == 1 ? st.filters[column] : new ColFilter();
+        FilterRange? mr = st.menuRange;
+        ColumnCfRule? cfDr = st.cfDraftRule;
         if (action == 28) {
-            if (ruleDraft == null || st.menuRange == null || !st.menuRange.ready || st.menuLoading) { return; }
-            ruleDraft.cmpA = st.menuRange.lowText;
-            ruleDraft.cmpB = st.menuRange.highText;
+            if (ruleDraft == null || mr == null || !mr.ready || st.menuLoading) { return; }
+            ruleDraft.cmpA = mr.lowText;
+            ruleDraft.cmpB = mr.highText;
             draftDirty = true; invalidDraft = false;
-            if (st.retainedTree != null) { st.retainedTree.InputChanged(); }
+            { DataTableVisualTree? rt = st.retainedTree; if (rt != null) { rt.InputChanged(); } }
             if (app != null) { app.RequestRedraw(); }
             return;
         }
-        bool drafting = ruleDraft != null && ((action >= 5 && action <= 8) || action == 24 || action == 25 || action == 26);
+        ColFilter? rdLocal = ruleDraft;
+        bool drafting = rdLocal != null && ((action >= 5 && action <= 8) || action == 24 || action == 25 || action == 26);
         bool suggested = drafting && rangeInitialized && !draftDirty;
-        if (drafting) {
-            filter = ruleDraft; draftDirty = true; invalidDraft = false;
+        if (drafting && rdLocal != null) {
+            filter = rdLocal; draftDirty = true; invalidDraft = false;
             // 首次展示的全区间只作提示。直接选择排名时不额外提交比较条件。
             if (suggested && action == 7) { filter.cmpMode = 0; }
         }
@@ -495,9 +525,9 @@ internal partial class DataTableFeaturePopup : Control {
                     filter.cmpB = DataTable.FormatDate(days[1], 0);
                 }
                 rulePage = 0; filter.datePreset = 0;
-                if ((filter.cmpMode == 7 || filter.cmpMode == 8) && st.menuRange != null && st.menuRange.ready) {
-                    if (filter.cmpA == "") { filter.cmpA = st.menuRange.lowText; }
-                    if (filter.cmpB == "") { filter.cmpB = st.menuRange.highText; }
+                if ((filter.cmpMode == 7 || filter.cmpMode == 8) && mr != null && mr.ready) {
+                    if (filter.cmpA == "") { filter.cmpA = mr.lowText; }
+                    if (filter.cmpB == "") { filter.cmpB = mr.highText; }
                 }
             }
             query = true;
@@ -506,17 +536,17 @@ internal partial class DataTableFeaturePopup : Control {
             filter.datePreset = filter.datePreset == argument ? 0 : argument;
             if (drafting) {
                 rulePage = 0; filter.cmpMode = 0;
-                if (filter.datePreset == 0 && st.menuRange != null && st.menuRange.ready) {
-                    if (filter.cmpA == "") { filter.cmpA = st.menuRange.lowText; }
-                    if (filter.cmpB == "") { filter.cmpB = st.menuRange.highText; }
+                if (filter.datePreset == 0 && mr != null && mr.ready) {
+                    if (filter.cmpA == "") { filter.cmpA = mr.lowText; }
+                    if (filter.cmpB == "") { filter.cmpB = mr.highText; }
                     filter.cmpMode = 7;
                 }
             }
             query = true;
         }
         else if (action == 26) {
-            if (rulePage != 2 || st.menuRange == null || rowValues != st.menuRange.states || argument < 0 || argument >= st.menuRange.states.Count) { return; }
-            filter.SetState(st.menuRange.states[argument], value);
+            if (rulePage != 2 || mr == null || rowValues != mr.states || argument < 0 || argument >= mr.states.Count) { return; }
+            filter.SetState(mr.states[argument], value);
         }
         else if (action == 27) { rulePage = argument; }
         else if (action == 24) { filter.IncludeOtherText = value; }
@@ -566,7 +596,7 @@ internal partial class DataTableFeaturePopup : Control {
                     int cand = (cur + argument * step % nCols + nCols) % nCols;
                     if (CfColEligible(proof.columns, cand)) {
                         st.cfDraftCol = cand;
-                        int curMode = st.cfDraftRule != null ? st.cfDraftRule.mode : 0;
+                        int curMode = cfDr != null ? cfDr.mode : 0;
                         DataColumn nextDc = proof.columns[cand];
                         if (!nextDc.numeric && (curMode == 1 || curMode == 2 || curMode == 5 || curMode == 6 || curMode == 15 || (curMode == 7 && !nextDc.isDate))) {
                             curMode = nextDc.isDate ? 14 : 9;
@@ -578,59 +608,59 @@ internal partial class DataTableFeaturePopup : Control {
             }
         } else if (action == 71) {
             DataTable.SwitchCfDraftMode(st, proof.columns, proof.source, argument);
-        } else if (action == 72 && st.cfDraftRule != null) {
-            st.cfDraftRule.dynamicAvg = argument == 1;
+        } else if (action == 72 && cfDr != null) {
+            cfDr.dynamicAvg = argument == 1;
             st.cfDraftError = "";
-        } else if (action == 73 && st.cfDraftRule != null) {
-            st.cfDraftRule.rankPct = argument == 1;
+        } else if (action == 73 && cfDr != null) {
+            cfDr.rankPct = argument == 1;
             st.cfDraftError = "";
-        } else if (action == 74 && st.cfDraftRule != null) {
-            st.cfDraftRule.textOp = argument;
+        } else if (action == 74 && cfDr != null) {
+            cfDr.textOp = argument;
             st.cfDraftError = "";
-        } else if (action == 75 && st.cfDraftRule != null) {
-            st.cfDraftRule.threshold = argument;
+        } else if (action == 75 && cfDr != null) {
+            cfDr.threshold = argument;
             st.cfDraftError = "";
-        } else if (action == 76 && st.cfDraftRule != null) {
+        } else if (action == 76 && cfDr != null) {
             int[] barCols = DataTable.CfPresetColors();
             if (argument >= 0 && argument < 8) {
                 int ci = argument < 4 ? argument : argument + 4;
-                st.cfDraftRule.color = barCols[ci];
-                st.cfDraftRule.barSolid = argument >= 4;
+                cfDr.color = barCols[ci];
+                cfDr.barSolid = argument >= 4;
             }
-        } else if (action == 77 && st.cfDraftRule != null) {
+        } else if (action == 77 && cfDr != null) {
             int c0 = 0; int cm = 0; int c1 = 0;
             DataTable.CfThreeColorPreset(argument, out c0, out cm, out c1);
-            st.cfDraftRule.color = c0;
-            st.cfDraftRule.color3 = cm;
-            st.cfDraftRule.color2 = c1;
-        } else if (action == 78 && st.cfDraftRule != null) {
-            st.cfDraftRule.iconSet = argument;
-            if (st.cfDraftRule.hasCustomThresholds) {
-                DataTable.InitDefaultCustomIconThresholds(st, proof.columns, proof.source, st.cfDraftCol, st.cfDraftRule);
+            cfDr.color = c0;
+            cfDr.color3 = cm;
+            cfDr.color2 = c1;
+        } else if (action == 78 && cfDr != null) {
+            cfDr.iconSet = argument;
+            if (cfDr.hasCustomThresholds) {
+                DataTable.InitDefaultCustomIconThresholds(st, proof.columns, proof.source, st.cfDraftCol, cfDr);
             }
-        } else if (action == 79 && st.cfDraftRule != null) {
-            st.cfDraftRule.stylePreset = argument;
-            st.cfDraftRule.InvalidateHotCache();
-        } else if (action == 80 && st.cfDraftRule != null) {
-            if (argument == 1) { st.cfDraftRule.rankPct = value; }
-            else if (argument == 2) { st.cfDraftRule.hideText = value; }
+        } else if (action == 79 && cfDr != null) {
+            cfDr.stylePreset = argument;
+            cfDr.InvalidateHotCache();
+        } else if (action == 80 && cfDr != null) {
+            if (argument == 1) { cfDr.rankPct = value; }
+            else if (argument == 2) { cfDr.hideText = value; }
             else if (argument == 3) {
-                st.cfDraftRule.usePercentile = value;
-                if (value && st.cfDraftRule.mode == 15) { st.cfDraftRule.hasCustomThresholds = false; }
+                cfDr.usePercentile = value;
+                if (value && cfDr.mode == 15) { cfDr.hasCustomThresholds = false; }
             }
-            else if (argument == 4) { st.cfDraftRule.applyToGroup = value; }
-            else if (argument == 5) { st.cfDraftRule.stopIfTrue = value; }
+            else if (argument == 4) { cfDr.applyToGroup = value; }
+            else if (argument == 5) { cfDr.stopIfTrue = value; }
             else if (argument == 6) {
-                st.cfDraftRule.hasCustomThresholds = value;
+                cfDr.hasCustomThresholds = value;
                 if (value) {
-                    st.cfDraftRule.usePercentile = false;
-                    DataTable.InitDefaultCustomIconThresholds(st, proof.columns, proof.source, st.cfDraftCol, st.cfDraftRule);
+                    cfDr.usePercentile = false;
+                    DataTable.InitDefaultCustomIconThresholds(st, proof.columns, proof.source, st.cfDraftCol, cfDr);
                 }
             }
-            else if (argument == 7) { st.cfDraftRule.bold = value; }
-            else if (argument == 8) { st.cfDraftRule.italic = value; }
-            else if (argument == 9) { st.cfDraftRule.strikeout = value; }
-            else { st.cfDraftRule.applyToRow = value; }
+            else if (argument == 7) { cfDr.bold = value; }
+            else if (argument == 8) { cfDr.italic = value; }
+            else if (argument == 9) { cfDr.strikeout = value; }
+            else { cfDr.applyToRow = value; }
         } else if (action == 81) {
             if (argument >= 0 && argument < st.cfClearItems.Count) {
                 CfClearItem it = st.cfClearItems[argument];
@@ -676,8 +706,8 @@ internal partial class DataTableFeaturePopup : Control {
                 st.cfDraftTextA = cur + token;
                 st.cfDraftError = "";
             }
-        } else if (action == 91 && st.cfDraftRule != null) {
-            st.cfDraftRule.borderMode = argument;
+        } else if (action == 91 && cfDr != null) {
+            cfDr.borderMode = argument;
         } else if (action == 92) {
             DataTable.DuplicateCfManagedItem(st, proof.columns, argument);
         } else if (action == 93) {
@@ -713,7 +743,7 @@ internal partial class DataTableFeaturePopup : Control {
                     col.choices.Add(added);
                     st.lastCreatedChoiceCol = st.editCol;
                     st.lastCreatedChoiceText = added;
-                    st.ChoiceCreated.Raise(st.host);
+                    st.RaiseEvent(st.ChoiceCreated);
                 }
                 st.edNewChoiceBuf = "";
                 st.edPopItems = DataTable.FilterChoices(col, "");
@@ -731,43 +761,48 @@ internal partial class DataTableFeaturePopup : Control {
                 }
             }
         }
-        if (st.retainedTree != null) { st.retainedTree.InputChanged(); }
+        { DataTableVisualTree? rt = st.retainedTree; if (rt != null) { rt.InputChanged(); } }
         if (closeAfter) { Close(); }
         if (app != null) { app.RequestRedraw(); }
-        if (sortChanged) { st.Sort.Raise(st.host); return; }
+        if (sortChanged) { st.RaiseEvent(st.Sort); return; }
         if (query && !drafting) {
             DataTable.InvalidateQuery(st);
             if (action == 10 || action == 11) {
                 BackgroundQuerySource source = proof.source as BackgroundQuerySource;
                 if (source != null) { source.KeepValuesPage(st); }
             }
-            st.FilterChanged.Raise(st.host);
+            st.RaiseEvent(st.FilterChanged);
             return;
         }
-        if (columnsChanged) { st.ColumnResize.Raise(st.host); return; }
+        if (columnsChanged) { st.RaiseEvent(st.ColumnResize); return; }
     }
 
     private void SearchValues(string text, bool typing = false) {
-        state.searchText = text;
-        if (DataTable.IsFormula(context.columns, column)) { return; }
+        DataTableState? st = this.state;
+        DataTableInputContext? ctx = this.context;
+        if (st == null || ctx == null) { return; }
+
+        st.searchText = text;
+        if (DataTable.IsFormula(ctx.columns, column)) { return; }
         // 首次搜索直接提交。大表连打或前一轮未完成时，等输入停顿再创建读者。
         long now = Environment.TickCount64;
-        bool delaySearch = typing && text != "" && context.source.RowCount() >= 100000
-            && (state.menuLoading || (lastSearchInput != 0L && now - lastSearchInput < 120L));
+        bool delaySearch = typing && text != "" && ctx.source.RowCount() >= 100000
+            && (st.menuLoading || (lastSearchInput != 0L && now - lastSearchInput < 120L));
         lastSearchInput = typing && text != "" ? now : 0L;
-        BackgroundQuerySource source = context.source as BackgroundQuerySource;
-        if (source != null) { source.SearchValues(state, text, delaySearch); }
-        BackgroundVirtualSource virtualSource = context.source as BackgroundVirtualSource;
-        if (virtualSource != null) { virtualSource.SearchValues(state, context.columns, text, delaySearch); }
+        BackgroundQuerySource source = ctx.source as BackgroundQuerySource;
+        if (source != null) { source.SearchValues(st, text, delaySearch); }
+        BackgroundVirtualSource virtualSource = ctx.source as BackgroundVirtualSource;
+        if (virtualSource != null) { virtualSource.SearchValues(st, ctx.columns, text, delaySearch); }
     }
 
     internal void TextChanged(int field, string text) {
-        if (syncing || !Current()) { return; }
-        DataTableState st = state;
-        ColFilter filter = kind == 1 ? st.filters[column] : null;
+        DataTableState? st = state;
+        if (syncing || !Current() || st == null) { return; }
+        ColFilter filter = kind == 1 ? st.filters[column] : new ColFilter();
         bool query = false;
-        bool drafting = ruleDraft != null && field >= 4 && field <= 7;
-        if (drafting) { filter = ruleDraft; draftDirty = true; invalidDraft = false; }
+        ColFilter? rdLocal = ruleDraft;
+        bool drafting = rdLocal != null && field >= 4 && field <= 7;
+        if (drafting && rdLocal != null) { filter = rdLocal; draftDirty = true; invalidDraft = false; }
         if (drafting && (field == 4 || field == 5)) { rulePage = 0; }
         if (field == 10) { st.colChooserSearch = text; }
         else if (field == 1) { this.SearchValues(text, true); }
@@ -787,7 +822,7 @@ internal partial class DataTableFeaturePopup : Control {
         } else if (field == 20) {
             st.editBuf = text; st.editCur = text.Length; st.edPopOpen = false;
             st.editorFocusPending = true;
-            if (st.retainedTree != null) { st.retainedTree.InputChanged(); }
+            { DataTableVisualTree? rt = st.retainedTree; if (rt != null) { rt.InputChanged(); } }
             Close();
             return;
         } else if (field == 21) {
@@ -813,74 +848,86 @@ internal partial class DataTableFeaturePopup : Control {
             st.cfCalOpen = false;
             st.cfDraftError = "";
         }
-        if (st.retainedTree != null) { st.retainedTree.InputChanged(); }
+        { DataTableVisualTree? rt = st.retainedTree; if (rt != null) { rt.InputChanged(); } }
         if (this.App != null) { this.App.RequestRedraw(); }
-        if (query && !drafting) { DataTable.InvalidateQuery(st); st.FilterChanged.Raise(st.host); }
+        if (query && !drafting) { DataTable.InvalidateQuery(st); st.RaiseEvent(st.FilterChanged); }
     }
 
     private void CancelExport() {
-        DataTableExportUi ui = state != null ? state.exportUi : null;
+        DataTableState? st = this.state;
+        if (st == null) { return; }
+
+        DataTableExportUi? ui = st.exportUi;
         if (ui == null) { return; }
         if (ui.finished) { ui.visible = false; Close(); }
         else { ui.cancel.Store(1); if (this.App != null) { this.App.RequestRedraw(); } }
     }
 
     private void Close() {
-        if (state == null) { return; }
+        DataTableState? st = this.state;
+        if (st == null) { return; }
+
+        if (st == null) { return; }
         if (kind == 1) {
-            state.menuCache = null; state.menuFirstPage = null;
-            state.openMenu = -1;
-            state.openMenuTabKey = "";
-            state.editFocus = 0;
+            st.menuCache = null; st.menuFirstPage = null;
+            st.openMenu = -1;
+            st.openMenuTabKey = "";
+            st.editFocus = 0;
             ClearCustomHeaderPanels();
         }
-        else if (kind == 2) { state.colChooserOpen = false; }
-        else if (kind == 3) { state.cfClearOpen = false; }
-        else if (kind == 4) { state.edPopOpen = false; }
-        else if (kind == 5) { state.chartOpen = false; }
-        else if (kind == 6 && state.exportUi != null) { state.exportUi.visible = false; }
-        else if (kind == 7) { state.cfEditOpen = false; state.cfCalOpen = false; state.cfDraftError = ""; }
-        else if (kind == 8) { state.cfManageOpen = false; }
+        else if (kind == 2) { st.colChooserOpen = false; }
+        else if (kind == 3) { st.cfClearOpen = false; }
+        else if (kind == 4) { st.edPopOpen = false; }
+        else if (kind == 5) { st.chartOpen = false; }
+        else if (kind == 6) { DataTableExportUi? exUi = st.exportUi; if (exUi != null) { exUi.visible = false; } }
+        else if (kind == 7) { st.cfEditOpen = false; st.cfCalOpen = false; st.cfDraftError = ""; }
+        else if (kind == 8) { st.cfManageOpen = false; }
         App app = this.App;
         if (app != null) { app.overlayHost.Hide(this); app.RequestRedraw(); }
-        if (kind == 1 && state.featurePopup == this) { state.featurePopup = null; }
+        if (kind == 1 && st.featurePopup == this) { st.featurePopup = null; }
     }
 
     public override bool DismissOnOutsideClick() { return kind != 6; }
     public override bool OnPopupEscape(App app) {
+        DataTableState? st = this.state;
+        DataTableInputContext? ctx = this.context;
+
         if (kind == 6) { CancelExport(); return true; }
-        if (kind == 7 && state != null && state.cfCalOpen) {
-            state.cfCalOpen = false;
-            if (state.retainedTree != null) { state.retainedTree.InputChanged(); }
+        if (kind == 7 && st != null && st.cfCalOpen) {
+            st.cfCalOpen = false;
+            { DataTableVisualTree? rt = st.retainedTree; if (rt != null) { rt.InputChanged(); } }
             if (app != null) { app.RequestRedraw(); }
             return true;
         }
-        if (kind == 7 && state != null && state.cfEditFromManager) {
-            DataTable.CancelCfEditor(state, context != null ? context.columns : null);
-            if (state.retainedTree != null) { state.retainedTree.InputChanged(); }
+        if (kind == 7 && st != null && st.cfEditFromManager) {
+            DataTable.CancelCfEditor(st, ctx != null ? ctx.columns : null);
+            { DataTableVisualTree? rt = st.retainedTree; if (rt != null) { rt.InputChanged(); } }
             if (app != null) { app.RequestRedraw(); }
             return true;
         }
         return false;
     }
     public override void OnPopupDismissed() {
+        DataTableState? st = this.state;
+        DataTableInputContext? ctx = this.context;
+
         if (kind == 1) { ClearCustomHeaderPanels(); }
-        if (state == null || state.featurePopup != this) { return; }
-        if (kind == 1 && state.openMenu == column) {
-            state.menuCache = null; state.menuFirstPage = null;
-            state.openMenu = -1; state.openMenuTabKey = ""; state.editFocus = 0;
+        if (st == null || st.featurePopup != this) { return; }
+        if (kind == 1 && st.openMenu == column) {
+            st.menuCache = null; st.menuFirstPage = null;
+            st.openMenu = -1; st.openMenuTabKey = ""; st.editFocus = 0;
         }
-        else if (kind == 2) { state.colChooserOpen = false; }
-        else if (kind == 3) { state.cfClearOpen = false; }
+        else if (kind == 2) { st.colChooserOpen = false; }
+        else if (kind == 3) { st.cfClearOpen = false; }
         else if (kind == 4) {
-            state.edPopOpen = false;
-            if (state.editing && context != null && state.editCol >= 0 && state.editCol < context.columns.Count
-            && context.columns[state.editCol].editorKind == 4) { DataTable.CommitEdit(state, context.columns, context.source); }
+            st.edPopOpen = false;
+            if (st.editing && ctx != null && st.editCol >= 0 && st.editCol < ctx.columns.Count
+            && ctx.columns[st.editCol].editorKind == 4) { DataTable.CommitEdit(st, ctx.columns, ctx.source); }
         }
-        else if (kind == 5) { state.chartOpen = false; }
-        else if (kind == 6 && state.exportUi != null && state.exportUi.finished) { state.exportUi.visible = false; }
-        else if (kind == 7) { state.cfEditOpen = false; state.cfEditFromManager = false; state.cfDraftError = ""; }
-        else if (kind == 8) { state.cfManageOpen = false; }
-        if (kind == 1) { state.featurePopup = null; }
+        else if (kind == 5) { st.chartOpen = false; }
+        else if (kind == 6) { DataTableExportUi? exUi = st.exportUi; if (exUi != null && exUi.finished) { exUi.visible = false; } }
+        else if (kind == 7) { st.cfEditOpen = false; st.cfEditFromManager = false; st.cfDraftError = ""; }
+        else if (kind == 8) { st.cfManageOpen = false; }
+        if (kind == 1) { st.featurePopup = null; }
     }
 }

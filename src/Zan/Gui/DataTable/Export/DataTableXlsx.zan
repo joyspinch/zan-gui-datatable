@@ -41,7 +41,7 @@ public class DataTableXlsx {
     public static bool ExportToXlsxAsync(DataTableState st, List<DataColumn> cols,
                                   DataSource src, string path, bool selectionOnly,
                                   DataTableExportProgress progress) {
-        DataTableExportSnapshot snap = DataTable.ExportBegin(selectionOnly,
+        DataTableExportSnapshot? snap = DataTable.ExportBegin(selectionOnly,
             st, cols, src, progress);
         if (snap == null) { return false; }
         ExportJob job = new ExportJob();
@@ -54,8 +54,8 @@ public class DataTableXlsx {
         // 写盘核心经槽交给 Worker（Export.zan 不拼 Xlsx 类型，
         // 否则按需拉取会把写盘家族拖进每个放表格的程序）。
         DataTable.sXlsxCore = delegate() {
-            return DataTableXlsx.ExportXlsxSnapshot(job.snap, job.cols, job.src,
-                                                    job.path, job.progress);
+            return DataTableXlsx.ExportXlsxSnapshot(snap, cols, src,
+                                                    path, progress);
         };
         DataTable.sExportJob = job;
         if (!Thread.Start(ExportJob.Worker)) {
@@ -136,12 +136,13 @@ public class DataTableXlsx {
         }
 
         // 自动计算并同步单元格合并区间（CellSpan -> OpenXML mergeCells）：
-        if (snap.spanProvider != null) {
+        CellSpanProvider? spProv = snap.spanProvider;
+        if (spProv != null) {
             for (int ri = 0; ri < snap.rows.Count; ri = ri + 1) {
                 int srcRow = snap.rows[ri];
                 for (int pos = 0; pos < ecols.Count; pos = pos + 1) {
                     int cc = ecols[pos];
-                    CellSpan sp = snap.spanProvider.GetSpan(src, srcRow, cc);
+                    CellSpan? sp = spProv.GetSpan(src, srcRow, cc);
                     if (sp != null && sp.IsMaster()) {
                         int startRow1 = ri + headerRows + 1;
                         int endRow1 = startRow1 + sp.rowSpan - 1;
@@ -187,7 +188,7 @@ public class DataTableXlsx {
     // 单元格 → xlsx 值：按列声明的类型键取数（与排序/汇总走的
     // 是同一条路径，导出与表格显示不会各说各话）。
     // 空单元格返回 null（写出时跳过）。计算列导出公式实数。
-    public static XlsxCell ExportCell(int ci, List<DataColumn> cols, DataColumn col,
+    public static XlsxCell? ExportCell(int ci, List<DataColumn> cols, DataColumn col,
                                DataSource src, int row) {
         // 计算列：优先按公式值取数（失败行显示空，跳过）。
         if (col.formula.Length > 0) {

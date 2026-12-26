@@ -25,7 +25,7 @@ public partial class DataTable {
         if (st.filters[col].cfMatchOnly == enabled) { return; }
         st.filters[col].cfMatchOnly = enabled;
         DataTable.InvalidateQuery(st);
-        st.FilterChanged.Raise(st.host);
+        st.RaiseEvent(st.FilterChanged);
     }
 
     public static void ToggleFilterByCf(DataTableState st, int col) {
@@ -35,7 +35,7 @@ public partial class DataTable {
     }
 
     internal static void ApplySetPassCore(DataTableState st, List<DataColumn> cols, DataSource src,
-                                          int c, QueryRequestToken token) {
+                                          int c, QueryRequestToken? token) {
         ColFilter f = st.filters[c];
         int mode = f.topMode;
         if ((mode == 0 && !f.cfMatchOnly) || st.order.Count == 0) { return; }
@@ -215,7 +215,7 @@ public partial class DataTable {
             st.dispRows.Clear();
             st.groups.Clear();
             st.dispFlat = true;
-            QueryResult result = src.ReportResult();
+            QueryResult? result = src.ReportResult();
             DataTable.RemoteSummary(st, cols, result);
             DataTable.RunRemoteColStats(st, cols, src, result);
             DataTable.RemoteGroups(st, cols, src, result);
@@ -264,7 +264,7 @@ public partial class DataTable {
         // 仅在用到相对预设或组合筛选树时读取时钟，
         // 没有日期规则的网格不论日期如何都得到相同结果。
         bool hasTree = st.filterTree != null && !server && !st.pivotView && DataTable.HasFilterTree(st);
-        List<int> quick = st.showFilterRow && !server ? DataTable.QuickFilterColumns(st.filterRowText, cols.Count) : null;
+        List<int>? quick = st.showFilterRow && !server ? DataTable.QuickFilterColumns(st.filterRowText, cols.Count) : null;
         if (plainColumns && !server && !hasTree && !anyPreset && sf.Count == 0
             && quick == null
             && ((st.groupCols.Count == 0 && af.Count == 0 && st.sortKeys.Count == 0)
@@ -297,10 +297,12 @@ public partial class DataTable {
         // Top-N / 高于平均值阶段需要全部逐行筛选后的幸存集合，
         // 因此在逐列、筛选行、筛选树完成后运行一次。
         for (int si = 0; si < sf.Count; si = si + 1) { DataTable.ApplySetPass(st, cols, src, sf[si]); }
-        List<int> bucketEnds = null;
-        List<int> ordered = null;
+        List<int>? bucketEnds = null;
+        List<int>? ordered = null;
         if (!server && st.order.Count > 1 && (st.sortKeys.Count > 0 || st.groupCols.Count > 1)) {
-            ordered = src.OrderRows(st.order, cols, st.groupCols, st.sortKeys, out bucketEnds);
+            List<int> orderEnds;
+            ordered = src.OrderRows(st.order, cols, st.groupCols, st.sortKeys, out orderEnds);
+            bucketEnds = orderEnds;
         }
         if (ordered != null) { st.pollFilters = null; st.order = ordered; }
         else if (!server && st.groupCols.Count == 1 && st.sortKeys.Count == 0 && st.order.Count > 1
@@ -316,7 +318,7 @@ public partial class DataTable {
         st.ReconcileCursor(-1, !server);
     }
 
-    internal static void FinishOrder(DataTableState st, List<DataColumn> cols, DataSource src, List<int> bucketEnds, bool server, QueryRequestToken token) {
+    internal static void FinishOrder(DataTableState st, List<DataColumn> cols, DataSource src, List<int>? bucketEnds, bool server, QueryRequestToken? token) {
         DataTable.RunComputeColStatsCore(st, cols, src, token);
         if (token != null && token.IsCancelled()) { return; }
         // BuildDisplay 在页脚之前运行，分组表可复用其
@@ -324,7 +326,8 @@ public partial class DataTable {
         // 组小计折叠（一次聚合），而无需重扫每一
         // 行。无分组表没有组，仍走直接扫描。
         DataTable.BuildOrderedDisplay(st, cols, src, bucketEnds);
-        if (!server && st.groups.Count > 0 && st.groupReport != null && st.groupReport.Reorder(st)) {
+        GroupReportOptions? gr = st.groupReport;
+        if (!server && st.groups.Count > 0 && gr != null && gr.Reorder(st)) {
             DataTable.RunComputeColStatsCore(st, cols, src, token);
             if (token != null && token.IsCancelled()) { return; }
             DataTable.BuildDisplay(st, cols, src);
@@ -489,9 +492,10 @@ public partial class DataTable {
         int version = st.selectionModel == null ? 0 : st.selectionModel.Version();
         if (grp.checkRevision == st.selectedRev && grp.checkModelVersion == version) { return grp.checkState; }
         int count = grp.start >= 0 ? grp.count : grp.members.Count;
-        if (st.positions != null) {
-            if (st.positions.count == 0) { return 0; }
-            if (count > 0 && st.positions.count == st.positions.size) { return 1; }
+        PositionSelection? pos = st.positions;
+        if (pos != null) {
+            if (pos.count == 0) { return 0; }
+            if (count > 0 && pos.count == pos.size) { return 1; }
         }
         int state = 0;
         for (int i = 0; i < count; i = i + 1) {

@@ -7,7 +7,7 @@ namespace Zan.Gui.DataTable;
 
 // 表头展开面板的自定义标签页描述（对标 AG Grid menuTabs / DevExpress CustomColumnMenu）
 public class HeaderPanelTab {
-    public string key;
+    public string key = "";
     public string title;
     public int prefWidth;   // 逻辑像素，<=0 使用默认面板宽度
     public int prefHeight;  // 逻辑像素，<=0 使用默认面板高度

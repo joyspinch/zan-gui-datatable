@@ -18,9 +18,9 @@ public class HeaderBandStyle {
 // 每个可见分段仅占一个标准 Label。冻结边界两侧独立布局，标题跟随可见部分。
 internal class HeaderBandCell {
     internal Label caption = new Label();
-    internal string path;
+    internal string path = "";
     internal bool toggle;
-    internal IconView arrow;
+    internal IconView? arrow;
     internal int level;
     internal int first;
     private int align = -1;
@@ -62,10 +62,11 @@ internal class HeaderBandCell {
         DataTableVisualTree.SetVisibleClip(st, left, top, right - left, frame.bandRowH);
         if (!DataTableVisualTree.LayoutControl(app, st, label, 12, this.level, this.first, left, top, right - left, frame.bandRowH)) { return; }
         if (this.toggle) {
-            if (this.arrow == null) { this.arrow = new IconView("", 11); }
-            this.arrow.Icon = DataTable.BandIsCollapsed(st, span.path) ? "chevron-right" : "chevron-down";
-            this.arrow.Color = fg;
-            DataTableVisualTree.LayoutControl(app, st, this.arrow, 13, this.level, this.first,
+            IconView? arr = this.arrow;
+            if (arr == null) { arr = new IconView("", 11); this.arrow = arr; }
+            arr.Icon = DataTable.BandIsCollapsed(st, span.path) ? "chevron-right" : "chevron-down";
+            arr.Color = fg;
+            DataTableVisualTree.LayoutControl(app, st, arr, 13, this.level, this.first,
                 left + app.Scale(4), top, app.Scale(14), frame.bandRowH);
         }
     }

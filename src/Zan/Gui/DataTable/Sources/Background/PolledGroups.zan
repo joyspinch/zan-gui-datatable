@@ -6,20 +6,26 @@ namespace Zan.Gui.DataTable.Sources.Background;
 // 文本分组从外到内升序排列，组内才使用用户排序键。
 internal class PolledGroups {
     DataTableState state;
-    List<DataColumn> columns;
+    List<DataColumn> columns = new List<DataColumn>();
     DataSource source;
-    List<int> removed;
-    List<int> rows;
-    List<GroupRow> groups;
+    List<int> removed = new List<int>();
+    List<int> rows = new List<int>();
+    List<GroupRow> groups = new List<GroupRow>();
     bool copyMembers;
-    List<bool> changedColumns;
+    List<bool>? changedColumns;
     int old;
     int nextChange;
+
+    private PolledGroups(DataTableState st, DataSource src) {
+        this.state = st;
+        this.source = src;
+    }
 
     internal static bool Supports(DataTableState st, List<DataColumn> cols) {
         if (st.groupCols.Count == 0 || st.customSummaryProvider != null || st.groupFormatter != null
             || st.treeAdapter != null || st.detail != null || st.aggMode.IndexOf(7) >= 0) { return false; }
-        if (st.groupReport != null && (st.groupReport.sortColumn >= 0 || st.groupReport.filterColumn >= 0)) { return false; }
+        GroupReportOptions? gr = st.groupReport;
+        if (gr != null && (gr.sortColumn >= 0 || gr.filterColumn >= 0)) { return false; }
         foreach (int gc in st.groupCols) {
             if (gc < 0 || gc >= cols.Count || cols[gc].numeric || cols[gc].isDate || cols[gc].isBool) { return false; }
         }
@@ -33,20 +39,20 @@ internal class PolledGroups {
     // 两路归并，只对失去或接收成员的组回读明细。同一组的多次修改只结算一次。
     internal static void Update(DataTableState st, List<DataColumn> cols, DataSource src,
                                 List<int> removed, List<int> rows, List<SourceCell> sameOrderCells) {
-        PolledGroups batch = new PolledGroups();
-        batch.state = st;
+        PolledGroups batch = new PolledGroups(st, src);
         batch.columns = cols;
-        batch.source = src;
         batch.removed = removed;
         batch.rows = rows;
         // 行序相同且未写任何分组键时，所有组的成员和顺序均不变。
         if (sameOrderCells != null) {
-            batch.changedColumns = new List<bool>();
-            for (int c = 0; c < cols.Count; c++) { batch.changedColumns.Add(false); }
+            List<bool> cc = new List<bool>();
+            for (int c = 0; c < cols.Count; c++) { cc.Add(false); }
+            bool ok = true;
             foreach (SourceCell cell in sameOrderCells) {
-                if (st.groupCols.IndexOf(cell.col) >= 0) { batch.changedColumns = null; break; }
-                batch.changedColumns[cell.col] = true;
+                if (st.groupCols.IndexOf(cell.col) >= 0) { ok = false; break; }
+                cc[cell.col] = true;
             }
+            if (ok) { batch.changedColumns = cc; }
         }
         DataTable.ResetGrandAgg(st, cols.Count);
         if (batch.changedColumns != null) {
@@ -63,9 +69,9 @@ internal class PolledGroups {
 
     // 组区间不变时直接按旧位置刷新，不再读取路径键或重建显示投影。
     // 前序遍历的起点单调不减，父子组可命中同一个变更位置。
-    private void RefreshLevel(int level, List<GroupRow> siblings) {
+    private void RefreshLevel(int level, List<GroupRow>? siblings) {
         DataTableState st = this.state;
-        List<GroupRow> children = null;
+        List<GroupRow>? children = null;
         while (this.old < st.groups.Count && st.groups[this.old].level == level) {
             GroupRow group = st.groups[this.old];
             this.old++;
@@ -89,11 +95,11 @@ internal class PolledGroups {
 
     // 旧组按前序共用一个游标。每层独立消费父组覆盖的旧位置和新行切片，
     // 这样同一行可同时改变各级小计，又不会混合同名但不同父组的分支。
-    private void MergeLevel(int level, int prefix, int start, int next, int limit, int drop, List<GroupRow> siblings) {
+    private void MergeLevel(int level, int prefix, int start, int next, int limit, int drop, List<GroupRow>? siblings) {
         DataTableState st = this.state;
         int gc = st.groupCols[level];
         bool leaf = level == st.groupCols.Count - 1;
-        List<GroupRow> children = null;
+        List<GroupRow>? children = null;
         string value = next < limit ? this.source.CellText(this.rows[next], gc) : "";
         while (next < limit || (this.old < st.groups.Count && st.groups[this.old].level == level)) {
             int cmp = 1;

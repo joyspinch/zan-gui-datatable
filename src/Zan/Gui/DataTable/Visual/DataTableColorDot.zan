@@ -8,7 +8,7 @@ namespace Zan.Gui.DataTable.Visual;
 internal class DataTableColorDot : Control {
     public override string Kind() { return "DataTableColorDot"; }
     internal int color;
-    internal ColumnCfRule previewRule;
+    internal ColumnCfRule? previewRule;
 
     internal DataTableColorDot(int color) { this.InitControl("datatable-color-dot"); this.color = color; }
 

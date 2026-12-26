@@ -105,7 +105,7 @@ public partial class DataTable {
 
     public static void DrawCellIndented(App app, DataColumn col, string val, int cx, int cy, int cw, int rowH,
     double cfLo, double cfHi, int fgOverride,
-    int indent, bool isTreeCol, bool canExpand, bool expanded, DataTableStyleSnapshot styles) {
+    int indent, bool isTreeCol, bool canExpand, bool expanded, DataTableStyleSnapshot? styles) {
         Canvas c = app.canvas;
         Theme t = app.theme;
         int pad = t.paddingMedium;
@@ -140,18 +140,18 @@ public partial class DataTable {
         DataTable.DrawCellRangeCtx(app, col, val, cx, cy, cw, rowH, cfLo, cfHi, fgOverride, -1, -1, null, null, null);
     }
 
-    public static void DrawCellRangeCtx(App app, DataColumn col, string val, int cx, int cy, int cw, int rowH, double cfLo, double cfHi, int fgOverride, int rowIdx, int cc, DataTableState st) {
+    public static void DrawCellRangeCtx(App app, DataColumn col, string val, int cx, int cy, int cw, int rowH, double cfLo, double cfHi, int fgOverride, int rowIdx, int cc, DataTableState? st) {
         DataTable.DrawCellRangeCtx(app, col, val, cx, cy, cw, rowH, cfLo, cfHi, fgOverride, rowIdx, cc, st, null, null);
     }
 
     // 带 `src` 的主入口：组件列（cellType 9）需要数据源取稳定
     // 行键做控件池化；其余 cellType 忽略它。
-    public static void DrawCellRangeCtx(App app, DataColumn col, string val, int cx, int cy, int cw, int rowH, double cfLo, double cfHi, int fgOverride, int rowIdx, int cc, DataTableState st, DataSource src) {
+    public static void DrawCellRangeCtx(App app, DataColumn col, string val, int cx, int cy, int cw, int rowH, double cfLo, double cfHi, int fgOverride, int rowIdx, int cc, DataTableState? st, DataSource? src) {
         DataTable.DrawCellRangeCtx(app, col, val, cx, cy, cw, rowH, cfLo, cfHi, fgOverride, rowIdx, cc, st, src, null);
     }
 
     // 带帧级样式快照的热路径入口：消除每单元格重复 Style.Part 字典查找。
-    public static void DrawCellRangeCtx(App app, DataColumn col, string val, int cx, int cy, int cw, int rowH, double cfLo, double cfHi, int fgOverride, int rowIdx, int cc, DataTableState st, DataSource src, DataTableStyleSnapshot styles) {
+    public static void DrawCellRangeCtx(App app, DataColumn col, string val, int cx, int cy, int cw, int rowH, double cfLo, double cfHi, int fgOverride, int rowIdx, int cc, DataTableState? st, DataSource? src, DataTableStyleSnapshot? styles) {
         Canvas c = app.canvas;
         Theme t = app.theme;
         int fs = Style.FontFallback(app, "medium");
@@ -170,7 +170,7 @@ public partial class DataTable {
         int cellBgRef = sCell.BgOr(t.bgPrimary);
         bool isDarkTheme = cellBgRef != 0 && DataTable.ColorLuminance(cellBgRef) < 120;
         bool hasExtraCf = st != null && cc >= 0 && st.cfExtraRules != null && st.cfExtraRules.Count > 0;
-        ColumnCfRule primaryCf = DataTable.RunActivePrimaryCf(st, col, cc);
+        ColumnCfRule? primaryCf = st != null ? DataTable.RunActivePrimaryCf(st, col, cc) : null;
         if ((primaryCf != null || hasExtraCf) && !col.isBool
             && (col.cellType <= 2 || col.cellType == 4 || col.cellType == 6)) {
             DataTableCfCellCtx cfCtx = new DataTableCfCellCtx();
@@ -213,7 +213,7 @@ public partial class DataTable {
             DataTable.DrawCellIcon(app, val, cx, cy, cw, rowH, cfHit ? cfText : fgOverride, cfText, styles);
             return;
         }
-        if (col.cellType == 8) { DataTable.RunDrawCellSparkline(app, col, val, cx, cy, rowH, pad, innerW, st, styles); return; }
+        if (col.cellType == 8) { if (st != null) { DataTable.RunDrawCellSparkline(app, col, val, cx, cy, rowH, pad, innerW, st, styles); } return; }
         if (col.cellType == 7) { DataTable.DrawCellButton(app, col, val, cx, cy, cw, rowH, innerW, st); return; }
 
         int color = cfText;
@@ -469,7 +469,7 @@ public partial class DataTable {
         return textLeft < leftEdge ? textLeft : leftEdge;
     }
 
-    private static bool ApplyRenderCellCfRule(Canvas c, DataTableState st, List<DataColumn> cols, DataSource src,
+    private static bool ApplyRenderCellCfRule(Canvas c, DataTableState st, List<DataColumn>? cols, DataSource? src,
     DataColumn col, int cc, int rowIdx, string val, bool isNum, double numVal, double cfLo, double cfHi,
     ColumnCfExtents ext, bool isDarkTheme, int cx, int cy, int cw, int rowH, ColumnCfRule r,
     ref int cfText, ref bool hasBar, ref int barColorCfg, ref int barNegColorCfg, ref bool barSolid, ref bool barHideText,
@@ -515,6 +515,10 @@ public partial class DataTable {
     }
 
     internal static bool DrawCellConditionalFormatSlot(DataTableCfCellCtx ctx) {
+        App? app = ctx.app;
+        DataColumn? col = ctx.col;
+        DataTableState? st = ctx.st;
+        if (app == null || col == null || st == null) { return false; }
         int cfTextOut = ctx.cfText;
         int cxOut = ctx.cx;
         int cwOut = ctx.cw;
@@ -522,8 +526,8 @@ public partial class DataTable {
         bool italicOut = false;
         bool strikeOut = false;
         bool hitOut = false;
-        bool done = DataTable.DrawCellConditionalFormat(ctx.app, ctx.col, ctx.val, ctx.cx, ctx.cy, ctx.cw, ctx.rowH,
-            ctx.cfLo, ctx.cfHi, ctx.rowIdx, ctx.cc, ctx.st, ctx.src, ctx.fs, ctx.pad, ctx.innerW,
+        bool done = DataTable.DrawCellConditionalFormat(app, col, ctx.val, ctx.cx, ctx.cy, ctx.cw, ctx.rowH,
+            ctx.cfLo, ctx.cfHi, ctx.rowIdx, ctx.cc, st, ctx.src, ctx.fs, ctx.pad, ctx.innerW,
             ctx.styles, ctx.isDarkTheme, ctx.cfText,
             out cfTextOut, out cxOut, out cwOut, out boldOut, out italicOut, out strikeOut, out hitOut);
         ctx.cfText = cfTextOut;
@@ -537,8 +541,8 @@ public partial class DataTable {
     }
 
     private static bool DrawCellConditionalFormat(App app, DataColumn col, string val, int cx, int cy, int cw, int rowH,
-    double cfLo, double cfHi, int rowIdx, int cc, DataTableState st, DataSource src, int fs, int pad, int innerW,
-    DataTableStyleSnapshot styles, bool isDarkTheme, int cfTextIn,
+    double cfLo, double cfHi, int rowIdx, int cc, DataTableState st, DataSource? src, int fs, int pad, int innerW,
+    DataTableStyleSnapshot? styles, bool isDarkTheme, int cfTextIn,
     out int cfTextOut, out int cxOut, out int cwOut,
     out bool boldOut, out bool italicOut, out bool strikeOut, out bool hitOut) {
         Canvas c = app.canvas;
@@ -556,7 +560,7 @@ public partial class DataTable {
 
         ColumnCfExtents ext = (st != null && st.cfExtents != null && cc >= 0 && cc < st.cfExtents.Count)
             ? st.cfExtents[cc] : null;
-        List<DataColumn> cols = st != null ? st.activeColumns : null;
+        List<DataColumn>? cols = st != null ? st.activeColumns : null;
         ColumnCfRule pr = DataTable.ActivePrimaryCf(st, col, cc);
 
         bool hasBar = false; int barColorCfg = 0; int barNegColorCfg = 0; bool barSolid = false; bool barHideText = false;
@@ -668,7 +672,7 @@ public partial class DataTable {
 
     // 布尔单元格：复选框、对勾/叉字形或纯文本。
     private static void DrawCellBool(App app, DataColumn col, string val, int cx, int cy, int cw, int rowH,
-    int fs, int pad, int cfText, DataTableStyleSnapshot styles) {
+    int fs, int pad, int cfText, DataTableStyleSnapshot? styles) {
         Canvas c = app.canvas;
         bool on = DataTable.ParseBool(val);
         if (col.boolStyle == 2) {
@@ -747,7 +751,7 @@ public partial class DataTable {
 
     // 进度条单元格（cellType 3）。
     private static void DrawCellProgress(App app, string val, int cx, int cy, int rowH,
-    int pad, int innerW, DataTableStyleSnapshot styles) {
+    int pad, int innerW, DataTableStyleSnapshot? styles) {
         Canvas c = app.canvas;
         int pct = DataTable.ParseInt(val);
         pct = Math.Clamp(pct, 0, 100);
@@ -781,7 +785,7 @@ public partial class DataTable {
 
     // 标签/多选胶囊单元格（cellType 2）。
     private static void DrawCellTag(App app, DataColumn col, string val, int cx, int cy, int cw, int rowH,
-    int pad, int innerW, int cfTint, DataTableStyleSnapshot styles) {
+    int pad, int innerW, int cfTint, DataTableStyleSnapshot? styles) {
         if (val.Length == 0) { return; }
         Canvas c = app.canvas;
         Theme t = app.theme;
@@ -846,7 +850,7 @@ public partial class DataTable {
     }
 
     // 状态圆点单元格（cellType 4）。
-    private static int ChoiceTint(App app, DataColumn col, string val, DataTableStyleSnapshot styles) {
+    private static int ChoiceTint(App app, DataColumn col, string val, DataTableStyleSnapshot? styles) {
         int color = DataTable.ChoiceColorOf(col, val);
         if (color != 0 || col.choiceTagTypes == null) { return color; }
         int index = DataTable.IndexOfChoice(col, val);
@@ -856,7 +860,7 @@ public partial class DataTable {
     }
 
     private static void DrawCellStatusDot(App app, DataColumn col, string val, int cx, int cy, int cw, int rowH,
-    int fs, int pad, int cfText, bool cfBold, bool cfItalic, bool cfStrike, DataTableStyleSnapshot styles) {
+    int fs, int pad, int cfText, bool cfBold, bool cfItalic, bool cfStrike, DataTableStyleSnapshot? styles) {
         Canvas c = app.canvas;
         int dotR = app.Scale(4);
         bool isOff = val == "0" || val == "" || val == "Offline" || val == "Idle" || val == "Inactive" || val == "Closed";
@@ -882,7 +886,7 @@ public partial class DataTable {
 
     // 图标单元格（cellType 6）：单元格值即 tabler 图标名，居中绘制。
     private static void DrawCellIcon(App app, string val, int cx, int cy, int cw, int rowH,
-    int fgOverride, int cfText, DataTableStyleSnapshot styles) {
+    int fgOverride, int cfText, DataTableStyleSnapshot? styles) {
         if (val == "") { return; }
         int gsz = app.Scale(16);
         int gcol = cfText;
@@ -1067,7 +1071,7 @@ public partial class DataTable {
 
     // 按钮单元格（cellType 7）：整格居中一个 small 按钮，点击触发 CellClick。
     private static void DrawCellButton(App app, DataColumn col, string val, int cx, int cy, int cw, int rowH,
-    int innerW, DataTableState st) {
+    int innerW, DataTableState? st) {
         Canvas c = app.canvas;
         Theme t = app.theme;
         string label = val;
@@ -1085,7 +1089,7 @@ public partial class DataTable {
         int bxc = cx + (cw - bw) / 2;
         int byc = cy + (rowH - bh) / 2;
         string cls = col.btnClass != "" ? "small " + col.btnClass : "small";
-        bool bHot = DataTable.PointerEligible(app, st)
+        bool bHot = st != null && DataTable.PointerEligible(app, st)
         && app.mouseX >= bxc && app.mouseX < bxc + bw
         && app.mouseY >= byc && app.mouseY < byc + bh;
         StyleBox bs = Style.Part(app, "datatable", "button", "", cls, "",
@@ -1104,7 +1108,7 @@ public partial class DataTable {
 
     // 查找/快速检索命中高亮：查询串在已显示文本中的全部出现垫强调色底。
     private static void DrawCellFindHighlights(App app, DataColumn col, string shown, int tx, int ty, int fs,
-    int rowIdx, int cc, DataTableState st, DataTableStyleSnapshot styles) {
+    int rowIdx, int cc, DataTableState? st, DataTableStyleSnapshot? styles) {
         string q = "";
         if (st != null) {
             if (st.highlightQuery.Length > 0) { q = st.highlightQuery; }

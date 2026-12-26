@@ -8,13 +8,13 @@ namespace Zan.Gui.DataTable.Popup;
 
 internal partial class DataTableFeaturePopup {
     internal class DataTableHeaderPanelCloser {
-        private weak DataTableFeaturePopup popup;
+        private weak DataTableFeaturePopup? popup;
         internal DataTableHeaderPanelCloser(DataTableFeaturePopup popup) { this.popup = popup; }
-        internal void Close() { if (popup != null) { popup.CloseFromCustom(); } }
+        internal void Close() { DataTableFeaturePopup? p = popup; if (p != null) { p.CloseFromCustom(); } }
     }
 
     internal class DataTablePopupPart {
-        internal string key;
+        internal string key = "";
         internal Control control;
         internal Rect rect;
         internal DataTablePopupPart(string key, Control control, Rect rect) {
@@ -54,33 +54,38 @@ internal partial class DataTableFeaturePopup {
             inp.Change.Add(r.Edited);
             return inp;
         }
-        private weak DataTableFeaturePopup popup;
+        private weak DataTableFeaturePopup? popup;
         private int action;
         private int argument;
         internal DataTablePopupRelay(DataTableFeaturePopup popup, int action, int argument) {
             this.popup = popup; this.action = action; this.argument = argument;
         }
-        internal void Selected(Control sender) { if (popup != null) { popup.Execute(action, argument, false); } }
-        internal void Toggled(Control sender) { if (popup != null) { popup.Execute(action, argument, ((Checkbox)sender).IsChecked()); } }
-        internal void Edited(Control sender) { if (popup != null) { popup.TextChanged(action, ((Input)sender).GetText()); } }
-        internal void AreaEdited(Control sender) { if (popup != null) { popup.TextChanged(3, ((TextArea)sender).GetText()); } }
+        internal void Selected(Control sender) { DataTableFeaturePopup? p = popup; if (p != null) { p.Execute(action, argument, false); } }
+        internal void Toggled(Control sender) { DataTableFeaturePopup? p = popup; if (p != null) { p.Execute(action, argument, ((Checkbox)sender).IsChecked()); } }
+        internal void Edited(Control sender) { DataTableFeaturePopup? p = popup; if (p != null) { p.TextChanged(action, ((Input)sender).GetText()); } }
+        internal void AreaEdited(Control sender) { DataTableFeaturePopup? p = popup; if (p != null) { p.TextChanged(3, ((TextArea)sender).GetText()); } }
         internal void RangeChanged(Control sender) {
-            if (popup != null) { popup.RangeChanged((Slider)sender); }
+            DataTableFeaturePopup? p = popup; if (p != null) { p.RangeChanged((Slider)sender); }
         }
         internal void Picked(Control sender) {
-            if (popup == null) { return; }
-            DateTime date = ((Calendar)sender).GetDate();
-            if (date == null) { popup.TextChanged(action, ""); return; }
+            DataTableFeaturePopup? p = popup;
+            if (p == null) { return; }
+            DateTime? date = ((Calendar)sender).GetDate();
+            if (date == null) { p.TextChanged(action, ""); return; }
             int day = DateTime.DaysFromCivil(date.Year(), date.Month(), date.Day());
-            popup.TextChanged(action, DataTable.FormatDate(day, 0));
+            p.TextChanged(action, DataTable.FormatDate(day, 0));
         }
         internal void DateChanged(Control sender) {
-            if (popup == null || popup.context == null || popup.state == null) { return; }
-            DateTime date = ((Calendar)sender).GetDate();
-            if (date == null) { popup.TextChanged(20, ""); return; }
+            DataTableFeaturePopup? p = popup;
+            if (p == null) { return; }
+            DataTableInputContext? ctx = p.context;
+            DataTableState? st = p.state;
+            if (ctx == null || st == null) { return; }
+            DateTime? date = ((Calendar)sender).GetDate();
+            if (date == null) { p.TextChanged(20, ""); return; }
             int day = DateTime.DaysFromCivil(date.Year(), date.Month(), date.Day());
-            popup.TextChanged(20, DataTable.FormatDate(day,
-            DataTable.DateStoreFormat(popup.context.columns[popup.state.editCol])));
+            p.TextChanged(20, DataTable.FormatDate(day,
+            DataTable.DateStoreFormat(ctx.columns[st.editCol])));
         }
     }
 
@@ -95,7 +100,7 @@ internal partial class DataTableFeaturePopup {
         }
 
         public override string Kind() { return "Checkbox"; }
-        private weak DataTableFeaturePopup popup;
+        private weak DataTableFeaturePopup? popup;
         private int action;
         private int argument;
         private bool valuePad;
@@ -129,8 +134,9 @@ internal partial class DataTableFeaturePopup {
         }
 
         internal void OnToggled() {
-            if (!rebinding && popup != null) {
-                popup.Execute(action, argument, this.IsChecked());
+            DataTableFeaturePopup? p = popup;
+            if (!rebinding && p != null) {
+                p.Execute(action, argument, this.IsChecked());
             }
         }
     }
@@ -146,7 +152,7 @@ internal partial class DataTableFeaturePopup {
         }
 
         public override string Kind() { return "Button"; }
-        private weak DataTableFeaturePopup popup;
+        private weak DataTableFeaturePopup? popup;
         private int action;
         private int argument;
 
@@ -170,7 +176,8 @@ internal partial class DataTableFeaturePopup {
         }
 
         internal void OnSelected() {
-            if (popup != null) { popup.Execute(action, argument, false); }
+            DataTableFeaturePopup? p = popup;
+            if (p != null) { p.Execute(action, argument, false); }
         }
     }
 
@@ -204,8 +211,8 @@ internal partial class DataTableFeaturePopup {
         public override string Kind() { return "Panel"; }
         private bool multi;
         private DataTableColorDot dot;
-        private PopupRelayCheck check;
-        private PopupRelayButton button;
+        private PopupRelayCheck? check;
+        private PopupRelayButton? button;
 
         internal PopupChoiceDotRow(DataTableFeaturePopup owner, bool isMulti, int index,
                                    string label, int dotColor, bool isChecked) {
@@ -218,14 +225,16 @@ internal partial class DataTableFeaturePopup {
             dot.visible = dotColor != 0;
             this.Add(dot);
             if (isMulti) {
-                check = new PopupRelayCheck(owner, 41, index, label, isChecked, false);
-                check.Grow();
-                dot.SetLabelTarget(check);
-                this.Add(check);
+                PopupRelayCheck chk = new PopupRelayCheck(owner, 41, index, label, isChecked, false);
+                chk.Grow();
+                dot.SetLabelTarget(chk);
+                this.Add(chk);
+                check = chk;
             } else {
-                button = new PopupRelayButton(owner, 40, index, label, 0, false, false);
-                button.Grow();
-                this.Add(button);
+                PopupRelayButton btn = new PopupRelayButton(owner, 40, index, label, 0, false, false);
+                btn.Grow();
+                this.Add(btn);
+                button = btn;
             }
         }
 
@@ -242,9 +251,11 @@ internal partial class DataTableFeaturePopup {
                 dot.RequestRedraw();
             }
             if (isMulti) {
-                check.Rebind(owner, 41, index, label, isChecked, false);
+                PopupRelayCheck? chk = check;
+                if (chk != null) { chk.Rebind(owner, 41, index, label, isChecked, false); }
             } else {
-                button.Rebind(owner, 40, index, label, 0, false);
+                PopupRelayButton? btn = button;
+                if (btn != null) { btn.Rebind(owner, 40, index, label, 0, false); }
             }
             return true;
         }
@@ -318,22 +329,26 @@ internal partial class DataTableFeaturePopup {
     }
 
     internal class DataTablePopupRows {
-        private weak DataTableFeaturePopup popup;
+        private weak DataTableFeaturePopup? popup;
         internal DataTablePopupRows(DataTableFeaturePopup popup) { this.popup = popup; }
-        internal Control Build(int index) { return popup != null ? popup.BuildRow(index) : new Label(""); }
-        internal Control Recycle(Control recycled, int index) {
-            return popup != null ? popup.RecycleRow(recycled, index) : null;
+        internal Control Build(int index) { DataTableFeaturePopup? p = popup; return p != null ? p.BuildRow(index) : new Label(""); }
+        internal Control? Recycle(Control recycled, int index) {
+            DataTableFeaturePopup? p = popup;
+            return p != null ? p.RecycleRow(recycled, index) : null;
         }
     }
 
     internal class DataTablePopupVisual : Control {
         public override string Kind() { return "DataTablePopupVisual"; }
-        private weak DataTableFeaturePopup popup;
+        private weak DataTableFeaturePopup? popup;
         internal DataTablePopupVisual(DataTableFeaturePopup popup) { this.InitControl("datatable-feature-visual"); this.popup = popup; }
         public override void OnPaint(App app) {
-            if (popup == null || popup.state == null) { return; }
-            if (popup.kind == 5) { DataTable.RenderChart(app, bx, by, bw, bh, popup.state); }
-            else { DataTable.RenderExportUi(app, bx, by, bw, bh, popup.state); }
+            DataTableFeaturePopup? p = popup;
+            if (p == null) { return; }
+            DataTableState? st = p.state;
+            if (st == null) { return; }
+            if (p.kind == 5) { DataTable.RenderChart(app, bx, by, bw, bh, st); }
+            else { DataTable.RenderExportUi(app, bx, by, bw, bh, st); }
         }
     }
 

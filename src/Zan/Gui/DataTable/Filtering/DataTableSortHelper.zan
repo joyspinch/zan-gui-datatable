@@ -50,7 +50,7 @@ internal static class DataTableSortHelper {
 
     // 稠密整数和少量重复文本用稳定计数排序。键范围过宽时复用已提取的键归并。
     internal static bool TryCountOrder(List<int> order, int kind, int dir, List<int> numbers,
-                                       List<double> reals, List<string> texts, QueryRequestToken token, int length = -1) {
+                                       List<double> reals, List<string> texts, QueryRequestToken? token, int length = -1) {
         int n = length < 0 ? order.Count : length;
         int minimum = 0;
         int size = 0;
@@ -118,7 +118,8 @@ internal static class DataTableSortHelper {
     }
 
     // 保留文本键不动，只归并键的下标。识别已有的单调段，严格逆序段可安全翻转。
-    internal static void SortTextIndices(List<int> order, List<string> keys, int dir, QueryRequestToken token) {
+    internal static void SortTextIndices(List<int> order, List<string>? keys, int dir, QueryRequestToken? token) {
+        if (keys == null) { return; }
         int n = keys.Count;
         int sign = dir == 2 ? -1 : 1;
         int[] indices = new int[n];
@@ -164,7 +165,7 @@ internal static class DataTableSortHelper {
 
     // `kind` 选择装饰后的键数组：0 字符串、1 int、2 实数。
     internal static void MergeKeyed(int kind, int dir,
-    List<int> order, List<int> nkey, List<string> skey, List<double> rkey,
+    List<int> order, List<int> nkey, List<string>? skey, List<double>? rkey,
     int lo, int mid, int hi,
     List<int> otmp, List<int> ntmp, List<string> stmp, List<double> rtmp) {
         int i = lo;
@@ -208,8 +209,8 @@ internal static class DataTableSortHelper {
 
     // 自底向上装饰键稳定归并排序（供单列排序、星期桶排序共用）。
     internal static void SortKeyed(int kind, int dir,
-    List<int> order, List<int> nkey, List<string> skey, List<double> rkey,
-    QueryRequestToken token = null, int count = -1) {
+    List<int> order, List<int> nkey, List<string>? skey, List<double>? rkey,
+    QueryRequestToken? token = null, int count = -1) {
         int n = count < 0 ? order.Count : count;
         if (n < 2) { return; }
         List<int> otmp = new List<int>(n);
@@ -237,7 +238,7 @@ internal static class DataTableSortHelper {
 
     // 通用索引序列自底向上双缓冲稳定归并排序（供分组槽位、复杂分组行、本地数据源多键排序共用）。
     // 返回 false 表示被 token 协同取消。
-    internal static bool SortIndicesBy(List<int> order, Func<int, int, int> cmp, QueryRequestToken token = null) {
+    internal static bool SortIndicesBy(List<int> order, Func<int, int, int> cmp, QueryRequestToken? token = null) {
         int n = order != null ? order.Count : 0;
         if (n < 2) { return true; }
         List<int> work = new List<int>(n);
