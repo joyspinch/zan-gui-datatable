@@ -94,11 +94,14 @@ internal partial class DataTableVisualTree {
         || ((st.showSelectionSummary || st.showStatusBar) && (DataTable.HasRange(st) || DataTable.HasMulti(st)))
         || !DataTable.CfAllowsCellClip(st, cols)
         || !DataTable.CanClipTextRows(st, this.frame)) { return false; }
-        for (Control node = this.owner; node != null; node = node.parent) {
-            if (!node.visible) { return true; }
-            StyleBox style = node.paintedStyle != null ? node.paintedStyle : node.computedStyle;
+        Control? node = this.owner;
+        while (node != null) {
+            Control cur = node;
+            if (!cur.visible) { return true; }
+            StyleBox? style = cur.paintedStyle != null ? cur.paintedStyle : cur.computedStyle;
             if (style != null && (style.tx != 0 || style.ty != 0 || style.rotate != 0
                 || (style.scale > 0 && style.scale != 1000))) { return false; }
+            node = cur.parent;
         }
         int band = -1;
         for (int i = 0; i < this.frame.viewportColumns.Count; i++) {
@@ -404,8 +407,12 @@ internal partial class DataTableVisualTree {
 
     internal Control ClipHit(Control hit, int x, int y) {
         Control host = this.owner;
-        Control child = hit;
-        while (child != null && child != host && child.parent != host) { child = child.parent; }
+        Control? child = hit;
+        while (child != null) {
+            Control cur = child;
+            if (cur == host || cur.parent == host) { break; }
+            child = cur.parent;
+        }
         if (child == null || child == host) { return hit; }
         Rect bounds;
         if (!this.prepared || this.hitClips == null || !this.hitClips.TryGetValue(child, out bounds)

@@ -354,7 +354,7 @@ internal partial class DataTableFeaturePopup : Control {
             int day = DataTable.ParseDate(st.editBuf, col.dateOrder);
             if (day == DataTable.NoDate()) { day = DataTable.Today(); }
             // Keep keyboard navigation and the browsed month across layout passes.
-            DateTime current = calendar.GetDate();
+            DateTime? current = calendar.GetDate();
             if (app.overlayHost.ActiveRoot() != this || current == null || DateTime.DaysFromCivil(current.Year(), current.Month(), current.Day()) != day) {
                 calendar.SetDate(DateTime.FromUnixSeconds((long)day * 86400L));
             }

@@ -31,7 +31,7 @@ public class DataTableHostBase : Control {
         if (this.App != app || !this.OwnsBinding(st, src, cols)) { return; }
         // 移出窗口后控件仍可能保留 App 引用。不可抢走下一个宿主尚未处理的通知。
         Control root = this;
-        while (root.parent != null) { root = root.parent; }
+        Control? rp = root.parent; while (rp != null) { root = rp; rp = root.parent; }
         if ((root != app.rootControl && root != app.KeyboardInputRoot())
             || !DataTableVisualTree.IsEffectivelyVisible(this)) { return; }
         if (refresh) { app.RequestRedraw(); }
@@ -73,8 +73,8 @@ public class DataTableHostBase : Control {
 
     protected override Control? HitTestCore(int x, int y, int pointerType, List<Control> excludedSubtrees) {
         this.PrepareInputTree();
-        Control hit = base.HitTestCore(x, y, pointerType, excludedSubtrees);
-        DataTableVisualTree? vt = this.visualTree; return vt != null ? vt.ClipHit(hit, x, y) : hit;
+        Control? hit = base.HitTestCore(x, y, pointerType, excludedSubtrees);
+        DataTableVisualTree? vt = this.visualTree; return (vt != null && hit != null) ? vt.ClipHit(hit, x, y) : hit;
     }
 
     protected void PrepareInputTree() { this.PrepareInputTree(null); }
@@ -102,7 +102,7 @@ public class DataTableHostBase : Control {
         base.CollectInputFocus(app, controls);
     }
 
-    public override Control FindInputFocus(App app) { this.PrepareInputTree(app); return base.FindInputFocus(app); }
+    public override Control? FindInputFocus(App app) { this.PrepareInputTree(app); return base.FindInputFocus(app); }
 
     public override void OnPaint(App app) {
         DataTableVisualTree? vt = this.visualTree; if (vt != null) { vt.Paint(app, this.HostColumns(), this.HostSource(), this.HostState()); }
@@ -355,7 +355,7 @@ public class DataTableHostBase : Control {
     }
 
     public void AutoFitAll() { this.AutoFitAll(this.App); }
-    public void AutoFitAll(App app) {
+    public void AutoFitAll(App? app) {
         this.BeforePrepareVisualTree();
         List<DataColumn>? cols = this.HostColumns();
         DataSource? src = this.HostSource();
@@ -365,7 +365,7 @@ public class DataTableHostBase : Control {
     }
 
     public void AutoFitColumn(int col) { this.AutoFitColumn(this.App, col); }
-    public void AutoFitColumn(App app, int col) {
+    public void AutoFitColumn(App? app, int col) {
         this.BeforePrepareVisualTree();
         List<DataColumn>? cols = this.HostColumns();
         DataSource? src = this.HostSource();

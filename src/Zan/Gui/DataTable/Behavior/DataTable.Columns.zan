@@ -565,7 +565,7 @@ public partial class DataTable {
     // 列最宽的渲染单元格（标题 + 数据），供自动适配使用。扫描
     // 筛选后的视图，使宽度与实际显示一致。对于大数据量采用智能窗口采样，
     // 兼顾测量精度与百万行下的即时响应（<1ms），并对极端超宽文本设安全上限。
-    public static int MeasureColWidth(App app, List<DataColumn> cols, DataSource src,
+    public static int MeasureColWidth(App? app, List<DataColumn> cols, DataSource src,
                                DataTableState st, int col) {
         int fs = Style.FontFallback(app, "medium");
         int w = Canvas.MeasureText(cols[col].title, fs);
@@ -593,19 +593,21 @@ public partial class DataTable {
             }
         }
         // 两侧内边距 + 排序箭头 / 表头菜单图标的余量。
-        int fit = w + app.theme.paddingMedium * 2 + app.Scale(26);
-        if (fit < app.Scale(48)) { fit = app.Scale(48); }
-        if (fit > app.Scale(600)) { fit = app.Scale(600); }
+        int fit = app != null ? (w + app.theme.paddingMedium * 2 + app.Scale(26)) : (w + 46);
+        int minFit = app != null ? app.Scale(48) : 48;
+        int maxFit = app != null ? app.Scale(600) : 600;
+        if (fit < minFit) { fit = minFit; }
+        if (fit > maxFit) { fit = maxFit; }
         return fit;
     }
 
     // 将列宽设为 MeasureColWidth 的测量值；列越界为空操作。
     public static void AutoFitColumn(List<DataColumn> cols, DataSource src,
                               DataTableState st, int col) {
-        App a = st != null ? st.ResolveOwnerApp(App.FrameApp()) : App.FrameApp();
+        App? a = st != null ? st.ResolveOwnerApp(App.FrameApp()) : App.FrameApp();
         DataTable.AutoFitColumn(a, cols, src, st, col);
     }
-    public static void AutoFitColumn(App app, List<DataColumn> cols, DataSource src,
+    public static void AutoFitColumn(App? app, List<DataColumn> cols, DataSource src,
                               DataTableState st, int col) {
         if (col < 0 || col >= st.colWidths.Count) { return; }
         if (app == null) { app = st != null ? st.ResolveOwnerApp(App.FrameApp()) : App.FrameApp(); }
@@ -616,10 +618,10 @@ public partial class DataTable {
     // 对全部未隐藏列执行自动适配。
     public static void AutoFitAll(List<DataColumn> cols, DataSource src,
                            DataTableState st) {
-        App a = st != null ? st.ResolveOwnerApp(App.FrameApp()) : App.FrameApp();
+        App? a = st != null ? st.ResolveOwnerApp(App.FrameApp()) : App.FrameApp();
         DataTable.AutoFitAll(a, cols, src, st);
     }
-    public static void AutoFitAll(App app, List<DataColumn> cols, DataSource src,
+    public static void AutoFitAll(App? app, List<DataColumn> cols, DataSource src,
                            DataTableState st) {
         if (app == null) { app = st != null ? st.ResolveOwnerApp(App.FrameApp()) : App.FrameApp(); }
         bool changed = false;

@@ -10,6 +10,6 @@ public class GridImageSlot {
 
     public static string Ensure(App app, string url) {
         if (ensurer != null) { return ensurer(app, url); }
-        return Image.EnsureUrl(app, url);
+        string? r = Image.EnsureUrl(app, url); return r != null ? r : "";
     }
 }

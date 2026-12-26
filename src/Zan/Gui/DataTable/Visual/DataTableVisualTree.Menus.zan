@@ -46,10 +46,11 @@ internal partial class DataTableVisualTree {
         if (this.Current(st)) { this.PrepareHover(app, st); }
     }
     internal static bool IsEffectivelyVisible(Control node) {
-        Control cur = node;
+        Control? cur = node;
         while (cur != null) {
-            if (!cur.StyleVisible()) { return false; }
-            cur = cur.parent;
+            Control c = cur;
+            if (!c.StyleVisible()) { return false; }
+            cur = c.parent;
         }
         return true;
     }
@@ -58,7 +59,7 @@ internal partial class DataTableVisualTree {
         DataTableState? st = preparedState;
         DataSource? curSrc = source;
         if (host == null || st == null || columns == null || curSrc == null) { return; }
-        App app = host.FindApp();
+        App? app = host.FindApp();
         if (app == null) { return; }
         if (header) {
             int col = st.hdrCtxCol;
@@ -74,7 +75,7 @@ internal partial class DataTableVisualTree {
         DataTableState? st = preparedState;
         DataSource? curSrc = source;
         if (host == null || st == null || columns == null || curSrc == null) { return; }
-        App app = host.FindApp();
+        App? app = host.FindApp();
         if (app == null) { return; }
         int col = st.sumCtxCol;
         if (col < 0 || col >= columns.Count) { return; }
@@ -92,7 +93,7 @@ internal partial class DataTableVisualTree {
     internal bool RouteMenuEvent(RoutedEventArgs e) {
         Control host = owner;
         DataTableState? st = preparedState;
-        App app = host != null ? host.FindApp() : null;
+        App? app = host != null ? host.FindApp() : null;
         if (app == null || st == null || !this.Current(st) || frame == null || body == null) { return false; }
         if (e.eventName == "Click" && e.isDoubleClick && this.RouteHeaderAutoFit(app, st, e)) { return true; }
         bool longPress = e.eventName == "LongPress";

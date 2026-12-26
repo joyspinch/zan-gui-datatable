@@ -17,11 +17,12 @@ internal partial class DataTableVisualTree {
                 DataTableInputContext? edCtx = this.InputContext();
                 if (edCtx != null && host.App != null && edCtx.state != null
                 && edCtx.state.editing && edCtx.state.activeEditorWidget != null) {
-                    Control cur = e.originalSource;
+                    Control? cur = e.originalSource;
                     bool fromEditor = false;
                     while (cur != null && cur != host) {
-                        if (cur == edCtx.state.activeEditorWidget) { fromEditor = true; break; }
-                        cur = cur.parent;
+                        Control c = cur;
+                        if (c == edCtx.state.activeEditorWidget) { fromEditor = true; break; }
+                        cur = c.parent;
                     }
                     if (fromEditor) {
                         DataTableState est = edCtx.state;

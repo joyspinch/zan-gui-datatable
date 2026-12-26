@@ -654,7 +654,7 @@ public class DataTableState {
     DetailProvider? detail;
     public List<Control> activeDetails;
     public weak Control? ownerControl;
-    internal App ResolveOwnerApp(App fallback) { Control? c = this.ownerControl; return c != null ? c.ResolveApp(fallback) : fallback; }
+    internal App? ResolveOwnerApp(App? fallback) { Control? c = this.ownerControl; return c != null ? c.ResolveApp(fallback) : fallback; }
     internal DataTableVisualTree? visualTree;
     internal weak DataTableVisualTree? retainedTree;
     internal DataTableInputControls? inputControls;
