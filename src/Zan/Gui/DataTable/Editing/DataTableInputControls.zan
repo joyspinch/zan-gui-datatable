@@ -29,8 +29,10 @@ internal class DataTableInputControls {
         DataTableTextField input;
         if (field == 1) {
             DataTableTextField? found = null;
-            DataTableTextField existing;
-            if (priorFilterInputs != null && priorFilterInputs.TryGetValue(column, out existing)) { found = existing; }
+            if (priorFilterInputs != null) {
+                DataTableTextField existing;
+                if (priorFilterInputs.TryGetValue(column, out existing)) { found = existing; }
+            }
             if (found == null) {
                 input = new DataTableTextField();
                 input.name = "filter:" + Convert.ToString(column);

@@ -389,11 +389,12 @@ internal partial class DataTableVisualTree {
         DataTableVisualTree? vt = st.visualTree;
         if (vt == null) { return null; }
         if (kind == 11 && row == 1) {
-            DataTableTextField field;
             DataTableInputControls? ic = st.inputControls;
-            if (ic != null && ic.filterInputs != null
-                && ic.filterInputs.TryGetValue(column, out field)) {
-                return field;
+            if (ic != null && ic.filterInputs != null) {
+                DataTableTextField field;
+                if (ic.filterInputs.TryGetValue(column, out field)) {
+                    return field;
+                }
             }
             return null;
         }
@@ -414,9 +415,10 @@ internal partial class DataTableVisualTree {
             child = cur.parent;
         }
         if (child == null || child == host) { return hit; }
+        if (!this.prepared || this.hitClips == null) { return host; }
         Rect bounds;
-        if (!this.prepared || this.hitClips == null || !this.hitClips.TryGetValue(child, out bounds)
-        || !bounds.Contains(x, y)) { return host; }
+        if (!this.hitClips.TryGetValue(child, out bounds)) { return host; }
+        if (!bounds.Contains(x, y)) { return host; }
         return hit;
     }
 
