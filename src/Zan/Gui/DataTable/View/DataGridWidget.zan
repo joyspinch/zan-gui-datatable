@@ -563,13 +563,18 @@ public partial class DataGridWidget : CustomWidget {
             GridColumn? col = this.HitTestColumn(localX, widthPx, s, out colX, out onEdge);
             this.CursorKind = (col != null && col.Resizable && onEdge) ? 3 : 0;
             this.HoverDisplayRow = -1;
+            this.hoverHeaderColKey = col != null ? col.Key : "";
+            this.hoverHeaderX = localX;
+            this.hoverHeaderY = localY;
         } else if (localY >= totalHdrH && localY < heightPx - ftrH) {
             this.CursorKind = 0;
+            this.hoverHeaderColKey = "";
             this.RebuildDisplayItems(rowH, detH);
             this.HoverDisplayRow = this.FindDisplayItemAtY(localY - totalHdrH + this.ScrollY);
         } else {
             this.CursorKind = 0;
             this.HoverDisplayRow = -1;
+            this.hoverHeaderColKey = "";
         }
     }
 
@@ -1270,8 +1275,9 @@ public partial class DataGridWidget : CustomWidget {
             }
         }
 
-        // 10) 拖拽列头反馈 + 列值筛选弹窗 + 列管理器 + 右键上下文菜单浮层
+        // 10) 拖拽列头反馈 + 表头悬停提示 + 列值筛选弹窗 + 列管理器 + 右键上下文菜单浮层
         this.PaintColumnDragFeedback(ctx, theme, x, y, topChrome, bandH + colHdrH, fsSmall, s);
+        this.PaintHeaderTooltip(ctx, theme, x, y, w, fsSmall, s);
         if (this.FilterPopupOpen) {
             this.PaintFilterPopup(ctx, theme, x, y, fs, fsSmall, s);
         }
@@ -1490,9 +1496,13 @@ public partial class DataGridWidget : CustomWidget {
             }
             int modelColIdx = this.FindModelColumnIndex(col.Key);
 
-            // 表头文字 + 多列排序优先级序号(▲1/▼2) + 右侧可点击值筛选漏斗按钮
+            // 表头独立底色/前景色/徽章/对齐/换行 + 多列排序优先级序号(▲1/▼2) + 右侧可点击值筛选漏斗按钮
+            if (col.HeaderBg != 0) {
+                ctx.FillRect(cx + 1, y + 1, cw - 2, hdrH - 2, col.HeaderBg);
+            }
             SortDir sd = this.Model.GetSortDir(col.Key);
             string hText = col.Title;
+            if (col.HeaderBadge != "") { hText = hText + " [" + col.HeaderBadge + "]"; }
             if (sd == SortDir.Asc) { hText = hText + " ▲"; }
             else if (sd == SortDir.Desc) { hText = hText + " ▼"; }
             int sortOrd = this.Model.GetSortOrder(col.Key);
@@ -1502,7 +1512,21 @@ public partial class DataGridWidget : CustomWidget {
             bool showFunnel = cw > this.S(48, s);
             int funnelW = showFunnel ? this.S(22, s) : 0;
             bool centered = col.Align == ColumnAlign.Center;
-            ctx.DrawText(cx + padX, y + this.S(6, s), cw - padX * 2 - funnelW, hdrH - this.S(12, s), hText, theme.Text, fs, true, centered);
+            bool hdrCentered = col.HeaderAlignment == ColumnAlign.Center;
+            int hdrFg = col.HeaderFg != 0 ? col.HeaderFg : theme.Text;
+            int textW = cw - padX * 2 - funnelW;
+            if (col.HeaderWrap && hText.Length > 8 && hdrH >= this.S(32, s)) {
+                int mid = hText.Length / 2;
+                int spIdx = hText.IndexOf(" ");
+                int cut = (spIdx > 0 && spIdx < hText.Length - 1) ? spIdx : mid;
+                string l1 = hText.Substring(0, cut).Trim();
+                string l2 = hText.Substring(cut).Trim();
+                int halfH = (hdrH - this.S(6, s)) / 2;
+                ctx.DrawText(cx + padX, y + this.S(3, s), textW, halfH, l1, hdrFg, fsSmall, true, hdrCentered);
+                ctx.DrawText(cx + padX, y + this.S(3, s) + halfH, textW, halfH, l2, hdrFg, fsSmall, true, hdrCentered);
+            } else {
+                ctx.DrawText(cx + padX, y + this.S(6, s), textW, hdrH - this.S(12, s), hText, hdrFg, fs, true, hdrCentered);
+            }
             if (showFunnel) {
                 bool hasF = this.Model.HasColumnFilter(col.Key);
                 int fx = cx + cw - this.S(22, s);
@@ -1556,6 +1580,11 @@ public partial class DataGridWidget : CustomWidget {
                     ctx.FillRect(cx, ry, cellW, cellH, theme.RowHover);
                 } else if (this.Striped && (di % 2 == 1)) {
                     ctx.FillRect(cx, ry, cellW, cellH, theme.Bg);
+                }
+
+                int flashCol = this.GetCellFlashColor(rIdx, col.Key);
+                if (flashCol != 0) {
+                    ctx.FillRect(cx, ry, cellW, cellH, flashCol);
                 }
 
                 if (cf != null && cf.HasDataBar && cf.DataBarRatio > 0.0) {

@@ -61,6 +61,12 @@ public class GridColumn {
     public bool Resizable = true;
     public PinMode Pinned = PinMode.None;
     public ColumnAlign Align = ColumnAlign.Left;
+    public ColumnAlign HeaderAlignment = ColumnAlign.Left;
+    public bool HeaderWrap = false;
+    public string HeaderTooltip = "";
+    public string HeaderBadge = "";
+    public int HeaderBg = 0;
+    public int HeaderFg = 0;
     public string Format = "";
     public AggKind SummaryAgg = AggKind.None;
     public List<string> SelectOptions = new List<string>();
@@ -77,6 +83,7 @@ public class GridColumn {
         } else if (type == ColumnType.Bool || type == ColumnType.Badge) {
             this.Align = ColumnAlign.Center;
         }
+        this.HeaderAlignment = this.Align;
     }
 }
 

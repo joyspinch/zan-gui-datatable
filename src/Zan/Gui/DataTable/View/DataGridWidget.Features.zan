@@ -1,0 +1,257 @@
+using System;
+using System.Collections.Generic;
+using Zan.Gui;
+using Zan.Gui.DataTable.Engine;
+
+namespace Zan.Gui.DataTable.View;
+
+internal class CellFlashEntry {
+    internal int RowIndex;
+    internal string ColKey;
+    internal int Color;
+    internal long ExpireAtMs;
+
+    internal CellFlashEntry(int rowIndex, string colKey, int color, long expireAtMs) {
+        this.RowIndex = rowIndex;
+        this.ColKey = colKey;
+        this.Color = color;
+        this.ExpireAtMs = expireAtMs;
+    }
+}
+
+public partial class DataGridWidget {
+    // 表头悬停提示状态
+    private string hoverHeaderColKey = "";
+    private int hoverHeaderX = 0;
+    private int hoverHeaderY = 0;
+
+    // 实时流式推送与单元格闪烁高亮状态
+    public int FlashDurationMs = 900;
+    public int FlashUpColor = unchecked((int)0x4410B981);
+    public int FlashDownColor = unchecked((int)0x44EF4444);
+    public int FlashChangeColor = unchecked((int)0x443B82F6);
+    private List<CellFlashEntry> cellFlashes = new List<CellFlashEntry>();
+    private long lastTickMs = 0;
+
+    // 实时流式推送单个单元格更新并触发涨/跌/变动闪烁高亮
+    public bool PushCellUpdate(int rowIndex, string colKey, string newValue, long nowMs = 0) {
+        if (rowIndex < 0 || rowIndex >= this.Model.Rows.Count || colKey == null || colKey == "") { return false; }
+        GridRow row = this.Model.Rows[rowIndex];
+        string oldVal = row.Get(colKey);
+        string nextVal = newValue != null ? newValue : "";
+        if (oldVal == nextVal) { return false; }
+
+        int flashColor = this.FlashChangeColor;
+        double oldNum = 0.0;
+        double newNum = 0.0;
+        if (GridRow.TryParseDouble(oldVal, out oldNum) && GridRow.TryParseDouble(nextVal, out newNum)) {
+            if (newNum > oldNum) { flashColor = this.FlashUpColor; }
+            else if (newNum < oldNum) { flashColor = this.FlashDownColor; }
+        }
+
+        row.Set(colKey, nextVal);
+        this.Model.Version = this.Model.Version + 1;
+
+        long baseMs = nowMs > 0 ? nowMs : (this.lastTickMs > 0 ? this.lastTickMs : 1);
+        long exp = baseMs + (long)(this.FlashDurationMs > 50 ? this.FlashDurationMs : 900);
+        bool updated = false;
+        for (int i = 0; i < this.cellFlashes.Count; i = i + 1) {
+            if (this.cellFlashes[i].RowIndex == rowIndex && this.cellFlashes[i].ColKey == colKey) {
+                this.cellFlashes[i].Color = flashColor;
+                this.cellFlashes[i].ExpireAtMs = exp;
+                updated = true;
+                break;
+            }
+        }
+        if (!updated) {
+            this.cellFlashes.Add(new CellFlashEntry(rowIndex, colKey, flashColor, exp));
+        }
+        this.WantsTick = true;
+        return true;
+    }
+
+    // 按行 Id 实时推送单元格更新
+    public bool PushRowUpdate(string rowId, string colKey, string newValue, long nowMs = 0) {
+        if (rowId == null || rowId == "") { return false; }
+        for (int i = 0; i < this.Model.Rows.Count; i = i + 1) {
+            if (this.Model.Rows[i].Id == rowId) {
+                return this.PushCellUpdate(i, colKey, newValue, nowMs);
+            }
+        }
+        return false;
+    }
+
+    public int ActiveFlashCount() {
+        return this.cellFlashes.Count;
+    }
+
+    internal int GetCellFlashColor(int rowIndex, string colKey) {
+        for (int i = 0; i < this.cellFlashes.Count; i = i + 1) {
+            if (this.cellFlashes[i].RowIndex == rowIndex && this.cellFlashes[i].ColKey == colKey) {
+                return this.cellFlashes[i].Color;
+            }
+        }
+        return 0;
+    }
+
+    public override bool OnTick(long nowMs, int deltaMs) {
+        if (nowMs > 0) { this.lastTickMs = nowMs; }
+        else { this.lastTickMs = this.lastTickMs + (long)(deltaMs > 0 ? deltaMs : 16); }
+        if (this.cellFlashes.Count == 0) {
+            this.WantsTick = false;
+            return false;
+        }
+        bool changed = false;
+        int i = this.cellFlashes.Count - 1;
+        while (i >= 0) {
+            if (this.lastTickMs >= this.cellFlashes[i].ExpireAtMs) {
+                this.cellFlashes.RemoveAt(i);
+                changed = true;
+            }
+            i = i - 1;
+        }
+        if (this.cellFlashes.Count == 0) {
+            this.WantsTick = false;
+        }
+        return changed;
+    }
+
+    // 序列化当前列布局（列顺序、列宽、显隐、冻结、排序、分组）
+    public string SaveColumnLayout() {
+        string acc = "cols=";
+        for (int i = 0; i < this.Model.Columns.Count; i = i + 1) {
+            GridColumn c = this.Model.Columns[i];
+            if (i > 0) { acc = acc + ","; }
+            int vis = c.Visible ? 1 : 0;
+            int pin = (int)c.Pinned;
+            acc = acc + c.Key + ":" + c.Width.ToString() + ":" + vis.ToString() + ":" + pin.ToString();
+        }
+        acc = acc + ";sorts=";
+        for (int i = 0; i < this.Model.Sorts.Count; i = i + 1) {
+            if (i > 0) { acc = acc + ","; }
+            acc = acc + this.Model.Sorts[i].ColumnKey + ":" + ((int)this.Model.Sorts[i].Dir).ToString();
+        }
+        acc = acc + ";groups=";
+        for (int i = 0; i < this.Model.GroupByCols.Count; i = i + 1) {
+            if (i > 0) { acc = acc + ","; }
+            acc = acc + this.Model.GroupByCols[i];
+        }
+        return acc;
+    }
+
+    private static int ParseLayoutInt(string s, int fallback) {
+        if (s == null || s == "") { return fallback; }
+        int val = 0;
+        bool has = false;
+        for (int i = 0; i < s.Length; i = i + 1) {
+            char ch = s[i];
+            if (ch >= '0' && ch <= '9') {
+                val = val * 10 + (int)(ch - '0');
+                has = true;
+            } else {
+                break;
+            }
+        }
+        return has ? val : fallback;
+    }
+
+    // 恢复由 SaveColumnLayout 导出的列布局快照
+    public bool RestoreColumnLayout(string layout) {
+        if (layout == null || layout == "") { return false; }
+        List<string> sections = layout.Split(';');
+        bool applied = false;
+        for (int si = 0; si < sections.Count; si = si + 1) {
+            string sec = sections[si].Trim();
+            if (sec.StartsWith("cols=")) {
+                string body = sec.Substring(5);
+                if (body == "") { continue; }
+                List<string> entries = body.Split(',');
+                List<GridColumn> reordered = new List<GridColumn>();
+                HashSet<string> used = new HashSet<string>();
+                for (int i = 0; i < entries.Count; i = i + 1) {
+                    List<string> parts = entries[i].Split(':');
+                    if (parts.Count < 4) { continue; }
+                    string key = parts[0];
+                    int idx = this.FindModelColumnIndex(key);
+                    if (idx < 0) { continue; }
+                    GridColumn col = this.Model.Columns[idx];
+                    int w = DataGridWidget.ParseLayoutInt(parts[1], col.Width);
+                    if (w < col.MinWidth) { w = col.MinWidth; }
+                    if (w > col.MaxWidth) { w = col.MaxWidth; }
+                    col.Width = w;
+                    col.Visible = DataGridWidget.ParseLayoutInt(parts[2], 1) != 0;
+                    int pinInt = DataGridWidget.ParseLayoutInt(parts[3], 0);
+                    col.Pinned = pinInt == 1 ? PinMode.Left : (pinInt == 2 ? PinMode.Right : PinMode.None);
+                    reordered.Add(col);
+                    used.Add(key);
+                    applied = true;
+                }
+                for (int i = 0; i < this.Model.Columns.Count; i = i + 1) {
+                    if (!used.Contains(this.Model.Columns[i].Key)) {
+                        reordered.Add(this.Model.Columns[i]);
+                    }
+                }
+                if (reordered.Count == this.Model.Columns.Count) {
+                    this.Model.Columns = reordered;
+                }
+            } else if (sec.StartsWith("sorts=")) {
+                string body = sec.Substring(6);
+                this.Model.Sorts.Clear();
+                if (body != "") {
+                    List<string> entries = body.Split(',');
+                    for (int i = 0; i < entries.Count; i = i + 1) {
+                        List<string> parts = entries[i].Split(':');
+                        if (parts.Count < 2) { continue; }
+                        int d = DataGridWidget.ParseLayoutInt(parts[1], 0);
+                        SortDir sd = d == 1 ? SortDir.Asc : (d == 2 ? SortDir.Desc : SortDir.None);
+                        if (sd != SortDir.None) {
+                            this.Model.Sorts.Add(new SortSpec(parts[0], sd));
+                        }
+                    }
+                }
+            } else if (sec.StartsWith("groups=")) {
+                string body = sec.Substring(7);
+                this.Model.GroupByCols.Clear();
+                this.Model.GroupByCol = "";
+                if (body != "") {
+                    List<string> entries = body.Split(',');
+                    for (int i = 0; i < entries.Count; i = i + 1) {
+                        string gk = entries[i].Trim();
+                        if (gk != "") {
+                            this.Model.GroupByCols.Add(gk);
+                            if (this.Model.GroupByCol == "") { this.Model.GroupByCol = gk; }
+                        }
+                    }
+                }
+            }
+        }
+        if (applied) {
+            this.Model.Refresh();
+            this.cachedModelVersion = -1;
+        }
+        return applied;
+    }
+
+    internal void PaintHeaderTooltip(PaintContext ctx, Theme theme, int baseX, int baseY, int viewportW, int fsSmall, int s) {
+        if (this.hoverHeaderColKey == "" || this.ContextMenuOpen || this.FilterPopupOpen || this.ColumnChooserOpen) {
+            return;
+        }
+        int idx = this.FindModelColumnIndex(this.hoverHeaderColKey);
+        if (idx < 0) { return; }
+        string tip = this.Model.Columns[idx].HeaderTooltip;
+        if (tip == "") { return; }
+        int pad = this.S(8, s);
+        int tipW = this.S(tip.Length * 7 + 20, s);
+        int maxW = this.S(260, s);
+        if (tipW > maxW) { tipW = maxW; }
+        int tipH = this.S(26, s);
+        int tx = baseX + this.hoverHeaderX + this.S(8, s);
+        if (tx + tipW > baseX + viewportW - 4) { tx = baseX + viewportW - tipW - 4; }
+        if (tx < baseX + 4) { tx = baseX + 4; }
+        int ty = baseY + this.hoverHeaderY + this.S(16, s);
+        ctx.DropShadow(tx, ty, tipW, tipH, this.S(4, s), this.S(8, s), this.S(2, s), unchecked((int)0x44000000));
+        ctx.FillRoundRect(tx, ty, tipW, tipH, this.S(4, s), theme.Surface);
+        ctx.BorderRoundRect(tx, ty, tipW, tipH, this.S(4, s), theme.Accent);
+        ctx.DrawText(tx + pad, ty + this.S(4, s), tipW - pad * 2, tipH - this.S(8, s), tip, theme.Text, fsSmall, false, false);
+    }
+}
