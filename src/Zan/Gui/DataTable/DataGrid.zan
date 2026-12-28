@@ -24,6 +24,8 @@ public class DataGrid<T> : DataTableHostBase {
 
     public void InitGrid() {
         this.InitControl("datatable");
+        DataTable.InstallBuiltinMenus();
+        DataTable.InstallPager();
         this.of = "";
         this.defaultFactory = false;
         this.gcols = new List<GridColumn<T>>();

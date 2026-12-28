@@ -212,12 +212,12 @@ public class DataTableHostBase : Control {
 
     public ContextMenuFunc ContextMenuProvider {
         get { DataTableState? s = this.HostState(); return s != null ? DataTable.GetContextMenuFunc(s) : null; }
-        set { DataTableState? s = this.HostState(); if (s != null) { s.contextMenuFunc = value; } }
+        set { DataTableState? s = this.HostState(); if (s != null) { DataTable.SetContextMenuFunc(s, value); } }
     }
 
     public HeaderMenuFunc HeaderMenuProvider {
         get { DataTableState? s = this.HostState(); return s != null ? DataTable.GetHeaderMenuFunc(s) : null; }
-        set { DataTableState? s = this.HostState(); if (s != null) { s.headerMenuFunc = value; } }
+        set { DataTableState? s = this.HostState(); if (s != null) { DataTable.SetHeaderMenuFunc(s, value); } }
     }
 
     public HeaderPanelFunc HeaderPanelProvider {
