@@ -1,65 +1,89 @@
 using System;
 using System.Collections.Generic;
-using System.Text;
 using Zan.Gui.DataTable.Engine;
 
 namespace Zan.Gui.DataTable.Adapters;
 
-// 多格式导出与导入适配器（RFC-4180 CSV / JSON / SpreadsheetML Excel XML / HTML）。
+// 数据导入导出与打印报表适配器（CSV、JSON、Excel 单表/多工作表 SpreadsheetML XML、HTML、可打印报表、进度回调）
 public static class GridExport {
-    private static string EscapeCsv(string s) {
+    private static string CsvEscape(string s) {
         if (s == null) { return ""; }
         bool needQuote = s.Contains(",") || s.Contains("\"") || s.Contains("\n") || s.Contains("\r");
         if (!needQuote) { return s; }
         return "\"" + s.Replace("\"", "\"\"") + "\"";
     }
 
+    private static string XmlEscape(string s) {
+        if (s == null) { return ""; }
+        return s.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;");
+    }
+
+    private static string JsonEscape(string s) {
+        if (s == null) { return ""; }
+        return s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", "\\n").Replace("\r", "\\r");
+    }
+
     public static string ToCsv(GridModel model) {
-        StringBuilder sb = new StringBuilder();
+        return GridExport.ToCsvWithProgress(model, null);
+    }
+
+    public static string ToCsvWithProgress(GridModel model, Action<int, int>? onProgress) {
+        string res = "";
+        bool firstCol = true;
         for (int ci = 0; ci < model.Columns.Count; ci = ci + 1) {
-            if (ci > 0) { sb.Append(","); }
-            sb.Append(GridExport.EscapeCsv(model.Columns[ci].Title));
+            GridColumn col = model.Columns[ci];
+            if (!col.Visible) { continue; }
+            if (!firstCol) { res = res + ","; }
+            firstCol = false;
+            res = res + GridExport.CsvEscape(col.Title);
         }
-        sb.Append("\n");
-        for (int i = 0; i < model.VisibleIndices.Count; i = i + 1) {
+        res = res + "\n";
+
+        int total = model.VisibleIndices.Count;
+        for (int i = 0; i < total; i = i + 1) {
             int rIdx = model.VisibleIndices[i];
             if (rIdx < 0 || rIdx >= model.Rows.Count) { continue; }
-            GridRow r = model.Rows[rIdx];
+            firstCol = true;
             for (int ci = 0; ci < model.Columns.Count; ci = ci + 1) {
-                if (ci > 0) { sb.Append(","); }
-                sb.Append(GridExport.EscapeCsv(r.Resolve(model.Columns[ci])));
+                GridColumn col = model.Columns[ci];
+                if (!col.Visible) { continue; }
+                if (!firstCol) { res = res + ","; }
+                firstCol = false;
+                res = res + GridExport.CsvEscape(model.EvaluateCell(rIdx, col));
             }
-            sb.Append("\n");
+            res = res + "\n";
+            if (onProgress != null && ((i + 1) % 50 == 0 || i + 1 == total)) {
+                onProgress(i + 1, total);
+            }
         }
-        return sb.ToString();
+        return res;
     }
 
     public static GridModel FromCsv(string csv) {
         GridModel model = new GridModel();
-        if (csv == null || csv.Trim() == "") { return model; }
-        List<string> lines = csv.Replace("\r\n", "\n").Split("\n");
-        List<string> headers = new List<string>();
+        if (csv == null || csv == "") { return model; }
+        string norm = csv.Replace("\r\n", "\n").Replace("\r", "\n");
+        List<string> lines = norm.Split('\n');
         bool headerParsed = false;
-        int rowNo = 0;
+        int rowId = 1;
         for (int li = 0; li < lines.Count; li = li + 1) {
             string line = lines[li];
             if (line == "") { continue; }
             List<string> fields = GridExport.ParseCsvLine(line);
             if (!headerParsed) {
-                for (int fi = 0; fi < fields.Count; fi = fi + 1) {
-                    string h = fields[fi].Trim();
-                    if (h == "") { h = "col_" + fi.ToString(); }
-                    headers.Add(h);
-                    model.AddColumn(new GridColumn(h, h, ColumnType.Text, 120));
+                for (int ci = 0; ci < fields.Count; ci = ci + 1) {
+                    string name = fields[ci].Trim();
+                    string key = name != "" ? name : ("col_" + ci.ToString());
+                    model.AddColumn(new GridColumn(key, name, ColumnType.Text, 120));
                 }
                 headerParsed = true;
             } else {
-                GridRow r = new GridRow("row_" + rowNo.ToString());
-                for (int fi = 0; fi < headers.Count && fi < fields.Count; fi = fi + 1) {
-                    r.Set(headers[fi], fields[fi]);
+                GridRow r = new GridRow("row_" + rowId.ToString());
+                rowId = rowId + 1;
+                for (int ci = 0; ci < model.Columns.Count && ci < fields.Count; ci = ci + 1) {
+                    r.Set(model.Columns[ci].Key, fields[ci]);
                 }
                 model.AddRow(r);
-                rowNo = rowNo + 1;
             }
         }
         model.Refresh();
@@ -68,118 +92,222 @@ public static class GridExport {
 
     private static List<string> ParseCsvLine(string line) {
         List<string> res = new List<string>();
-        StringBuilder cur = new StringBuilder();
         bool inQuotes = false;
+        string cur = "";
         int i = 0;
         while (i < line.Length) {
             char c = line[i];
             if (inQuotes) {
                 if (c == '"') {
                     if (i + 1 < line.Length && line[i + 1] == '"') {
-                        cur.Append("\"");
+                        cur = cur + "\"";
                         i = i + 2;
                         continue;
                     }
                     inQuotes = false;
                 } else {
-                    cur.Append(c.ToString());
+                    cur = cur + c.ToString();
                 }
             } else {
                 if (c == '"') {
                     inQuotes = true;
                 } else if (c == ',') {
-                    res.Add(cur.ToString());
-                    cur = new StringBuilder();
+                    res.Add(cur);
+                    cur = "";
                 } else {
-                    cur.Append(c.ToString());
+                    cur = cur + c.ToString();
                 }
             }
             i = i + 1;
         }
-        res.Add(cur.ToString());
+        res.Add(cur);
         return res;
     }
 
-    private static string EscapeJson(string s) {
-        if (s == null) { return ""; }
-        return s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", "\\n").Replace("\r", "\\r");
-    }
-
     public static string ToJson(GridModel model) {
-        StringBuilder sb = new StringBuilder();
-        sb.Append("[");
+        string res = "[\n";
         for (int i = 0; i < model.VisibleIndices.Count; i = i + 1) {
-            if (i > 0) { sb.Append(","); }
             int rIdx = model.VisibleIndices[i];
-            GridRow r = model.Rows[rIdx];
-            sb.Append("{");
+            if (rIdx < 0 || rIdx >= model.Rows.Count) { continue; }
+            if (i > 0) { res = res + ",\n"; }
+            res = res + "  {";
+            bool firstCol = true;
             for (int ci = 0; ci < model.Columns.Count; ci = ci + 1) {
-                if (ci > 0) { sb.Append(","); }
                 GridColumn col = model.Columns[ci];
-                sb.Append("\"");
-                sb.Append(GridExport.EscapeJson(col.Key));
-                sb.Append("\":\"");
-                sb.Append(GridExport.EscapeJson(r.Resolve(col)));
-                sb.Append("\"");
+                if (!col.Visible) { continue; }
+                if (!firstCol) { res = res + ", "; }
+                firstCol = false;
+                res = res + "\"" + GridExport.JsonEscape(col.Key) + "\": \""
+                    + GridExport.JsonEscape(model.EvaluateCell(rIdx, col)) + "\"";
             }
-            sb.Append("}");
+            res = res + "}";
         }
-        sb.Append("]");
-        return sb.ToString();
+        res = res + "\n]";
+        return res;
     }
 
-    private static string EscapeXml(string s) {
-        if (s == null) { return ""; }
-        return s.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;");
+    public static GridModel FromJson(string json) {
+        return GridSources.FromJsonArray(json);
     }
 
-    // SpreadsheetML 2003 XML（原生支持 Excel / WPS / Numbers 直接打开，吸收原 datatable-office 导出能力）
+    // 导出单表 Excel SpreadsheetML XML（含列宽、样式与汇总行）
     public static string ToExcelXml(GridModel model, string sheetName = "Sheet1") {
-        StringBuilder sb = new StringBuilder();
-        sb.Append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-        sb.Append("<Workbook xmlns=\"urn:schemas-microsoft-com:office:spreadsheet\" xmlns:ss=\"urn:schemas-microsoft-com:office:spreadsheet\">\n");
-        sb.Append("<Worksheet ss:Name=\"" + GridExport.EscapeXml(sheetName) + "\"><Table>\n");
-        sb.Append("<Row>");
-        for (int ci = 0; ci < model.Columns.Count; ci = ci + 1) {
-            sb.Append("<Cell><Data ss:Type=\"String\">" + GridExport.EscapeXml(model.Columns[ci].Title) + "</Data></Cell>");
-        }
-        sb.Append("</Row>\n");
-        for (int i = 0; i < model.VisibleIndices.Count; i = i + 1) {
-            GridRow r = model.Rows[model.VisibleIndices[i]];
-            sb.Append("<Row>");
+        WorkbookSource wb = new WorkbookSource();
+        wb.AddSheet(sheetName, model);
+        return GridExport.ToExcelWorkbookXml(wb);
+    }
+
+    // 导出多工作表 Excel SpreadsheetML XML（支持多 Sheet、表头加粗、数值类型与汇总行）
+    public static string ToExcelWorkbookXml(WorkbookSource wb) {
+        string xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
+        xml = xml + "<?mso-application progid=\"Excel.Sheet\"?>\n";
+        xml = xml + "<Workbook xmlns=\"urn:schemas-microsoft-com:office:spreadsheet\"\n";
+        xml = xml + " xmlns:ss=\"urn:schemas-microsoft-com:office:spreadsheet\">\n";
+        xml = xml + " <Styles>\n";
+        xml = xml + "  <Style ss:ID=\"Header\"><Font ss:Bold=\"1\"/><Interior ss:Color=\"#E2E8F0\" ss:Pattern=\"Solid\"/></Style>\n";
+        xml = xml + "  <Style ss:ID=\"Summary\"><Font ss:Bold=\"1\"/><Interior ss:Color=\"#F1F5F9\" ss:Pattern=\"Solid\"/></Style>\n";
+        xml = xml + " </Styles>\n";
+
+        for (int si = 0; si < wb.SheetNames.Count; si = si + 1) {
+            string sName = wb.SheetNames[si];
+            GridModel? model = wb.GetSheet(sName);
+            if (model == null) { continue; }
+            xml = xml + " <Worksheet ss:Name=\"" + GridExport.XmlEscape(sName) + "\"><Table>\n";
+            for (int ci = 0; ci < model.Columns.Count; ci = ci + 1) {
+                if (!model.Columns[ci].Visible) { continue; }
+                xml = xml + "  <Column ss:Width=\"" + model.Columns[ci].Width.ToString() + "\"/>\n";
+            }
+            xml = xml + "  <Row ss:StyleID=\"Header\">";
             for (int ci = 0; ci < model.Columns.Count; ci = ci + 1) {
                 GridColumn col = model.Columns[ci];
-                string val = r.Resolve(col);
-                double num = 0.0;
-                if ((col.Type == ColumnType.Number || col.Type == ColumnType.Currency || col.Type == ColumnType.Percent)
-                    && GridRow.TryParseDouble(val, out num)) {
-                    sb.Append("<Cell><Data ss:Type=\"Number\">" + num.ToString() + "</Data></Cell>");
-                } else {
-                    sb.Append("<Cell><Data ss:Type=\"String\">" + GridExport.EscapeXml(val) + "</Data></Cell>");
-                }
+                if (!col.Visible) { continue; }
+                xml = xml + "<Cell><Data ss:Type=\"String\">" + GridExport.XmlEscape(col.Title) + "</Data></Cell>";
             }
-            sb.Append("</Row>\n");
+            xml = xml + "</Row>\n";
+            for (int i = 0; i < model.VisibleIndices.Count; i = i + 1) {
+                int rIdx = model.VisibleIndices[i];
+                if (rIdx < 0 || rIdx >= model.Rows.Count) { continue; }
+                xml = xml + "  <Row>";
+                for (int ci = 0; ci < model.Columns.Count; ci = ci + 1) {
+                    GridColumn col = model.Columns[ci];
+                    if (!col.Visible) { continue; }
+                    string val = model.EvaluateCell(rIdx, col);
+                    double num = 0.0;
+                    if ((col.Type == ColumnType.Number || col.Type == ColumnType.Currency || col.Type == ColumnType.Percent)
+                        && GridRow.TryParseDouble(val, out num)) {
+                        xml = xml + "<Cell><Data ss:Type=\"Number\">" + num.ToString() + "</Data></Cell>";
+                    } else {
+                        xml = xml + "<Cell><Data ss:Type=\"String\">" + GridExport.XmlEscape(val) + "</Data></Cell>";
+                    }
+                }
+                xml = xml + "</Row>\n";
+            }
+            if (model.ShowSummaryFooter) {
+                xml = xml + "  <Row ss:StyleID=\"Summary\">";
+                for (int ci = 0; ci < model.Columns.Count; ci = ci + 1) {
+                    GridColumn col = model.Columns[ci];
+                    if (!col.Visible) { continue; }
+                    if (col.SummaryAgg != AggKind.None) {
+                        double agg = model.ComputeColumnSummary(col);
+                        xml = xml + "<Cell><Data ss:Type=\"Number\">" + agg.ToString() + "</Data></Cell>";
+                    } else {
+                        xml = xml + "<Cell><Data ss:Type=\"String\"></Data></Cell>";
+                    }
+                }
+                xml = xml + "</Row>\n";
+            }
+            xml = xml + " </Table></Worksheet>\n";
         }
-        sb.Append("</Table></Worksheet></Workbook>\n");
-        return sb.ToString();
+        xml = xml + "</Workbook>\n";
+        return xml;
     }
 
     public static string ToHtml(GridModel model) {
-        StringBuilder sb = new StringBuilder();
-        sb.Append("<table><thead><tr>");
+        string h = "<table><thead><tr>";
         for (int ci = 0; ci < model.Columns.Count; ci = ci + 1) {
-            sb.Append("<th>" + GridExport.EscapeXml(model.Columns[ci].Title) + "</th>");
+            GridColumn col = model.Columns[ci];
+            if (!col.Visible) { continue; }
+            h = h + "<th>" + GridExport.XmlEscape(col.Title) + "</th>";
         }
-        sb.Append("</tr></thead><tbody>");
+        h = h + "</tr></thead><tbody>\n";
         for (int i = 0; i < model.VisibleIndices.Count; i = i + 1) {
-            GridRow r = model.Rows[model.VisibleIndices[i]];
-            sb.Append("<tr>");
+            int rIdx = model.VisibleIndices[i];
+            if (rIdx < 0 || rIdx >= model.Rows.Count) { continue; }
+            h = h + "<tr>";
             for (int ci = 0; ci < model.Columns.Count; ci = ci + 1) {
-                sb.Append("<td>" + GridExport.EscapeXml(GridRow.FormatCell(r.Resolve(model.Columns[ci]), model.Columns[ci])) + "</td>");
+                GridColumn col = model.Columns[ci];
+                if (!col.Visible) { continue; }
+                string formatted = GridRow.FormatCell(model.EvaluateCell(rIdx, col), col);
+                h = h + "<td>" + GridExport.XmlEscape(formatted) + "</td>";
             }
-            sb.Append("</tr>");
+            h = h + "</tr>\n";
         }
-        sb.Append("</tbody></table>");
-        return sb.ToString();
+        h = h + "</tbody></table>";
+        return h;
+    }
+
+    // 可打印商业报表 HTML（吸收原 TablePrint / TableReport 能力：标题、筛选摘要、分组小计与总计页脚）
+    public static string ToTableReportHtml(GridModel model, string title, string subtitle = "") {
+        string h = "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>" + GridExport.XmlEscape(title) + "</title>\n";
+        h = h + "<style>body{font-family:sans-serif;margin:24px;color:#0f172a}h1{font-size:20px;margin:0 0 4px}p.sub{color:#64748b;margin:0 0 16px;font-size:13px}";
+        h = h + "table{width:100%;border-collapse:collapse;font-size:13px}th,td{border:1px solid #cbd5e1;padding:6px 10px;text-align:left}";
+        h = h + "th{background:#f1f5f9;font-weight:600}tr.grp td{background:#e2e8f0;font-weight:600}tfoot td{background:#f8fafc;font-weight:700}";
+        h = h + "@media print{body{margin:8mm}}</style></head><body>\n";
+        h = h + "<h1>" + GridExport.XmlEscape(title) + "</h1>\n";
+        string meta = subtitle != "" ? subtitle : ("共 " + model.VisibleIndices.Count.ToString() + " 条记录");
+        if (model.QuickSearch != "") { meta = meta + " · 搜索: " + model.QuickSearch; }
+        h = h + "<p class=\"sub\">" + GridExport.XmlEscape(meta) + "</p>\n";
+        h = h + "<table><thead><tr>";
+        for (int ci = 0; ci < model.Columns.Count; ci = ci + 1) {
+            if (!model.Columns[ci].Visible) { continue; }
+            h = h + "<th>" + GridExport.XmlEscape(model.Columns[ci].Title) + "</th>";
+        }
+        h = h + "</tr></thead><tbody>\n";
+        if (model.Groups.Count > 0) {
+            int visCols = 0;
+            for (int ci = 0; ci < model.Columns.Count; ci = ci + 1) { if (model.Columns[ci].Visible) { visCols = visCols + 1; } }
+            for (int gi = 0; gi < model.Groups.Count; gi = gi + 1) {
+                GroupBucket b = model.Groups[gi];
+                h = h + "<tr class=\"grp\"><td colspan=\"" + visCols.ToString() + "\">"
+                    + GridExport.XmlEscape(b.DisplayTitle) + " (" + b.RowIndices.Count.ToString() + ")</td></tr>\n";
+                for (int ri = 0; ri < b.RowIndices.Count; ri = ri + 1) {
+                    int rIdx = b.RowIndices[ri];
+                    h = h + "<tr>";
+                    for (int ci = 0; ci < model.Columns.Count; ci = ci + 1) {
+                        GridColumn col = model.Columns[ci];
+                        if (!col.Visible) { continue; }
+                        h = h + "<td>" + GridExport.XmlEscape(GridRow.FormatCell(model.EvaluateCell(rIdx, col), col)) + "</td>";
+                    }
+                    h = h + "</tr>\n";
+                }
+            }
+        } else {
+            for (int i = 0; i < model.VisibleIndices.Count; i = i + 1) {
+                int rIdx = model.VisibleIndices[i];
+                h = h + "<tr>";
+                for (int ci = 0; ci < model.Columns.Count; ci = ci + 1) {
+                    GridColumn col = model.Columns[ci];
+                    if (!col.Visible) { continue; }
+                    h = h + "<td>" + GridExport.XmlEscape(GridRow.FormatCell(model.EvaluateCell(rIdx, col), col)) + "</td>";
+                }
+                h = h + "</tr>\n";
+            }
+        }
+        h = h + "</tbody>";
+        if (model.ShowSummaryFooter) {
+            h = h + "<tfoot><tr>";
+            for (int ci = 0; ci < model.Columns.Count; ci = ci + 1) {
+                GridColumn col = model.Columns[ci];
+                if (!col.Visible) { continue; }
+                if (col.SummaryAgg != AggKind.None) {
+                    h = h + "<td>" + GridRow.FormatFixed2(model.ComputeColumnSummary(col)) + "</td>";
+                } else {
+                    h = h + "<td>" + (ci == 0 ? "合计" : "") + "</td>";
+                }
+            }
+            h = h + "</tr></tfoot>";
+        }
+        h = h + "</table></body></html>\n";
+        return h;
     }
 }

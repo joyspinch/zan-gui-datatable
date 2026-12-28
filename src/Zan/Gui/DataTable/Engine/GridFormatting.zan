@@ -1,0 +1,262 @@
+using System;
+using System.Collections.Generic;
+
+namespace Zan.Gui.DataTable.Engine;
+
+public enum CfRuleKind {
+    GreaterThan = 0,
+    LessThan = 1,
+    Between = 2,
+    Equals = 3,
+    NotEquals = 4,
+    Contains = 5,
+    TopN = 6,
+    BottomN = 7,
+    AboveAverage = 8,
+    BelowAverage = 9,
+    DataBar = 10,
+    ColorScale = 11,
+    ColorDot = 12
+}
+
+// 条件格式规则（高亮、数据条 DataBar、热力色阶 ColorScale、状态色点 ColorDot、TopN/均值比较）
+public class CfRule {
+    public string ColumnKey = "";
+    public CfRuleKind Kind = CfRuleKind.GreaterThan;
+    public double Threshold1 = 0.0;
+    public double Threshold2 = 0.0;
+    public string TextMatch = "";
+    public int TopCount = 5;
+
+    public bool HasBg = false;
+    public int BgColor = 0;
+    public bool HasFg = false;
+    public int FgColor = 0;
+    public bool Bold = false;
+
+    public int BarColor = unchecked((int)0xFF3B82F6);
+    public int LowColor = unchecked((int)0xFFEF4444);
+    public int MidColor = unchecked((int)0xFFF59E0B);
+    public int HighColor = unchecked((int)0xFF10B981);
+    public int DotColor = unchecked((int)0xFF10B981);
+
+    public static CfRule HighlightGt(string colKey, double val, int bg, int fg, bool bold = false) {
+        CfRule r = new CfRule();
+        r.ColumnKey = colKey; r.Kind = CfRuleKind.GreaterThan; r.Threshold1 = val;
+        r.HasBg = bg != 0; r.BgColor = bg; r.HasFg = fg != 0; r.FgColor = fg; r.Bold = bold;
+        return r;
+    }
+
+    public static CfRule HighlightLt(string colKey, double val, int bg, int fg, bool bold = false) {
+        CfRule r = new CfRule();
+        r.ColumnKey = colKey; r.Kind = CfRuleKind.LessThan; r.Threshold1 = val;
+        r.HasBg = bg != 0; r.BgColor = bg; r.HasFg = fg != 0; r.FgColor = fg; r.Bold = bold;
+        return r;
+    }
+
+    public static CfRule HighlightBetween(string colKey, double lo, double hi, int bg, int fg) {
+        CfRule r = new CfRule();
+        r.ColumnKey = colKey; r.Kind = CfRuleKind.Between; r.Threshold1 = lo; r.Threshold2 = hi;
+        r.HasBg = bg != 0; r.BgColor = bg; r.HasFg = fg != 0; r.FgColor = fg;
+        return r;
+    }
+
+    public static CfRule HighlightContains(string colKey, string text, int bg, int fg) {
+        CfRule r = new CfRule();
+        r.ColumnKey = colKey; r.Kind = CfRuleKind.Contains; r.TextMatch = text;
+        r.HasBg = bg != 0; r.BgColor = bg; r.HasFg = fg != 0; r.FgColor = fg;
+        return r;
+    }
+
+    public static CfRule DataBar(string colKey, int barColor) {
+        CfRule r = new CfRule();
+        r.ColumnKey = colKey; r.Kind = CfRuleKind.DataBar; r.BarColor = barColor;
+        return r;
+    }
+
+    public static CfRule ColorScale(string colKey, int lowColor, int midColor, int highColor) {
+        CfRule r = new CfRule();
+        r.ColumnKey = colKey; r.Kind = CfRuleKind.ColorScale;
+        r.LowColor = lowColor; r.MidColor = midColor; r.HighColor = highColor;
+        return r;
+    }
+
+    public static CfRule ColorDot(string colKey, string matchText, int dotColor) {
+        CfRule r = new CfRule();
+        r.ColumnKey = colKey; r.Kind = CfRuleKind.ColorDot;
+        r.TextMatch = matchText; r.DotColor = dotColor;
+        return r;
+    }
+}
+
+// 多级分组表头（Header Band），位于列头上方，跨若干连续可见列。
+public class HeaderBand {
+    public string Title = "";
+    public int StartCol = 0;
+    public int ColSpan = 1;
+    public int BgColor = 0;
+    public int FgColor = 0;
+
+    public HeaderBand(string title, int startCol, int colSpan, int bgColor = 0, int fgColor = 0) {
+        this.Title = title != null ? title : "";
+        this.StartCol = startCol >= 0 ? startCol : 0;
+        this.ColSpan = colSpan > 0 ? colSpan : 1;
+        this.BgColor = bgColor;
+        this.FgColor = fgColor;
+    }
+}
+
+// 单元格计算后的视觉样式快照。
+public class CellVisualStyle {
+    public bool HasBg = false;
+    public int BgColor = 0;
+    public bool HasFg = false;
+    public int FgColor = 0;
+    public bool Bold = false;
+    public bool HasDataBar = false;
+    public double DataBarRatio = 0.0;
+    public int DataBarColor = 0;
+    public bool HasDot = false;
+    public int DotColor = 0;
+}
+
+public class ColumnExtents {
+    public double Min = 0.0;
+    public double Max = 0.0;
+    public double Avg = 0.0;
+    public int Count = 0;
+    public List<double> SortedDesc = new List<double>();
+}
+
+public static class GridFormatting {
+    public static Dictionary<string, ColumnExtents> ComputeExtents(GridModel model) {
+        Dictionary<string, ColumnExtents> map = new Dictionary<string, ColumnExtents>();
+        for (int ci = 0; ci < model.Columns.Count; ci = ci + 1) {
+            GridColumn col = model.Columns[ci];
+            ColumnExtents ext = new ColumnExtents();
+            double sum = 0.0;
+            bool first = true;
+            for (int ri = 0; ri < model.VisibleIndices.Count; ri = ri + 1) {
+                int rIdx = model.VisibleIndices[ri];
+                if (rIdx < 0 || rIdx >= model.Rows.Count) { continue; }
+                double v;
+                if (GridRow.TryParseDouble(model.EvaluateCell(rIdx, col), out v)) {
+                    if (first) { ext.Min = v; ext.Max = v; first = false; }
+                    else {
+                        if (v < ext.Min) { ext.Min = v; }
+                        if (v > ext.Max) { ext.Max = v; }
+                    }
+                    sum = sum + v;
+                    ext.Count = ext.Count + 1;
+                    ext.SortedDesc.Add(v);
+                }
+            }
+            if (ext.Count > 0) {
+                ext.Avg = sum / (double)ext.Count;
+                // 简单降序排序供 TopN / BottomN 判定
+                for (int a = 0; a < ext.SortedDesc.Count; a = a + 1) {
+                    for (int b = a + 1; b < ext.SortedDesc.Count; b = b + 1) {
+                        if (ext.SortedDesc[b] > ext.SortedDesc[a]) {
+                            double tmp = ext.SortedDesc[a];
+                            ext.SortedDesc[a] = ext.SortedDesc[b];
+                            ext.SortedDesc[b] = tmp;
+                        }
+                    }
+                }
+            }
+            map[col.Key] = ext;
+        }
+        return map;
+    }
+
+    public static CellVisualStyle EvaluateCell(GridModel model, int rowIndex, GridColumn col,
+                                               Dictionary<string, ColumnExtents> extents) {
+        CellVisualStyle st = new CellVisualStyle();
+        if (rowIndex < 0 || rowIndex >= model.Rows.Count) { return st; }
+        string raw = model.EvaluateCell(rowIndex, col);
+        double numVal;
+        bool isNum = GridRow.TryParseDouble(raw, out numVal);
+        ColumnExtents? ext = extents.ContainsKey(col.Key) ? extents[col.Key] : null;
+
+        for (int i = 0; i < model.CfRules.Count; i = i + 1) {
+            CfRule rule = model.CfRules[i];
+            if (rule.ColumnKey != "" && rule.ColumnKey != col.Key) { continue; }
+            if (rule.Kind == CfRuleKind.DataBar && isNum && ext != null && ext.Max > ext.Min) {
+                double ratio = (numVal - ext.Min) / (ext.Max - ext.Min);
+                if (ratio < 0.0) { ratio = 0.0; }
+                if (ratio > 1.0) { ratio = 1.0; }
+                st.HasDataBar = true;
+                st.DataBarRatio = ratio;
+                st.DataBarColor = rule.BarColor;
+                continue;
+            }
+            if (rule.Kind == CfRuleKind.ColorScale && isNum && ext != null && ext.Max > ext.Min) {
+                double t = (numVal - ext.Min) / (ext.Max - ext.Min);
+                if (t < 0.0) { t = 0.0; }
+                if (t > 1.0) { t = 1.0; }
+                int bg = t < 0.5
+                    ? GridFormatting.LerpColor(rule.LowColor, rule.MidColor, t * 2.0)
+                    : GridFormatting.LerpColor(rule.MidColor, rule.HighColor, (t - 0.5) * 2.0);
+                st.HasBg = true;
+                st.BgColor = bg;
+                continue;
+            }
+            if (rule.Kind == CfRuleKind.ColorDot) {
+                if (rule.TextMatch == "" || raw.ToLower().Contains(rule.TextMatch.ToLower())) {
+                    st.HasDot = true;
+                    st.DotColor = rule.DotColor;
+                }
+                continue;
+            }
+
+            bool hit = false;
+            if (rule.Kind == CfRuleKind.GreaterThan) { hit = isNum && numVal > rule.Threshold1; }
+            else if (rule.Kind == CfRuleKind.LessThan) { hit = isNum && numVal < rule.Threshold1; }
+            else if (rule.Kind == CfRuleKind.Between) { hit = isNum && numVal >= rule.Threshold1 && numVal <= rule.Threshold2; }
+            else if (rule.Kind == CfRuleKind.Equals) { hit = raw == rule.TextMatch || (isNum && Math.Abs(numVal - rule.Threshold1) < 1e-6); }
+            else if (rule.Kind == CfRuleKind.NotEquals) { hit = raw != rule.TextMatch; }
+            else if (rule.Kind == CfRuleKind.Contains) { hit = raw.ToLower().Contains(rule.TextMatch.ToLower()); }
+            else if (rule.Kind == CfRuleKind.AboveAverage && isNum && ext != null && ext.Count > 0) { hit = numVal > ext.Avg; }
+            else if (rule.Kind == CfRuleKind.BelowAverage && isNum && ext != null && ext.Count > 0) { hit = numVal < ext.Avg; }
+            else if (rule.Kind == CfRuleKind.TopN && isNum && ext != null && ext.SortedDesc.Count > 0) {
+                int k = rule.TopCount > 0 ? rule.TopCount - 1 : 0;
+                if (k >= ext.SortedDesc.Count) { k = ext.SortedDesc.Count - 1; }
+                hit = numVal >= ext.SortedDesc[k];
+            }
+            else if (rule.Kind == CfRuleKind.BottomN && isNum && ext != null && ext.SortedDesc.Count > 0) {
+                int k = ext.SortedDesc.Count - (rule.TopCount > 0 ? rule.TopCount : 1);
+                if (k < 0) { k = 0; }
+                hit = numVal <= ext.SortedDesc[k];
+            }
+
+            if (hit) {
+                if (rule.HasBg) { st.HasBg = true; st.BgColor = rule.BgColor; }
+                if (rule.HasFg) { st.HasFg = true; st.FgColor = rule.FgColor; }
+                if (rule.Bold) { st.Bold = true; }
+            }
+        }
+
+        Func<GridRow, GridColumn, CellVisualStyle?>? styler = model.CustomCellStyler;
+        if (styler != null) {
+            CellVisualStyle? custom = styler(model.Rows[rowIndex], col);
+            if (custom != null) {
+                if (custom.HasBg) { st.HasBg = true; st.BgColor = custom.BgColor; }
+                if (custom.HasFg) { st.HasFg = true; st.FgColor = custom.FgColor; }
+                if (custom.Bold) { st.Bold = true; }
+                if (custom.HasDataBar) { st.HasDataBar = true; st.DataBarRatio = custom.DataBarRatio; st.DataBarColor = custom.DataBarColor; }
+                if (custom.HasDot) { st.HasDot = true; st.DotColor = custom.DotColor; }
+            }
+        }
+        return st;
+    }
+
+    public static int LerpColor(int c1, int c2, double t) {
+        int a1 = (c1 >> 24) & 0xFF; int r1 = (c1 >> 16) & 0xFF; int g1 = (c1 >> 8) & 0xFF; int b1 = c1 & 0xFF;
+        int a2 = (c2 >> 24) & 0xFF; int r2 = (c2 >> 16) & 0xFF; int g2 = (c2 >> 8) & 0xFF; int b2 = c2 & 0xFF;
+        int a = a1 + (int)((double)(a2 - a1) * t);
+        int r = r1 + (int)((double)(r2 - r1) * t);
+        int g = g1 + (int)((double)(g2 - g1) * t);
+        int b = b1 + (int)((double)(b2 - b1) * t);
+        return (a << 24) | (r << 16) | (g << 8) | b;
+    }
+}

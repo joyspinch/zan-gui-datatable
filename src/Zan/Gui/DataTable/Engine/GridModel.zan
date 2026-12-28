@@ -8,29 +8,42 @@ public interface IDataSource {
     List<GridRow> FetchRows(int offset, int limit, List<SortSpec> sorts, string quickSearch, out int totalCount);
 }
 
-// 数据表格核心统一模型（零 UI 依赖，可独立无头测试与导出）
+// 数据表格核心统一模型（零 UI 依赖，完整涵盖公式、条件格式、多级表头、校验、树形、主从明细、选区统计/填充/剪贴板、分页、分组/透视/转置与事务）
 public class GridModel {
     public List<GridColumn> Columns = new List<GridColumn>();
     public List<GridRow> Rows = new List<GridRow>();
     public List<CellSpan> Spans = new List<CellSpan>();
+    public List<HeaderBand> HeaderBands = new List<HeaderBand>();
+    public List<CfRule> CfRules = new List<CfRule>();
+
     public List<SortSpec> Sorts = new List<SortSpec>();
     public FilterNode? FilterRoot = null;
     public string QuickSearch = "";
     public List<SlicerSpec> Slicers = new List<SlicerSpec>();
     public string GroupByCol = "";
+    public List<string> GroupByCols = new List<string>();
     public List<GroupBucket> Groups = new List<GroupBucket>();
 
+    public bool TreeMode = false;
     public int PageIndex = 0;
     public int PageSize = 0; // 0 表示不分页（走虚拟滚动）
     public int TotalMatched = 0;
     public List<int> VisibleIndices = new List<int>();
 
     public GridTransaction Transaction = new GridTransaction();
+    public GridValidation Validation = new GridValidation();
     public IDataSource? DataSource = null;
+
     public bool ShowSummaryFooter = true;
     public bool MultiSelect = true;
+    public SelectionMode SelectionMode = SelectionMode.MultiRow;
+    public CellRange ActiveRange = new CellRange();
+    public SelectionStatistics SelectionStats = new SelectionStatistics();
     public int FocusedRow = -1;
     public int FocusedCol = -1;
+
+    public Func<GridRow, GridColumn, CellVisualStyle?>? CustomCellStyler = null;
+    public Func<GridRow, RowDetailModel?>? DetailProvider = null;
 
     public GridModel AddColumn(GridColumn col) {
         this.Columns.Add(col);
@@ -45,6 +58,28 @@ public class GridModel {
     public GridModel AddSpan(int row, int col, int rowSpan, int colSpan) {
         this.Spans.Add(new CellSpan(row, col, rowSpan, colSpan));
         return this;
+    }
+
+    public GridModel AddHeaderBand(string title, int startCol, int colSpan, int bgColor = 0, int fgColor = 0) {
+        this.HeaderBands.Add(new HeaderBand(title, startCol, colSpan, bgColor, fgColor));
+        return this;
+    }
+
+    public GridModel AddCfRule(CfRule rule) {
+        this.CfRules.Add(rule);
+        return this;
+    }
+
+    public void ClearCfRules(string colKey = "") {
+        if (colKey == "") {
+            this.CfRules.Clear();
+            return;
+        }
+        for (int i = this.CfRules.Count - 1; i >= 0; i = i - 1) {
+            if (this.CfRules[i].ColumnKey == colKey) {
+                this.CfRules.RemoveAt(i);
+            }
+        }
     }
 
     public CellSpan? FindSpanAt(int row, int col) {
@@ -62,6 +97,68 @@ public class GridModel {
             if (this.Columns[i].Key == key) { return this.Columns[i]; }
         }
         return null;
+    }
+
+    public void SetColumnWidth(string colKey, int width) {
+        GridColumn? c = this.GetColumn(colKey);
+        if (c == null) { return; }
+        int w = width;
+        if (w < c.MinWidth) { w = c.MinWidth; }
+        if (w > c.MaxWidth) { w = c.MaxWidth; }
+        c.Width = w;
+    }
+
+    public void SetColumnVisible(string colKey, bool visible) {
+        GridColumn? c = this.GetColumn(colKey);
+        if (c != null) { c.Visible = visible; }
+    }
+
+    public void SetColumnPin(string colKey, PinMode pin) {
+        GridColumn? c = this.GetColumn(colKey);
+        if (c != null) { c.Pinned = pin; }
+    }
+
+    public bool MoveColumn(int fromIndex, int toIndex) {
+        if (fromIndex < 0 || fromIndex >= this.Columns.Count || toIndex < 0 || toIndex >= this.Columns.Count) { return false; }
+        if (fromIndex == toIndex) { return true; }
+        GridColumn c = this.Columns[fromIndex];
+        this.Columns.RemoveAt(fromIndex);
+        this.Columns.Insert(toIndex, c);
+        return true;
+    }
+
+    public int AutoFitColumn(string colKey) {
+        GridColumn? c = this.GetColumn(colKey);
+        if (c == null) { return 0; }
+        int maxLen = c.Title.Length + 3;
+        int limit = this.VisibleIndices.Count < 200 ? this.VisibleIndices.Count : 200;
+        for (int i = 0; i < limit; i = i + 1) {
+            string txt = GridRow.FormatCell(this.EvaluateCell(this.VisibleIndices[i], c), c);
+            if (txt.Length > maxLen) { maxLen = txt.Length; }
+        }
+        int w = maxLen * 9 + 28;
+        this.SetColumnWidth(colKey, w);
+        return c.Width;
+    }
+
+    public List<string> DistinctValues(string colKey) {
+        List<string> vals = new List<string>();
+        GridColumn? col = this.GetColumn(colKey);
+        for (int i = 0; i < this.Rows.Count; i = i + 1) {
+            string v = col != null ? this.EvaluateCell(i, col) : this.Rows[i].Get(colKey);
+            if (!vals.Contains(v)) { vals.Add(v); }
+        }
+        return vals;
+    }
+
+    // 统一单元格求值：支持列 ComputeFn 与以 '=' 开头的实时公式求值。
+    public string EvaluateCell(int rowIndex, GridColumn col) {
+        if (rowIndex < 0 || rowIndex >= this.Rows.Count) { return ""; }
+        string raw = this.Rows[rowIndex].Resolve(col);
+        if (GridFormula.IsFormula(raw)) {
+            return GridFormula.Evaluate(this, rowIndex, raw, 0);
+        }
+        return raw;
     }
 
     public void ToggleSort(string colKey, bool multi = false) {
@@ -116,8 +213,25 @@ public class GridModel {
         this.Refresh();
     }
 
+    public void ClearSlicers() {
+        this.Slicers.Clear();
+        this.PageIndex = 0;
+        this.Refresh();
+    }
+
     public void SetGroupBy(string colKey) {
         this.GroupByCol = colKey != null ? colKey : "";
+        this.GroupByCols.Clear();
+        if (this.GroupByCol != "") { this.GroupByCols.Add(this.GroupByCol); }
+        this.Refresh();
+    }
+
+    public void SetGroupByMulti(List<string> colKeys) {
+        this.GroupByCols.Clear();
+        for (int i = 0; i < colKeys.Count; i = i + 1) {
+            if (colKeys[i] != "") { this.GroupByCols.Add(colKeys[i]); }
+        }
+        this.GroupByCol = this.GroupByCols.Count > 0 ? this.GroupByCols[0] : "";
         this.Refresh();
     }
 
@@ -130,9 +244,20 @@ public class GridModel {
         }
     }
 
+    public void ExpandAllGroups(bool expanded) {
+        for (int i = 0; i < this.Groups.Count; i = i + 1) {
+            this.Groups[i].Collapsed = !expanded;
+        }
+    }
+
     public void ToggleTreeExpand(int rowIndex) {
         if (rowIndex < 0 || rowIndex >= this.Rows.Count) { return; }
         this.Rows[rowIndex].Expanded = !this.Rows[rowIndex].Expanded;
+        this.Refresh();
+    }
+
+    public void ExpandAllTree(bool expanded) {
+        GridHierarchy.ExpandAllTree(this.Rows, expanded);
         this.Refresh();
     }
 
@@ -140,6 +265,25 @@ public class GridModel {
         if (rowIndex < 0 || rowIndex >= this.Rows.Count) { return; }
         this.Rows[rowIndex].DetailExpanded = !this.Rows[rowIndex].DetailExpanded;
     }
+
+    // 分页导航
+    public int TotalPages() {
+        if (this.PageSize <= 0) { return 1; }
+        int pages = (this.TotalMatched + this.PageSize - 1) / this.PageSize;
+        return pages > 0 ? pages : 1;
+    }
+
+    public void GoToPage(int pageIndex) {
+        int maxP = this.TotalPages() - 1;
+        int p = pageIndex;
+        if (p < 0) { p = 0; }
+        if (p > maxP) { p = maxP; }
+        this.PageIndex = p;
+        this.Refresh();
+    }
+
+    public void NextPage() { this.GoToPage(this.PageIndex + 1); }
+    public void PrevPage() { this.GoToPage(this.PageIndex - 1); }
 
     public void SelectRow(int rowIndex, bool append = false) {
         if (rowIndex < 0 || rowIndex >= this.Rows.Count) { return; }
@@ -150,12 +294,35 @@ public class GridModel {
         }
         this.Rows[rowIndex].Selected = true;
         this.FocusedRow = rowIndex;
+        this.UpdateSelectionStats();
+    }
+
+    public void SelectAllRows() {
+        for (int i = 0; i < this.VisibleIndices.Count; i = i + 1) {
+            int rIdx = this.VisibleIndices[i];
+            if (rIdx >= 0 && rIdx < this.Rows.Count) { this.Rows[rIdx].Selected = true; }
+        }
+        this.UpdateSelectionStats();
+    }
+
+    public void SetCellRange(int r0, int c0, int r1, int c1) {
+        this.ActiveRange.StartRow = r0;
+        this.ActiveRange.StartCol = c0;
+        this.ActiveRange.EndRow = r1;
+        this.ActiveRange.EndCol = c1;
+        this.UpdateSelectionStats();
     }
 
     public void ClearSelection() {
         for (int i = 0; i < this.Rows.Count; i = i + 1) {
             this.Rows[i].Selected = false;
         }
+        this.ActiveRange.Clear();
+        this.SelectionStats = new SelectionStatistics();
+    }
+
+    public void UpdateSelectionStats() {
+        this.SelectionStats = GridSelection.ComputeStatistics(this, this.ActiveRange);
     }
 
     public List<GridRow> GetSelectedRows() {
@@ -166,8 +333,37 @@ public class GridModel {
         return res;
     }
 
+    public string CopySelectionToTsv() {
+        return GridSelection.CopyToTsv(this, this.ActiveRange);
+    }
+
+    public int PasteTsvAt(int visRow, int colIdx, string tsv) {
+        return GridSelection.PasteFromTsv(this, visRow, colIdx, tsv);
+    }
+
+    public int FillRange(CellRange src, CellRange dst) {
+        return GridSelection.FillRange(this, src, dst);
+    }
+
     public bool EditCell(int rowIndex, string colKey, string newValue) {
+        string vErr = this.Validation.ValidateCell(rowIndex, colKey, newValue);
+        if (vErr != "") {
+            this.Transaction.LastValidationError = vErr;
+            return false;
+        }
         bool ok = this.Transaction.ApplyEdit(this.Rows, rowIndex, colKey, newValue);
+        if (ok) { this.Refresh(); }
+        return ok;
+    }
+
+    public bool InsertRow(int index, GridRow row) {
+        bool ok = this.Transaction.InsertRow(this.Rows, index, row);
+        if (ok) { this.Refresh(); }
+        return ok;
+    }
+
+    public bool DeleteRow(int index) {
+        bool ok = this.Transaction.DeleteRow(this.Rows, index);
         if (ok) { this.Refresh(); }
         return ok;
     }
@@ -202,6 +398,10 @@ public class GridModel {
         return GridAnalytics.BuildPivot(this.Rows, spec);
     }
 
+    public GridModel DrillDownPivot(PivotSpec spec, string rowKeyVal, string colKeyVal) {
+        return GridHierarchy.DrillDownPivot(this, spec, rowKeyVal, colKeyVal);
+    }
+
     public GridModel Transpose() {
         return GridAnalytics.Transpose(this);
     }
@@ -219,16 +419,28 @@ public class GridModel {
                 this.VisibleIndices.Add(i);
             }
         } else {
+            if (this.TreeMode) {
+                GridHierarchy.BuildTreeMetadata(this.Rows);
+            }
             int total = 0;
             this.VisibleIndices = GridQueryEngine.Execute(
                 this.Rows, this.Columns, this.Sorts, this.FilterRoot,
                 this.QuickSearch, this.Slicers, this.PageIndex, this.PageSize, out total);
+            if (this.TreeMode) {
+                this.VisibleIndices = GridHierarchy.FilterCollapsedTree(this.Rows, this.VisibleIndices);
+                if (this.PageSize <= 0) {
+                    total = this.VisibleIndices.Count;
+                }
+            }
             this.TotalMatched = total;
         }
-        if (this.GroupByCol != "") {
+        if (this.GroupByCols.Count > 0) {
+            this.Groups = GridAnalytics.GroupByMulti(this.Rows, this.VisibleIndices, this.GroupByCols, this.Columns);
+        } else if (this.GroupByCol != "") {
             this.Groups = GridAnalytics.GroupBy(this.Rows, this.VisibleIndices, this.GroupByCol, this.Columns);
         } else {
             this.Groups.Clear();
         }
+        this.UpdateSelectionStats();
     }
 }

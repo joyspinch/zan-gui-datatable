@@ -11,7 +11,10 @@ public enum ColumnType {
     Currency = 4,
     Percent = 5,
     Badge = 6,
-    Computed = 7
+    Computed = 7,
+    Progress = 8,
+    Sparkline = 9,
+    Select = 10
 }
 
 public enum ColumnAlign {
@@ -38,7 +41,10 @@ public enum AggKind {
     Avg = 2,
     Min = 3,
     Max = 4,
-    Count = 5
+    Count = 5,
+    DistinctCount = 6,
+    First = 7,
+    Last = 8
 }
 
 public class GridColumn {
@@ -47,15 +53,19 @@ public class GridColumn {
     public ColumnType Type = ColumnType.Text;
     public int Width = 120;
     public int MinWidth = 48;
+    public int MaxWidth = 600;
     public bool Visible = true;
     public bool Sortable = true;
     public bool Filterable = true;
     public bool Editable = false;
+    public bool Resizable = true;
     public PinMode Pinned = PinMode.None;
     public ColumnAlign Align = ColumnAlign.Left;
     public string Format = "";
     public AggKind SummaryAgg = AggKind.None;
+    public List<string> SelectOptions = new List<string>();
     public Func<GridRow, string>? ComputeFn = null;
+    public Func<List<GridRow>, List<int>, GridColumn, double>? CustomSummaryFn = null;
 
     public GridColumn(string key, string title = "", ColumnType type = ColumnType.Text, int width = 120) {
         this.Key = key != null ? key : "";
@@ -64,6 +74,8 @@ public class GridColumn {
         this.Width = width > 24 ? width : 120;
         if (type == ColumnType.Number || type == ColumnType.Currency || type == ColumnType.Percent) {
             this.Align = ColumnAlign.Right;
+        } else if (type == ColumnType.Bool || type == ColumnType.Badge) {
+            this.Align = ColumnAlign.Center;
         }
     }
 }
@@ -122,7 +134,6 @@ public class GridRow {
         if (s == null || s == "") { return false; }
         string t = s.Trim();
         if (t == "") { return false; }
-        // 去除常见货币/百分号/千分位符号
         if (t.StartsWith("$") || t.StartsWith("¥")) { t = t.Substring(1); }
         if (t.EndsWith("%")) { t = t.Substring(0, t.Length - 1); }
         t = t.Replace(",", "");
@@ -162,7 +173,7 @@ public class GridRow {
                 string prefix = col.Format != "" ? col.Format : "¥";
                 return prefix + GridRow.FormatFixed2(d);
             }
-        } else if (col.Type == ColumnType.Percent) {
+        } else if (col.Type == ColumnType.Percent || col.Type == ColumnType.Progress) {
             double d;
             if (GridRow.TryParseDouble(raw, out d)) {
                 return GridRow.FormatFixed2(d) + "%";

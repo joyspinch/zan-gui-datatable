@@ -1,0 +1,116 @@
+using System;
+using System.Collections.Generic;
+
+namespace Zan.Gui.DataTable.Engine;
+
+// 主从明细（Master-Detail）：卡片项、子表格明细、多页签明细模型。
+public class DetailCardItem {
+    public string Label = "";
+    public string Value = "";
+    public int AccentColor = 0;
+
+    public DetailCardItem(string label, string value, int accentColor = 0) {
+        this.Label = label != null ? label : "";
+        this.Value = value != null ? value : "";
+        this.AccentColor = accentColor;
+    }
+}
+
+public class RowDetailModel {
+    public int Mode = 0; // 0=Text, 1=Card, 2=ChildGrid, 3=Tabbed
+    public string Title = "";
+    public string SummaryText = "";
+    public List<DetailCardItem> Cards = new List<DetailCardItem>();
+    public GridModel? ChildGrid = null;
+    public List<string> TabNames = new List<string>();
+    public int ActiveTab = 0;
+
+    public static RowDetailModel FromCards(string title, List<DetailCardItem> cards) {
+        RowDetailModel m = new RowDetailModel();
+        m.Mode = 1; m.Title = title; m.Cards = cards;
+        return m;
+    }
+
+    public static RowDetailModel FromChildGrid(string title, GridModel child) {
+        RowDetailModel m = new RowDetailModel();
+        m.Mode = 2; m.Title = title; m.ChildGrid = child;
+        return m;
+    }
+}
+
+// 树形表格（TreeGrid）适配器：根据 Id / ParentId 自动构建层级缩进、父子标记并按折叠态过滤可见行。
+public static class GridHierarchy {
+    public static void BuildTreeMetadata(List<GridRow> rows) {
+        Dictionary<string, int> idToIdx = new Dictionary<string, int>();
+        for (int i = 0; i < rows.Count; i = i + 1) {
+            rows[i].Depth = 0;
+            rows[i].HasChildren = false;
+            if (rows[i].Id != "") { idToIdx[rows[i].Id] = i; }
+        }
+        for (int i = 0; i < rows.Count; i = i + 1) {
+            string pid = rows[i].ParentId;
+            if (pid != "" && idToIdx.ContainsKey(pid)) {
+                rows[idToIdx[pid]].HasChildren = true;
+            }
+        }
+        for (int i = 0; i < rows.Count; i = i + 1) {
+            int depth = 0;
+            string cur = rows[i].ParentId;
+            int guard = 0;
+            while (cur != "" && idToIdx.ContainsKey(cur) && guard < 32) {
+                depth = depth + 1;
+                cur = rows[idToIdx[cur]].ParentId;
+                guard = guard + 1;
+            }
+            rows[i].Depth = depth;
+        }
+    }
+
+    public static List<int> FilterCollapsedTree(List<GridRow> rows, List<int> indices) {
+        Dictionary<string, int> idToIdx = new Dictionary<string, int>();
+        for (int i = 0; i < rows.Count; i = i + 1) {
+            if (rows[i].Id != "") { idToIdx[rows[i].Id] = i; }
+        }
+        List<int> outList = new List<int>();
+        for (int i = 0; i < indices.Count; i = i + 1) {
+            int rIdx = indices[i];
+            if (rIdx < 0 || rIdx >= rows.Count) { continue; }
+            bool hidden = false;
+            string cur = rows[rIdx].ParentId;
+            int guard = 0;
+            while (cur != "" && idToIdx.ContainsKey(cur) && guard < 32) {
+                int pIdx = idToIdx[cur];
+                if (!rows[pIdx].Expanded) { hidden = true; break; }
+                cur = rows[pIdx].ParentId;
+                guard = guard + 1;
+            }
+            if (!hidden) { outList.Add(rIdx); }
+        }
+        return outList;
+    }
+
+    public static void ExpandAllTree(List<GridRow> rows, bool expanded) {
+        for (int i = 0; i < rows.Count; i = i + 1) {
+            if (rows[i].HasChildren) { rows[i].Expanded = expanded; }
+        }
+    }
+
+    // 透视表下钻（Pivot Drill-Down）：返回组成该透视单元格的原始明细行模型。
+    public static GridModel DrillDownPivot(GridModel source, PivotSpec spec, string rowKeyVal, string colKeyVal) {
+        GridModel detail = new GridModel();
+        for (int ci = 0; ci < source.Columns.Count; ci = ci + 1) {
+            GridColumn sc = source.Columns[ci];
+            detail.AddColumn(new GridColumn(sc.Key, sc.Title, sc.Type, sc.Width));
+        }
+        for (int ri = 0; ri < source.Rows.Count; ri = ri + 1) {
+            GridRow r = source.Rows[ri];
+            bool rowMatch = (rowKeyVal == "" || r.Get(spec.RowField) == rowKeyVal);
+            bool colMatch = (colKeyVal == "" || colKeyVal == "__total__" || r.Get(spec.ColField) == colKeyVal);
+            if (rowMatch && colMatch) {
+                detail.AddRow(r);
+            }
+        }
+        detail.Refresh();
+        return detail;
+    }
+}

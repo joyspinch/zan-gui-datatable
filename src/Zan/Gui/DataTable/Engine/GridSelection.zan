@@ -1,0 +1,230 @@
+using System;
+using System.Collections.Generic;
+
+namespace Zan.Gui.DataTable.Engine;
+
+public enum SelectionMode {
+    SingleRow = 0,
+    MultiRow = 1,
+    SingleCell = 2,
+    CellRange = 3
+}
+
+public class CellRange {
+    public int StartRow = -1;
+    public int StartCol = -1;
+    public int EndRow = -1;
+    public int EndCol = -1;
+
+    public bool IsValid() {
+        return this.StartRow >= 0 && this.StartCol >= 0 && this.EndRow >= 0 && this.EndCol >= 0;
+    }
+
+    public void Clear() {
+        this.StartRow = -1; this.StartCol = -1; this.EndRow = -1; this.EndCol = -1;
+    }
+
+    public int MinRow() { return this.StartRow < this.EndRow ? this.StartRow : this.EndRow; }
+    public int MaxRow() { return this.StartRow > this.EndRow ? this.StartRow : this.EndRow; }
+    public int MinCol() { return this.StartCol < this.EndCol ? this.StartCol : this.EndCol; }
+    public int MaxCol() { return this.StartCol > this.EndCol ? this.StartCol : this.EndCol; }
+
+    public bool Contains(int row, int col) {
+        if (!this.IsValid()) { return false; }
+        return row >= this.MinRow() && row <= this.MaxRow() && col >= this.MinCol() && col <= this.MaxCol();
+    }
+}
+
+public class SelectionStatistics {
+    public int CellCount = 0;
+    public int NumericCount = 0;
+    public double Sum = 0.0;
+    public double Avg = 0.0;
+    public double Min = 0.0;
+    public double Max = 0.0;
+
+    public string FormatSummary() {
+        if (this.CellCount <= 0) { return ""; }
+        string s = "计数 " + this.CellCount.ToString();
+        if (this.NumericCount > 0) {
+            s = s + " | 求和 " + GridRow.FormatFixed2(this.Sum)
+                  + " | 均值 " + GridRow.FormatFixed2(this.Avg)
+                  + " | 最小 " + GridRow.FormatFixed2(this.Min)
+                  + " | 最大 " + GridRow.FormatFixed2(this.Max);
+        }
+        return s;
+    }
+}
+
+// 选区统计、Excel 填充柄（等差/循环填充）与剪贴板 TSV 读写引擎。
+public static class GridSelection {
+    public static SelectionStatistics ComputeStatistics(GridModel model, CellRange range) {
+        SelectionStatistics st = new SelectionStatistics();
+        bool firstNum = true;
+        if (range.IsValid()) {
+            int r0 = range.MinRow(); int r1 = range.MaxRow();
+            int c0 = range.MinCol(); int c1 = range.MaxCol();
+            for (int r = r0; r <= r1 && r < model.VisibleIndices.Count; r = r + 1) {
+                int rIdx = model.VisibleIndices[r];
+                if (rIdx < 0 || rIdx >= model.Rows.Count) { continue; }
+                for (int c = c0; c <= c1 && c < model.Columns.Count; c = c + 1) {
+                    if (!model.Columns[c].Visible) { continue; }
+                    string txt = model.EvaluateCell(rIdx, model.Columns[c]);
+                    if (txt != "") { st.CellCount = st.CellCount + 1; }
+                    double v;
+                    if (GridRow.TryParseDouble(txt, out v)) {
+                        st.NumericCount = st.NumericCount + 1;
+                        st.Sum = st.Sum + v;
+                        if (firstNum) { st.Min = v; st.Max = v; firstNum = false; }
+                        else {
+                            if (v < st.Min) { st.Min = v; }
+                            if (v > st.Max) { st.Max = v; }
+                        }
+                    }
+                }
+            }
+        } else {
+            for (int i = 0; i < model.VisibleIndices.Count; i = i + 1) {
+                int rIdx = model.VisibleIndices[i];
+                if (rIdx < 0 || rIdx >= model.Rows.Count || !model.Rows[rIdx].Selected) { continue; }
+                for (int c = 0; c < model.Columns.Count; c = c + 1) {
+                    if (!model.Columns[c].Visible) { continue; }
+                    string txt = model.EvaluateCell(rIdx, model.Columns[c]);
+                    if (txt != "") { st.CellCount = st.CellCount + 1; }
+                    double v;
+                    if (GridRow.TryParseDouble(txt, out v)) {
+                        st.NumericCount = st.NumericCount + 1;
+                        st.Sum = st.Sum + v;
+                        if (firstNum) { st.Min = v; st.Max = v; firstNum = false; }
+                        else {
+                            if (v < st.Min) { st.Min = v; }
+                            if (v > st.Max) { st.Max = v; }
+                        }
+                    }
+                }
+            }
+        }
+        if (st.NumericCount > 0) { st.Avg = st.Sum / (double)st.NumericCount; }
+        return st;
+    }
+
+    // Excel 风格填充柄：纵向向下填充（识别等差数列，否则循环填充源值），整个批量作为一次原子 Undo。
+    public static int FillRange(GridModel model, CellRange src, CellRange dst) {
+        if (!src.IsValid() || !dst.IsValid()) { return 0; }
+        int sr0 = src.MinRow(); int sr1 = src.MaxRow();
+        int sc0 = src.MinCol(); int sc1 = src.MaxCol();
+        int dr0 = dst.MinRow(); int dr1 = dst.MaxRow();
+        int dc0 = dst.MinCol(); int dc1 = dst.MaxCol();
+        int srcH = sr1 - sr0 + 1;
+        int srcW = sc1 - sc0 + 1;
+        if (srcH <= 0 || srcW <= 0) { return 0; }
+
+        List<CellEditOp> ops = new List<CellEditOp>();
+        for (int c = dc0; c <= dc1 && c < model.Columns.Count; c = c + 1) {
+            GridColumn col = model.Columns[c];
+            if (!col.Editable) { continue; }
+            int sc = sc0 + ((c - dc0) % srcW);
+            // 检测纵向等差步长
+            bool isSeries = false;
+            double baseVal = 0.0;
+            double stepVal = 0.0;
+            if (srcH >= 2 && sr0 < model.VisibleIndices.Count && (sr0 + 1) < model.VisibleIndices.Count) {
+                double v0 = 0.0; double v1 = 0.0;
+                if (GridRow.TryParseDouble(model.Rows[model.VisibleIndices[sr0]].Get(model.Columns[sc].Key), out v0)
+                    && GridRow.TryParseDouble(model.Rows[model.VisibleIndices[sr0 + 1]].Get(model.Columns[sc].Key), out v1)) {
+                    isSeries = true;
+                    baseVal = v0;
+                    stepVal = v1 - v0;
+                }
+            }
+            for (int r = dr0; r <= dr1 && r < model.VisibleIndices.Count; r = r + 1) {
+                if (r >= sr0 && r <= sr1 && c >= sc0 && c <= sc1) { continue; }
+                int targetRowIdx = model.VisibleIndices[r];
+                if (targetRowIdx < 0 || targetRowIdx >= model.Rows.Count) { continue; }
+                string newVal;
+                if (isSeries) {
+                    double fv = baseVal + stepVal * (double)(r - sr0);
+                    newVal = GridFormula.FormatNum(fv);
+                } else {
+                    int sr = sr0 + ((r - dr0) % srcH);
+                    if (sr < 0 || sr >= model.VisibleIndices.Count) { continue; }
+                    newVal = model.Rows[model.VisibleIndices[sr]].Get(model.Columns[sc].Key);
+                }
+                string oldVal = model.Rows[targetRowIdx].Get(col.Key);
+                if (oldVal != newVal) {
+                    ops.Add(new CellEditOp(targetRowIdx, col.Key, oldVal, newVal));
+                }
+            }
+        }
+        if (ops.Count == 0) { return 0; }
+        model.Transaction.ApplyBatch(model.Rows, ops);
+        model.Refresh();
+        return ops.Count;
+    }
+
+    // 导出选区为 Excel 兼容的 TSV 文本。
+    public static string CopyToTsv(GridModel model, CellRange range) {
+        string res = "";
+        if (range.IsValid()) {
+            int r0 = range.MinRow(); int r1 = range.MaxRow();
+            int c0 = range.MinCol(); int c1 = range.MaxCol();
+            for (int r = r0; r <= r1 && r < model.VisibleIndices.Count; r = r + 1) {
+                int rIdx = model.VisibleIndices[r];
+                if (r > r0) { res = res + "\n"; }
+                bool firstCol = true;
+                for (int c = c0; c <= c1 && c < model.Columns.Count; c = c + 1) {
+                    if (!model.Columns[c].Visible) { continue; }
+                    if (!firstCol) { res = res + "\t"; }
+                    firstCol = false;
+                    res = res + model.EvaluateCell(rIdx, model.Columns[c]);
+                }
+            }
+            return res;
+        }
+        bool firstRow = true;
+        for (int i = 0; i < model.VisibleIndices.Count; i = i + 1) {
+            int rIdx = model.VisibleIndices[i];
+            if (!model.Rows[rIdx].Selected) { continue; }
+            if (!firstRow) { res = res + "\n"; }
+            firstRow = false;
+            bool firstCol = true;
+            for (int c = 0; c < model.Columns.Count; c = c + 1) {
+                if (!model.Columns[c].Visible) { continue; }
+                if (!firstCol) { res = res + "\t"; }
+                firstCol = false;
+                res = res + model.EvaluateCell(rIdx, model.Columns[c]);
+            }
+        }
+        return res;
+    }
+
+    // 从 TSV 文本粘贴到指定起点单元格（整批粘贴可一次 Undo）。
+    public static int PasteFromTsv(GridModel model, int startVisRow, int startCol, string tsv) {
+        if (tsv == null || tsv == "" || startVisRow < 0 || startCol < 0) { return 0; }
+        string norm = tsv.Replace("\r\n", "\n").Replace("\r", "\n");
+        List<string> lines = norm.Split('\n');
+        List<CellEditOp> ops = new List<CellEditOp>();
+        for (int li = 0; li < lines.Count; li = li + 1) {
+            if (li == lines.Count - 1 && lines[li] == "") { continue; }
+            int vr = startVisRow + li;
+            if (vr >= model.VisibleIndices.Count) { break; }
+            int rIdx = model.VisibleIndices[vr];
+            List<string> cells = lines[li].Split('\t');
+            for (int ci = 0; ci < cells.Count; ci = ci + 1) {
+                int colIdx = startCol + ci;
+                if (colIdx >= model.Columns.Count) { break; }
+                GridColumn col = model.Columns[colIdx];
+                if (!col.Editable) { continue; }
+                string oldVal = model.Rows[rIdx].Get(col.Key);
+                string newVal = cells[ci];
+                if (oldVal != newVal) {
+                    ops.Add(new CellEditOp(rIdx, col.Key, oldVal, newVal));
+                }
+            }
+        }
+        if (ops.Count == 0) { return 0; }
+        model.Transaction.ApplyBatch(model.Rows, ops);
+        model.Refresh();
+        return ops.Count;
+    }
+}

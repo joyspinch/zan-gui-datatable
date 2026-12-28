@@ -1,0 +1,97 @@
+using System;
+using System.Collections.Generic;
+
+namespace Zan.Gui.DataTable.Engine;
+
+// 单元格校验规则（必填、数值上下限、最大长度、枚举白名单、自定义校验回调）
+public class CellValidationRule {
+    public string ColumnKey = "";
+    public bool Required = false;
+    public bool HasMin = false;
+    public double MinValue = 0.0;
+    public bool HasMax = false;
+    public double MaxValue = 0.0;
+    public int MaxLength = 0;
+    public List<string> AllowedValues = new List<string>();
+    public Func<string, string?>? CustomFn = null;
+
+    public CellValidationRule(string colKey) {
+        this.ColumnKey = colKey != null ? colKey : "";
+    }
+
+    public string Validate(string value) {
+        string v = value != null ? value.Trim() : "";
+        if (this.Required && v == "") { return "不能为空"; }
+        if (v == "") { return ""; }
+        if (this.MaxLength > 0 && v.Length > this.MaxLength) {
+            return "长度不能超过 " + this.MaxLength.ToString();
+        }
+        if (this.HasMin || this.HasMax) {
+            double d;
+            if (!GridRow.TryParseDouble(v, out d)) { return "必须为有效数字"; }
+            if (this.HasMin && d < this.MinValue) { return "不能小于 " + GridRow.FormatFixed2(this.MinValue); }
+            if (this.HasMax && d > this.MaxValue) { return "不能大于 " + GridRow.FormatFixed2(this.MaxValue); }
+        }
+        if (this.AllowedValues.Count > 0 && !this.AllowedValues.Contains(v)) {
+            return "值不在允许列表中";
+        }
+        Func<string, string?>? fn = this.CustomFn;
+        if (fn != null) {
+            string? err = fn(v);
+            if (err != null && err != "") { return err; }
+        }
+        return "";
+    }
+}
+
+// 表格级校验器（维护单元格错误表，供行内编辑与红框高亮读取）
+public class GridValidation {
+    public List<CellValidationRule> Rules = new List<CellValidationRule>();
+    private Dictionary<string, string> errors = new Dictionary<string, string>();
+
+    public int ErrorCount { get { return this.errors.Count; } }
+
+    private static string Key(int rowIndex, string colKey) {
+        return rowIndex.ToString() + ":" + colKey;
+    }
+
+    public void AddRule(CellValidationRule rule) {
+        this.Rules.Add(rule);
+    }
+
+    public string ValidateCell(int rowIndex, string colKey, string value) {
+        string k = GridValidation.Key(rowIndex, colKey);
+        for (int i = 0; i < this.Rules.Count; i = i + 1) {
+            CellValidationRule r = this.Rules[i];
+            if (r.ColumnKey == colKey) {
+                string err = r.Validate(value);
+                if (err != "") {
+                    this.errors[k] = err;
+                    return err;
+                }
+            }
+        }
+        if (this.errors.ContainsKey(k)) { this.errors.Remove(k); }
+        return "";
+    }
+
+    public int ValidateAll(List<GridRow> rows, List<GridColumn> cols) {
+        this.errors.Clear();
+        for (int r = 0; r < rows.Count; r = r + 1) {
+            for (int c = 0; c < cols.Count; c = c + 1) {
+                this.ValidateCell(r, cols[c].Key, rows[r].Get(cols[c].Key));
+            }
+        }
+        return this.errors.Count;
+    }
+
+    public string GetError(int rowIndex, string colKey) {
+        string k = GridValidation.Key(rowIndex, colKey);
+        if (this.errors.ContainsKey(k)) { return this.errors[k]; }
+        return "";
+    }
+
+    public void ClearErrors() {
+        this.errors.Clear();
+    }
+}

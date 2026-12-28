@@ -1,0 +1,267 @@
+using System;
+using System.Collections.Generic;
+
+namespace Zan.Gui.DataTable.Engine;
+
+// 稀疏分页缓存（LRU，支撑十万行级服务端/虚拟数据源的按需分页加载）
+public class SparsePageCache {
+    public int PageSize = 100;
+    public int MaxPages = 32;
+    private Dictionary<int, List<GridRow>> pages = new Dictionary<int, List<GridRow>>();
+    private List<int> lruOrder = new List<int>();
+
+    public SparsePageCache(int pageSize = 100, int maxPages = 32) {
+        this.PageSize = pageSize > 0 ? pageSize : 100;
+        this.MaxPages = maxPages > 0 ? maxPages : 32;
+    }
+
+    public int CachedPageCount { get { return this.pages.Count; } }
+
+    public bool HasPage(int pageIndex) {
+        return this.pages.ContainsKey(pageIndex);
+    }
+
+    public List<GridRow>? GetPage(int pageIndex) {
+        if (!this.pages.ContainsKey(pageIndex)) { return null; }
+        this.Touch(pageIndex);
+        return this.pages[pageIndex];
+    }
+
+    public GridRow? GetRow(int globalIndex) {
+        if (globalIndex < 0) { return null; }
+        int pIdx = globalIndex / this.PageSize;
+        int offset = globalIndex % this.PageSize;
+        List<GridRow>? page = this.GetPage(pIdx);
+        if (page == null || offset >= page.Count) { return null; }
+        return page[offset];
+    }
+
+    public void PutPage(int pageIndex, List<GridRow> rows) {
+        this.pages[pageIndex] = rows;
+        this.Touch(pageIndex);
+        while (this.lruOrder.Count > this.MaxPages) {
+            int evict = this.lruOrder[0];
+            this.lruOrder.RemoveAt(0);
+            if (this.pages.ContainsKey(evict)) { this.pages.Remove(evict); }
+        }
+    }
+
+    public void Invalidate() {
+        this.pages.Clear();
+        this.lruOrder.Clear();
+    }
+
+    private void Touch(int pageIndex) {
+        for (int i = 0; i < this.lruOrder.Count; i = i + 1) {
+            if (this.lruOrder[i] == pageIndex) {
+                this.lruOrder.RemoveAt(i);
+                break;
+            }
+        }
+        this.lruOrder.Add(pageIndex);
+    }
+}
+
+// 带 LRU 缓存的分页数据源适配器（可对接 HTTP / 数据库 / 后台查询）
+public class PagedDataSource : IDataSource {
+    public SparsePageCache Cache;
+    public int KnownTotal = 0;
+    private Func<int, int, List<SortSpec>, string, List<GridRow>> loader;
+    private string lastQuerySig = "";
+
+    public PagedDataSource(int totalCount, int pageSize, Func<int, int, List<SortSpec>, string, List<GridRow>> loader) {
+        this.KnownTotal = totalCount >= 0 ? totalCount : 0;
+        this.Cache = new SparsePageCache(pageSize, 32);
+        this.loader = loader;
+    }
+
+    public List<GridRow> FetchRows(int offset, int limit, List<SortSpec> sorts, string quickSearch, out int totalCount) {
+        totalCount = this.KnownTotal;
+        string sig = quickSearch;
+        for (int i = 0; i < sorts.Count; i = i + 1) {
+            sig = sig + "|" + sorts[i].ColumnKey + ":" + ((int)sorts[i].Dir).ToString();
+        }
+        if (sig != this.lastQuerySig) {
+            this.Cache.Invalidate();
+            this.lastQuerySig = sig;
+        }
+        int ps = limit > 0 ? limit : this.Cache.PageSize;
+        int pageIdx = offset / (ps > 0 ? ps : 1);
+        List<GridRow>? cached = this.Cache.GetPage(pageIdx);
+        if (cached != null) { return cached; }
+        List<GridRow> fresh = this.loader(offset, ps, sorts, quickSearch);
+        this.Cache.PutPage(pageIdx, fresh);
+        return fresh;
+    }
+}
+
+// 多工作表工作簿数据源（吸收原 zan-gui-datatable-office 的 WorkbookSource 能力）
+public class WorkbookSource {
+    public List<string> SheetNames = new List<string>();
+    public Dictionary<string, GridModel> Sheets = new Dictionary<string, GridModel>();
+    public string ActiveSheetName = "";
+
+    public GridModel AddSheet(string name, GridModel model) {
+        string n = (name != null && name != "") ? name : ("Sheet" + (this.SheetNames.Count + 1).ToString());
+        if (!this.Sheets.ContainsKey(n)) {
+            this.SheetNames.Add(n);
+        }
+        this.Sheets[n] = model;
+        if (this.ActiveSheetName == "") { this.ActiveSheetName = n; }
+        return model;
+    }
+
+    public GridModel? GetSheet(string name) {
+        if (this.Sheets.ContainsKey(name)) { return this.Sheets[name]; }
+        return null;
+    }
+
+    public GridModel? ActiveSheet() {
+        if (this.ActiveSheetName != "" && this.Sheets.ContainsKey(this.ActiveSheetName)) {
+            return this.Sheets[this.ActiveSheetName];
+        }
+        return null;
+    }
+
+    public bool SwitchSheet(string name) {
+        if (!this.Sheets.ContainsKey(name)) { return false; }
+        this.ActiveSheetName = name;
+        return true;
+    }
+
+    public bool RemoveSheet(string name) {
+        if (!this.Sheets.ContainsKey(name)) { return false; }
+        this.Sheets.Remove(name);
+        for (int i = 0; i < this.SheetNames.Count; i = i + 1) {
+            if (this.SheetNames[i] == name) { this.SheetNames.RemoveAt(i); break; }
+        }
+        if (this.ActiveSheetName == name) {
+            this.ActiveSheetName = this.SheetNames.Count > 0 ? this.SheetNames[0] : "";
+        }
+        return true;
+    }
+}
+
+// JSON 数组快速建表加载器（自动推断 Number / Bool / Text 列类型）
+public static class GridSources {
+    public static GridModel FromJsonArray(string json) {
+        GridModel model = new GridModel();
+        if (json == null) { return model; }
+        string s = json.Trim();
+        if (!s.StartsWith("[") || !s.EndsWith("]")) { return model; }
+        List<string> colOrder = new List<string>();
+        List<Dictionary<string, string>> parsedRows = new List<Dictionary<string, string>>();
+
+        int i = 1;
+        int n = s.Length - 1;
+        while (i < n) {
+            while (i < n && s[i] != '{') { i = i + 1; }
+            if (i >= n) { break; }
+            int objStart = i;
+            bool inStr = false;
+            int depth = 0;
+            while (i < n) {
+                char c = s[i];
+                if (c == '"' && (i == 0 || s[i - 1] != '\\')) { inStr = !inStr; }
+                else if (!inStr) {
+                    if (c == '{') { depth = depth + 1; }
+                    else if (c == '}') {
+                        depth = depth - 1;
+                        if (depth == 0) { i = i + 1; break; }
+                    }
+                }
+                i = i + 1;
+            }
+            string objStr = s.Substring(objStart + 1, i - objStart - 2);
+            Dictionary<string, string> rec = GridSources.ParseFlatObject(objStr, colOrder);
+            parsedRows.Add(rec);
+        }
+
+        for (int ci = 0; ci < colOrder.Count; ci = ci + 1) {
+            string key = colOrder[ci];
+            ColumnType inferred = GridSources.InferColumnType(parsedRows, key);
+            model.AddColumn(new GridColumn(key, key, inferred, 120));
+        }
+        for (int ri = 0; ri < parsedRows.Count; ri = ri + 1) {
+            GridRow row = new GridRow("row_" + (ri + 1).ToString());
+            Dictionary<string, string> rec = parsedRows[ri];
+            for (int ci = 0; ci < colOrder.Count; ci = ci + 1) {
+                string key = colOrder[ci];
+                if (rec.ContainsKey(key)) { row.Set(key, rec[key]); }
+            }
+            model.AddRow(row);
+        }
+        model.Refresh();
+        return model;
+    }
+
+    private static Dictionary<string, string> ParseFlatObject(string body, List<string> colOrder) {
+        Dictionary<string, string> map = new Dictionary<string, string>();
+        int i = 0;
+        int n = body.Length;
+        while (i < n) {
+            while (i < n && (body[i] == ' ' || body[i] == ',' || body[i] == '\n' || body[i] == '\r' || body[i] == '\t')) { i = i + 1; }
+            if (i >= n || body[i] != '"') { break; }
+            string key = GridSources.ReadJsonString(body, ref i);
+            while (i < n && body[i] != ':') { i = i + 1; }
+            if (i >= n) { break; }
+            i = i + 1;
+            while (i < n && (body[i] == ' ' || body[i] == '\t' || body[i] == '\n' || body[i] == '\r')) { i = i + 1; }
+            string val = "";
+            if (i < n && body[i] == '"') {
+                val = GridSources.ReadJsonString(body, ref i);
+            } else {
+                int vStart = i;
+                while (i < n && body[i] != ',' && body[i] != '}') { i = i + 1; }
+                val = body.Substring(vStart, i - vStart).Trim();
+                if (val == "null") { val = ""; }
+            }
+            if (!colOrder.Contains(key)) { colOrder.Add(key); }
+            map[key] = val;
+        }
+        return map;
+    }
+
+    private static string ReadJsonString(string s, ref int i) {
+        if (i >= s.Length || s[i] != '"') { return ""; }
+        i = i + 1;
+        string acc = "";
+        while (i < s.Length) {
+            char c = s[i];
+            if (c == '\\' && i + 1 < s.Length) {
+                char nxt = s[i + 1];
+                if (nxt == 'n') { acc = acc + "\n"; }
+                else if (nxt == 't') { acc = acc + "\t"; }
+                else { acc = acc + nxt.ToString(); }
+                i = i + 2;
+            } else if (c == '"') {
+                i = i + 1;
+                break;
+            } else {
+                acc = acc + c.ToString();
+                i = i + 1;
+            }
+        }
+        return acc;
+    }
+
+    private static ColumnType InferColumnType(List<Dictionary<string, string>> rows, string key) {
+        bool any = false;
+        bool allNum = true;
+        bool allBool = true;
+        for (int i = 0; i < rows.Count; i = i + 1) {
+            if (!rows[i].ContainsKey(key)) { continue; }
+            string v = rows[i][key].Trim();
+            if (v == "") { continue; }
+            any = true;
+            double d;
+            if (!GridRow.TryParseDouble(v, out d)) { allNum = false; }
+            string low = v.ToLower();
+            if (low != "true" && low != "false") { allBool = false; }
+        }
+        if (!any) { return ColumnType.Text; }
+        if (allBool) { return ColumnType.Bool; }
+        if (allNum) { return ColumnType.Number; }
+        return ColumnType.Text;
+    }
+}
