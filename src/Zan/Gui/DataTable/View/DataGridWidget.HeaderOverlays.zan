@@ -1,0 +1,583 @@
+using System;
+using System.Collections.Generic;
+using Zan.Gui;
+using Zan.Gui.DataTable.Engine;
+
+namespace Zan.Gui.DataTable.View;
+
+// DataGridWidget 表头企业扩展层：
+// 1) 顶部拖拽分组面板（多级分组芯片 + 拖拽落点高亮 + 右侧“列管理”入口）
+// 2) 激活筛选芯片条（全局搜索 / 列文本筛选 / 列值筛选一键移除 + 清除全部）
+// 3) Excel/AG Grid 风格列头值筛选弹窗（实时搜索 + DistinctValues 勾选 + 全选/清空 + 确定/清除）
+// 4) 可视化列管理器（Column Chooser：搜索 + 显隐勾选 + ↑/↓ 列换序 + 全部显示/重置列宽）
+// 5) 拖拽列头换序幽灵预览与插入指示线
+public partial class DataGridWidget {
+    // 顶部面板配置
+    public bool ShowGroupPanel = true;
+    public bool ShowFilterStrip = true;
+    public int GroupPanelHeight = 34;
+    public int FilterStripHeight = 30;
+
+    // 拖拽列头实时坐标（用于绘制幽灵预览与分组面板高亮）
+    internal int dragColCurX = 0;
+    internal int dragColCurY = 0;
+
+    // 列头值筛选弹窗状态
+    public bool FilterPopupOpen = false;
+    public string FilterPopupColKey = "";
+    private int filterPopupX = 0;
+    private int filterPopupY = 0;
+    private string filterPopupSearch = "";
+    private int filterPopupScroll = 0;
+    private List<string> filterPopupAllValues = new List<string>();
+    private List<string> filterPopupChecked = new List<string>();
+
+    // 列管理器（Column Chooser）浮层状态
+    public bool ColumnChooserOpen = false;
+    private int chooserX = 0;
+    private int chooserY = 0;
+    private string chooserSearch = "";
+    private int chooserScroll = 0;
+
+    internal int GroupPanelHeightPx(int scale) {
+        return this.ShowGroupPanel ? this.S(this.GroupPanelHeight, scale) : 0;
+    }
+
+    internal int FilterStripHeightPx(int scale) {
+        return (this.ShowFilterStrip && this.Model.HasAnyFilter()) ? this.S(this.FilterStripHeight, scale) : 0;
+    }
+
+    internal int TopChromeHeightPx(int scale) {
+        return this.GroupPanelHeightPx(scale) + this.FilterStripHeightPx(scale);
+    }
+
+    public void OpenFilterPopup(string colKey, int anchorX, int anchorY) {
+        this.ContextMenuOpen = false;
+        this.ColumnChooserOpen = false;
+        this.FilterPopupOpen = true;
+        this.FilterPopupColKey = colKey;
+        this.filterPopupSearch = "";
+        this.filterPopupScroll = 0;
+
+        int s = this.lastScale > 0 ? this.lastScale : 100;
+        int popW = this.S(232, s);
+        int popH = this.S(296, s);
+        this.filterPopupX = anchorX;
+        if (this.filterPopupX + popW > this.lastViewportW - 4) {
+            this.filterPopupX = this.lastViewportW - popW - 4;
+        }
+        if (this.filterPopupX < 4) { this.filterPopupX = 4; }
+        this.filterPopupY = anchorY;
+        if (this.filterPopupY + popH > this.lastViewportH - 4) {
+            this.filterPopupY = this.lastViewportH - popH - 4;
+        }
+        if (this.filterPopupY < 4) { this.filterPopupY = 4; }
+
+        // 收集去重值（最多采样 2000 行避免十万行瞬间阻塞）
+        this.filterPopupAllValues.Clear();
+        GridColumn? col = this.Model.GetColumn(colKey);
+        int limit = this.Model.Rows.Count < 2000 ? this.Model.Rows.Count : 2000;
+        for (int i = 0; i < limit; i = i + 1) {
+            string v = col != null ? this.Model.EvaluateCell(i, col) : this.Model.Rows[i].Get(colKey);
+            if (!this.filterPopupAllValues.Contains(v)) {
+                this.filterPopupAllValues.Add(v);
+                if (this.filterPopupAllValues.Count >= 120) { break; }
+            }
+        }
+        this.filterPopupChecked.Clear();
+        List<string> cur = this.Model.GetColumnValueFilter(colKey);
+        if (cur.Count > 0) {
+            for (int i = 0; i < cur.Count; i = i + 1) { this.filterPopupChecked.Add(cur[i]); }
+        } else {
+            for (int i = 0; i < this.filterPopupAllValues.Count; i = i + 1) {
+                this.filterPopupChecked.Add(this.filterPopupAllValues[i]);
+            }
+        }
+    }
+
+    public void CloseFilterPopup() {
+        this.FilterPopupOpen = false;
+        this.FilterPopupColKey = "";
+        this.filterPopupSearch = "";
+    }
+
+    public void OpenColumnChooser() {
+        this.ContextMenuOpen = false;
+        this.FilterPopupOpen = false;
+        this.ColumnChooserOpen = !this.ColumnChooserOpen;
+        this.chooserSearch = "";
+        this.chooserScroll = 0;
+        int s = this.lastScale > 0 ? this.lastScale : 100;
+        int popW = this.S(244, s);
+        this.chooserX = this.lastViewportW - popW - this.S(8, s);
+        if (this.chooserX < 4) { this.chooserX = 4; }
+        this.chooserY = this.GroupPanelHeightPx(s) + this.S(4, s);
+    }
+
+    private List<string> FilteredPopupValues() {
+        List<string> res = new List<string>();
+        string q = this.filterPopupSearch.Trim().ToLower();
+        for (int i = 0; i < this.filterPopupAllValues.Count; i = i + 1) {
+            string v = this.filterPopupAllValues[i];
+            if (q == "" || v.ToLower().Contains(q)) { res.Add(v); }
+        }
+        return res;
+    }
+
+    private List<int> FilteredChooserCols() {
+        List<int> res = new List<int>();
+        string q = this.chooserSearch.Trim().ToLower();
+        for (int i = 0; i < this.Model.Columns.Count; i = i + 1) {
+            GridColumn c = this.Model.Columns[i];
+            if (q == "" || c.Title.ToLower().Contains(q) || c.Key.ToLower().Contains(q)) {
+                res.Add(i);
+            }
+        }
+        return res;
+    }
+
+    // ==================== 1. 顶部拖拽分组面板 ====================
+    internal void PaintGroupPanel(PaintContext ctx, Theme theme, int x, int y, int w, int h, int fsSmall, int s) {
+        bool dragOver = this.isDraggingCol && this.dragColCurY >= 0 && this.dragColCurY < h;
+        ctx.FillRect(x + 1, y + 1, w - 2, h - 1, theme.Bg);
+        if (dragOver) {
+            ctx.BorderRoundRect(x + 2, y + 2, w - 4, h - 4, this.S(4, s), theme.Accent);
+        }
+        ctx.DrawLine(x, y + h, x + w, y + h, 1, theme.SurfaceBorder);
+
+        // 右侧“列管理”按钮
+        int btnW = this.S(76, s);
+        int btnH = h - this.S(10, s);
+        int btnX = x + w - btnW - this.S(8, s);
+        int btnY = y + this.S(5, s);
+        ctx.FillRoundRect(btnX, btnY, btnW, btnH, this.S(4, s), this.ColumnChooserOpen ? theme.Accent : theme.Surface);
+        ctx.BorderRoundRect(btnX, btnY, btnW, btnH, this.S(4, s), this.ColumnChooserOpen ? theme.Accent : theme.SurfaceBorder);
+        ctx.DrawText(btnX, btnY + this.S(2, s), btnW, btnH - this.S(4, s), "列管理 ☰", this.ColumnChooserOpen ? theme.Bg : theme.Text, fsSmall, true, true);
+
+        if (this.Model.GroupByCols.Count == 0) {
+            string hint = dragOver ? "松开鼠标按该列分组" : "拖拽列头到此处进行分组（支持多级分组）";
+            ctx.DrawText(x + this.S(12, s), y + this.S(6, s), btnX - x - this.S(20, s), h - this.S(12, s), hint, dragOver ? theme.Accent : theme.Muted, fsSmall, false, false);
+            return;
+        }
+
+        int cx = x + this.S(10, s);
+        int chipH = h - this.S(10, s);
+        int chipY = y + this.S(5, s);
+        for (int i = 0; i < this.Model.GroupByCols.Count; i = i + 1) {
+            string gk = this.Model.GroupByCols[i];
+            GridColumn? col = this.Model.GetColumn(gk);
+            string title = col != null ? col.Title : gk;
+            int chipW = this.S(title.Length * 11 + 36, s);
+            if (chipW < this.S(72, s)) { chipW = this.S(72, s); }
+            if (cx + chipW > btnX - this.S(6, s)) { break; }
+            ctx.FillRoundRect(cx, chipY, chipW, chipH, this.S(4, s), theme.Surface);
+            ctx.BorderRoundRect(cx, chipY, chipW, chipH, this.S(4, s), theme.Accent);
+            ctx.DrawText(cx + this.S(8, s), chipY + this.S(2, s), chipW - this.S(26, s), chipH - this.S(4, s), title, theme.Text, fsSmall, true, false);
+            ctx.DrawText(cx + chipW - this.S(20, s), chipY + this.S(2, s), this.S(16, s), chipH - this.S(4, s), "×", theme.Muted, fsSmall, true, true);
+            cx = cx + chipW + this.S(8, s);
+        }
+    }
+
+    internal bool HandleGroupPanelMouseDown(int localX, int localY, int widthPx, int s) {
+        int gpH = this.GroupPanelHeightPx(s);
+        if (gpH <= 0 || localY < 0 || localY >= gpH) { return false; }
+
+        // 右侧“列管理”按钮
+        int btnW = this.S(76, s);
+        int btnX = widthPx - btnW - this.S(8, s);
+        if (localX >= btnX && localX <= btnX + btnW) {
+            this.OpenColumnChooser();
+            return true;
+        }
+
+        // 点击分组芯片的 × 移除该分组
+        int cx = this.S(10, s);
+        for (int i = 0; i < this.Model.GroupByCols.Count; i = i + 1) {
+            string gk = this.Model.GroupByCols[i];
+            GridColumn? col = this.Model.GetColumn(gk);
+            string title = col != null ? col.Title : gk;
+            int chipW = this.S(title.Length * 11 + 36, s);
+            if (chipW < this.S(72, s)) { chipW = this.S(72, s); }
+            if (localX >= cx && localX <= cx + chipW) {
+                this.Model.RemoveGroupBy(gk);
+                this.ScrollY = 0;
+                return true;
+            }
+            cx = cx + chipW + this.S(8, s);
+        }
+        return true;
+    }
+
+    // ==================== 2. 激活筛选芯片条 ====================
+    internal void PaintFilterStrip(PaintContext ctx, Theme theme, int x, int y, int w, int h, int fsSmall, int s) {
+        ctx.FillRect(x + 1, y, w - 2, h, theme.Bg);
+        ctx.DrawLine(x, y + h, x + w, y + h, 1, theme.SurfaceBorder);
+
+        int clrW = this.S(72, s);
+        int clrH = h - this.S(8, s);
+        int clrX = x + w - clrW - this.S(8, s);
+        int clrY = y + this.S(4, s);
+        ctx.FillRoundRect(clrX, clrY, clrW, clrH, this.S(4, s), theme.Surface);
+        ctx.BorderRoundRect(clrX, clrY, clrW, clrH, this.S(4, s), theme.SurfaceBorder);
+        ctx.DrawText(clrX, clrY + this.S(1, s), clrW, clrH - this.S(2, s), "清除筛选", theme.Accent, fsSmall, true, true);
+
+        int cx = x + this.S(10, s);
+        int chipH = h - this.S(8, s);
+        int chipY = y + this.S(4, s);
+
+        if (this.Model.QuickSearch.Trim() != "") {
+            string lbl = "搜索: " + this.Model.QuickSearch.Trim();
+            int cw = this.S(lbl.Length * 10 + 34, s);
+            if (cw > this.S(200, s)) { cw = this.S(200, s); }
+            if (cx + cw < clrX - 4) {
+                ctx.FillRoundRect(cx, chipY, cw, chipH, this.S(4, s), theme.Surface);
+                ctx.BorderRoundRect(cx, chipY, cw, chipH, this.S(4, s), theme.Accent);
+                ctx.DrawText(cx + this.S(8, s), chipY + this.S(1, s), cw - this.S(24, s), chipH - this.S(2, s), lbl, theme.Text, fsSmall, false, false);
+                ctx.DrawText(cx + cw - this.S(18, s), chipY + this.S(1, s), this.S(14, s), chipH - this.S(2, s), "×", theme.Muted, fsSmall, true, true);
+                cx = cx + cw + this.S(6, s);
+            }
+        }
+        for (int i = 0; i < this.Model.Columns.Count; i = i + 1) {
+            GridColumn col = this.Model.Columns[i];
+            string tf = this.Model.GetColumnFilter(col.Key);
+            if (tf != "") {
+                string lbl = col.Title + ": " + tf;
+                int cw = this.S(lbl.Length * 10 + 34, s);
+                if (cw > this.S(190, s)) { cw = this.S(190, s); }
+                if (cx + cw < clrX - 4) {
+                    ctx.FillRoundRect(cx, chipY, cw, chipH, this.S(4, s), theme.Surface);
+                    ctx.BorderRoundRect(cx, chipY, cw, chipH, this.S(4, s), theme.Accent);
+                    ctx.DrawText(cx + this.S(8, s), chipY + this.S(1, s), cw - this.S(24, s), chipH - this.S(2, s), lbl, theme.Text, fsSmall, false, false);
+                    ctx.DrawText(cx + cw - this.S(18, s), chipY + this.S(1, s), this.S(14, s), chipH - this.S(2, s), "×", theme.Muted, fsSmall, true, true);
+                    cx = cx + cw + this.S(6, s);
+                }
+            }
+            List<string> vf = this.Model.GetColumnValueFilter(col.Key);
+            if (vf.Count > 0) {
+                string lbl = col.Title + ": 已选" + vf.Count.ToString() + "项";
+                int cw = this.S(lbl.Length * 10 + 34, s);
+                if (cw > this.S(190, s)) { cw = this.S(190, s); }
+                if (cx + cw < clrX - 4) {
+                    ctx.FillRoundRect(cx, chipY, cw, chipH, this.S(4, s), theme.Surface);
+                    ctx.BorderRoundRect(cx, chipY, cw, chipH, this.S(4, s), theme.Accent);
+                    ctx.DrawText(cx + this.S(8, s), chipY + this.S(1, s), cw - this.S(24, s), chipH - this.S(2, s), lbl, theme.Text, fsSmall, false, false);
+                    ctx.DrawText(cx + cw - this.S(18, s), chipY + this.S(1, s), this.S(14, s), chipH - this.S(2, s), "×", theme.Muted, fsSmall, true, true);
+                    cx = cx + cw + this.S(6, s);
+                }
+            }
+        }
+    }
+
+    internal bool HandleFilterStripMouseDown(int localX, int localY, int widthPx, int s) {
+        int gpH = this.GroupPanelHeightPx(s);
+        int fsH = this.FilterStripHeightPx(s);
+        if (fsH <= 0 || localY < gpH || localY >= gpH + fsH) { return false; }
+
+        int clrW = this.S(72, s);
+        int clrX = widthPx - clrW - this.S(8, s);
+        if (localX >= clrX && localX <= clrX + clrW) {
+            this.Model.ClearAllFilters();
+            this.ScrollY = 0;
+            return true;
+        }
+
+        int cx = this.S(10, s);
+        if (this.Model.QuickSearch.Trim() != "") {
+            string lbl = "搜索: " + this.Model.QuickSearch.Trim();
+            int cw = this.S(lbl.Length * 10 + 34, s);
+            if (cw > this.S(200, s)) { cw = this.S(200, s); }
+            if (localX >= cx && localX <= cx + cw) {
+                this.Model.SetQuickSearch("");
+                this.ScrollY = 0;
+                return true;
+            }
+            cx = cx + cw + this.S(6, s);
+        }
+        for (int i = 0; i < this.Model.Columns.Count; i = i + 1) {
+            GridColumn col = this.Model.Columns[i];
+            string tf = this.Model.GetColumnFilter(col.Key);
+            if (tf != "") {
+                string lbl = col.Title + ": " + tf;
+                int cw = this.S(lbl.Length * 10 + 34, s);
+                if (cw > this.S(190, s)) { cw = this.S(190, s); }
+                if (localX >= cx && localX <= cx + cw) {
+                    this.Model.SetColumnFilter(col.Key, "");
+                    this.ScrollY = 0;
+                    return true;
+                }
+                cx = cx + cw + this.S(6, s);
+            }
+            List<string> vf = this.Model.GetColumnValueFilter(col.Key);
+            if (vf.Count > 0) {
+                string lbl = col.Title + ": 已选" + vf.Count.ToString() + "项";
+                int cw = this.S(lbl.Length * 10 + 34, s);
+                if (cw > this.S(190, s)) { cw = this.S(190, s); }
+                if (localX >= cx && localX <= cx + cw) {
+                    this.Model.ClearColumnValueFilter(col.Key);
+                    this.ScrollY = 0;
+                    return true;
+                }
+                cx = cx + cw + this.S(6, s);
+            }
+        }
+        return true;
+    }
+
+    // ==================== 3. Excel 风格列值筛选弹窗 ====================
+    internal void PaintFilterPopup(PaintContext ctx, Theme theme, int baseX, int baseY, int fs, int fsSmall, int s) {
+        int px = baseX + this.filterPopupX;
+        int py = baseY + this.filterPopupY;
+        int pw = this.S(232, s);
+        int ph = this.S(296, s);
+        int pad = this.S(8, s);
+
+        ctx.DropShadow(px, py, pw, ph, this.S(8, s), this.S(14, s), this.S(4, s), unchecked((int)0x55000000));
+        ctx.FillRoundRect(px, py, pw, ph, this.S(8, s), theme.Surface);
+        ctx.BorderRoundRect(px, py, pw, ph, this.S(8, s), theme.SurfaceBorder);
+
+        GridColumn? col = this.Model.GetColumn(this.FilterPopupColKey);
+        string title = "筛选：" + (col != null ? col.Title : this.FilterPopupColKey);
+        ctx.DrawText(px + pad, py + pad, pw - pad * 2, this.S(20, s), title, theme.Text, fs, true, false);
+
+        // 搜索框
+        int sy = py + this.S(32, s);
+        int sh = this.S(26, s);
+        ctx.FillRoundRect(px + pad, sy, pw - pad * 2, sh, this.S(4, s), theme.Bg);
+        ctx.BorderRoundRect(px + pad, sy, pw - pad * 2, sh, this.S(4, s), theme.Accent);
+        string sDisp = this.filterPopupSearch != "" ? (this.filterPopupSearch + "|") : "搜索可选值...";
+        ctx.DrawText(px + pad + this.S(6, s), sy + this.S(3, s), pw - pad * 2 - this.S(12, s), sh - this.S(6, s),
+            sDisp, this.filterPopupSearch != "" ? theme.Text : theme.Muted, fsSmall, false, false);
+
+        // 全选 / 清空 快捷条
+        int ay = py + this.S(64, s);
+        int ah = this.S(22, s);
+        ctx.DrawText(px + pad, ay, this.S(48, s), ah, "全选", theme.Accent, fsSmall, true, false);
+        ctx.DrawText(px + pad + this.S(54, s), ay, this.S(48, s), ah, "清空", theme.Muted, fsSmall, true, false);
+        ctx.DrawLine(px + 1, ay + ah, px + pw - 1, ay + ah, 1, theme.SurfaceBorder);
+
+        // 可滚动候选项列表
+        List<string> vals = this.FilteredPopupValues();
+        int listY = ay + ah + this.S(4, s);
+        int itemH = this.S(24, s);
+        int maxVis = 6;
+        int listH = maxVis * itemH;
+        if (this.filterPopupScroll > vals.Count - maxVis) { this.filterPopupScroll = vals.Count - maxVis; }
+        if (this.filterPopupScroll < 0) { this.filterPopupScroll = 0; }
+        int box = this.S(13, s);
+        for (int vi = 0; vi < maxVis && this.filterPopupScroll + vi < vals.Count; vi = vi + 1) {
+            string v = vals[this.filterPopupScroll + vi];
+            bool chk = this.filterPopupChecked.Contains(v);
+            int iy = listY + vi * itemH;
+            int bx = px + pad;
+            int by = iy + (itemH - box) / 2;
+            ctx.FillRoundRect(bx, by, box, box, this.S(3, s), chk ? theme.Accent : theme.Bg);
+            ctx.BorderRoundRect(bx, by, box, box, this.S(3, s), chk ? theme.Accent : theme.SurfaceBorder);
+            if (chk) { ctx.DrawText(bx, by - 1, box, box, "✓", theme.Bg, fsSmall, true, true); }
+            string lbl = v != "" ? v : "(空白)";
+            ctx.DrawText(bx + box + this.S(8, s), iy + this.S(3, s), pw - pad * 2 - box - this.S(10, s), itemH - this.S(4, s), lbl, theme.Text, fsSmall, false, false);
+        }
+
+        // 底部按钮区
+        int fy = py + ph - this.S(36, s);
+        ctx.DrawLine(px + 1, fy, px + pw - 1, fy, 1, theme.SurfaceBorder);
+        int bw = (pw - pad * 3) / 2;
+        int bh = this.S(24, s);
+        int by2 = fy + this.S(6, s);
+        ctx.FillRoundRect(px + pad, by2, bw, bh, this.S(4, s), theme.Accent);
+        ctx.DrawText(px + pad, by2 + this.S(2, s), bw, bh - this.S(4, s), "确定应用", theme.Bg, fsSmall, true, true);
+        ctx.FillRoundRect(px + pad * 2 + bw, by2, bw, bh, this.S(4, s), theme.Bg);
+        ctx.BorderRoundRect(px + pad * 2 + bw, by2, bw, bh, this.S(4, s), theme.SurfaceBorder);
+        ctx.DrawText(px + pad * 2 + bw, by2 + this.S(2, s), bw, bh - this.S(4, s), "清除筛选", theme.Text, fsSmall, false, true);
+    }
+
+    internal bool HandleFilterPopupMouseDown(int localX, int localY, int s) {
+        if (!this.FilterPopupOpen) { return false; }
+        int px = this.filterPopupX;
+        int py = this.filterPopupY;
+        int pw = this.S(232, s);
+        int ph = this.S(296, s);
+        if (localX < px || localX > px + pw || localY < py || localY > py + ph) {
+            this.CloseFilterPopup();
+            return true;
+        }
+        int pad = this.S(8, s);
+        int ay = py + this.S(64, s);
+        int ah = this.S(22, s);
+        if (localY >= ay && localY < ay + ah) {
+            List<string> vals = this.FilteredPopupValues();
+            if (localX < px + pad + this.S(50, s)) {
+                for (int i = 0; i < vals.Count; i = i + 1) {
+                    if (!this.filterPopupChecked.Contains(vals[i])) { this.filterPopupChecked.Add(vals[i]); }
+                }
+            } else if (localX < px + pad + this.S(110, s)) {
+                this.filterPopupChecked.Clear();
+            }
+            return true;
+        }
+        int listY = ay + ah + this.S(4, s);
+        int itemH = this.S(24, s);
+        int maxVis = 6;
+        if (localY >= listY && localY < listY + maxVis * itemH) {
+            int idx = this.filterPopupScroll + (localY - listY) / itemH;
+            List<string> vals = this.FilteredPopupValues();
+            if (idx >= 0 && idx < vals.Count) {
+                string v = vals[idx];
+                int found = this.filterPopupChecked.IndexOf(v);
+                if (found >= 0) { this.filterPopupChecked.RemoveAt(found); }
+                else { this.filterPopupChecked.Add(v); }
+            }
+            return true;
+        }
+        int fy = py + ph - this.S(36, s);
+        if (localY >= fy) {
+            int bw = (pw - pad * 3) / 2;
+            if (localX < px + pad + bw) {
+                if (this.filterPopupChecked.Count >= this.filterPopupAllValues.Count) {
+                    this.Model.ClearColumnValueFilter(this.FilterPopupColKey);
+                } else {
+                    this.Model.SetColumnValueFilter(this.FilterPopupColKey, this.filterPopupChecked);
+                }
+                this.ScrollY = 0;
+            } else {
+                this.Model.SetColumnFilter(this.FilterPopupColKey, "");
+                this.Model.ClearColumnValueFilter(this.FilterPopupColKey);
+                this.ScrollY = 0;
+            }
+            this.CloseFilterPopup();
+            return true;
+        }
+        return true;
+    }
+
+    // ==================== 4. 列管理器（Column Chooser） ====================
+    internal void PaintColumnChooser(PaintContext ctx, Theme theme, int baseX, int baseY, int fs, int fsSmall, int s) {
+        int px = baseX + this.chooserX;
+        int py = baseY + this.chooserY;
+        int pw = this.S(244, s);
+        int ph = this.S(316, s);
+        int pad = this.S(8, s);
+
+        ctx.DropShadow(px, py, pw, ph, this.S(8, s), this.S(14, s), this.S(4, s), unchecked((int)0x55000000));
+        ctx.FillRoundRect(px, py, pw, ph, this.S(8, s), theme.Surface);
+        ctx.BorderRoundRect(px, py, pw, ph, this.S(8, s), theme.SurfaceBorder);
+
+        ctx.DrawText(px + pad, py + pad, pw - pad * 2, this.S(20, s), "列管理（显隐与排序）", theme.Text, fs, true, false);
+
+        int sy = py + this.S(32, s);
+        int sh = this.S(26, s);
+        ctx.FillRoundRect(px + pad, sy, pw - pad * 2, sh, this.S(4, s), theme.Bg);
+        ctx.BorderRoundRect(px + pad, sy, pw - pad * 2, sh, this.S(4, s), theme.Accent);
+        string sDisp = this.chooserSearch != "" ? (this.chooserSearch + "|") : "搜索列名...";
+        ctx.DrawText(px + pad + this.S(6, s), sy + this.S(3, s), pw - pad * 2 - this.S(12, s), sh - this.S(6, s),
+            sDisp, this.chooserSearch != "" ? theme.Text : theme.Muted, fsSmall, false, false);
+
+        List<int> colIdxs = this.FilteredChooserCols();
+        int listY = py + this.S(66, s);
+        int itemH = this.S(26, s);
+        int maxVis = 8;
+        if (this.chooserScroll > colIdxs.Count - maxVis) { this.chooserScroll = colIdxs.Count - maxVis; }
+        if (this.chooserScroll < 0) { this.chooserScroll = 0; }
+        int box = this.S(13, s);
+        for (int vi = 0; vi < maxVis && this.chooserScroll + vi < colIdxs.Count; vi = vi + 1) {
+            int ci = colIdxs[this.chooserScroll + vi];
+            GridColumn col = this.Model.Columns[ci];
+            int iy = listY + vi * itemH;
+            int bx = px + pad;
+            int by = iy + (itemH - box) / 2;
+            ctx.FillRoundRect(bx, by, box, box, this.S(3, s), col.Visible ? theme.Accent : theme.Bg);
+            ctx.BorderRoundRect(bx, by, box, box, this.S(3, s), col.Visible ? theme.Accent : theme.SurfaceBorder);
+            if (col.Visible) { ctx.DrawText(bx, by - 1, box, box, "✓", theme.Bg, fsSmall, true, true); }
+            ctx.DrawText(bx + box + this.S(8, s), iy + this.S(4, s), pw - pad * 2 - box - this.S(58, s), itemH - this.S(6, s), col.Title, theme.Text, fsSmall, false, false);
+            // ↑ / ↓ 排序按钮
+            int upX = px + pw - this.S(46, s);
+            int dnX = px + pw - this.S(24, s);
+            ctx.DrawText(upX, iy + this.S(4, s), this.S(18, s), itemH - this.S(6, s), "↑", theme.Muted, fsSmall, true, true);
+            ctx.DrawText(dnX, iy + this.S(4, s), this.S(18, s), itemH - this.S(6, s), "↓", theme.Muted, fsSmall, true, true);
+        }
+
+        int fy = py + ph - this.S(36, s);
+        ctx.DrawLine(px + 1, fy, px + pw - 1, fy, 1, theme.SurfaceBorder);
+        int bw = (pw - pad * 4) / 3;
+        int bh = this.S(24, s);
+        int by2 = fy + this.S(6, s);
+        ctx.FillRoundRect(px + pad, by2, bw, bh, this.S(4, s), theme.Bg);
+        ctx.BorderRoundRect(px + pad, by2, bw, bh, this.S(4, s), theme.SurfaceBorder);
+        ctx.DrawText(px + pad, by2 + this.S(2, s), bw, bh - this.S(4, s), "全部显示", theme.Text, fsSmall, false, true);
+
+        ctx.FillRoundRect(px + pad * 2 + bw, by2, bw, bh, this.S(4, s), theme.Bg);
+        ctx.BorderRoundRect(px + pad * 2 + bw, by2, bw, bh, this.S(4, s), theme.SurfaceBorder);
+        ctx.DrawText(px + pad * 2 + bw, by2 + this.S(2, s), bw, bh - this.S(4, s), "自适应宽", theme.Text, fsSmall, false, true);
+
+        ctx.FillRoundRect(px + pad * 3 + bw * 2, by2, bw, bh, this.S(4, s), theme.Accent);
+        ctx.DrawText(px + pad * 3 + bw * 2, by2 + this.S(2, s), bw, bh - this.S(4, s), "完成", theme.Bg, fsSmall, true, true);
+    }
+
+    internal bool HandleColumnChooserMouseDown(int localX, int localY, int s) {
+        if (!this.ColumnChooserOpen) { return false; }
+        int px = this.chooserX;
+        int py = this.chooserY;
+        int pw = this.S(244, s);
+        int ph = this.S(316, s);
+        if (localX < px || localX > px + pw || localY < py || localY > py + ph) {
+            this.ColumnChooserOpen = false;
+            return true;
+        }
+        int pad = this.S(8, s);
+        int listY = py + this.S(66, s);
+        int itemH = this.S(26, s);
+        int maxVis = 8;
+        if (localY >= listY && localY < listY + maxVis * itemH) {
+            int row = this.chooserScroll + (localY - listY) / itemH;
+            List<int> colIdxs = this.FilteredChooserCols();
+            if (row >= 0 && row < colIdxs.Count) {
+                int ci = colIdxs[row];
+                int upX = px + pw - this.S(46, s);
+                int dnX = px + pw - this.S(24, s);
+                if (localX >= dnX) {
+                    if (ci + 1 < this.Model.Columns.Count) { this.Model.MoveColumn(ci, ci + 1); }
+                } else if (localX >= upX) {
+                    if (ci > 0) { this.Model.MoveColumn(ci, ci - 1); }
+                } else {
+                    this.Model.Columns[ci].Visible = !this.Model.Columns[ci].Visible;
+                }
+            }
+            return true;
+        }
+        int fy = py + ph - this.S(36, s);
+        if (localY >= fy) {
+            int bw = (pw - pad * 4) / 3;
+            if (localX < px + pad + bw) {
+                for (int i = 0; i < this.Model.Columns.Count; i = i + 1) {
+                    this.Model.Columns[i].Visible = true;
+                }
+            } else if (localX < px + pad * 2 + bw * 2) {
+                for (int i = 0; i < this.Model.Columns.Count; i = i + 1) {
+                    this.Model.AutoFitColumn(this.Model.Columns[i].Key);
+                }
+            } else {
+                this.ColumnChooserOpen = false;
+            }
+            return true;
+        }
+        return true;
+    }
+
+    // ==================== 5. 拖拽列头换序视觉反馈 ====================
+    internal void PaintColumnDragFeedback(PaintContext ctx, Theme theme, int baseX, int baseY, int hdrTopY, int hdrH, int fsSmall, int s) {
+        if (!this.isDraggingCol || this.dragColFromIdx < 0 || this.dragColFromIdx >= this.Model.Columns.Count) { return; }
+        if (Math.Abs(this.dragColCurX - this.dragColStartX) <= this.S(8, s)) { return; }
+        GridColumn col = this.Model.Columns[this.dragColFromIdx];
+        int gw = this.S(col.Width > 140 ? 140 : col.Width, s);
+        int gh = this.S(28, s);
+        int gx = baseX + this.dragColCurX - gw / 2;
+        int gy = baseY + this.dragColCurY - gh / 2;
+        // 垂直插入指示线
+        if (this.dragColCurY >= this.GroupPanelHeightPx(s)) {
+            ctx.FillRect(baseX + this.dragColCurX, baseY + hdrTopY, this.S(2, s), hdrH, theme.Accent);
+        }
+        // 半透明幽灵列头
+        ctx.DropShadow(gx, gy, gw, gh, this.S(5, s), this.S(10, s), this.S(3, s), unchecked((int)0x44000000));
+        ctx.FillRoundRect(gx, gy, gw, gh, this.S(5, s), theme.Accent);
+        ctx.DrawText(gx + this.S(6, s), gy + this.S(4, s), gw - this.S(12, s), gh - this.S(8, s), col.Title, theme.Bg, fsSmall, true, true);
+    }
+}
