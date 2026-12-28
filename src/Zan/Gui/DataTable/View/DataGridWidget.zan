@@ -51,6 +51,17 @@ public partial class DataGridWidget : CustomWidget {
     public int HoverDisplayRow = -1;
     public string InternalClipboard = "";
     public Action<string>? OnCopyTsv = null;
+    public Action<int, string>? OnCellClick = null;
+    public Action<int, string>? OnCellDoubleClick = null;
+    public Func<int, string, int, int, bool>? OnRowContextMenu = null;
+    public Action? OnSelectionChanged = null;
+    public Func<string, ImageData?>? ImageResolver = null;
+
+    private void NotifySelectionChanged() {
+        this.cachedStatsVersion = -1;
+        Action? cb = this.OnSelectionChanged;
+        if (cb != null) { cb(); }
+    }
 
     // 行内单元格编辑状态
     public bool IsEditing = false;
@@ -689,6 +700,11 @@ public partial class DataGridWidget : CustomWidget {
                     this.ctxVisRow = this.FindVisibleRowIndex(this.ctxRowIndex);
                 }
             }
+            Func<int, string, int, int, bool>? rowCtxCb = this.OnRowContextMenu;
+            if (rowCtxCb != null && rowCtxCb(this.ctxRowIndex, this.ctxColKey, localX, localY)) {
+                this.ContextMenuOpen = false;
+                return;
+            }
             int menuW = this.S(172, s);
             int itemH = this.S(22, s);
             int pad = this.S(4, s);
@@ -754,6 +770,7 @@ public partial class DataGridWidget : CustomWidget {
         if (this.ShowRowCheckbox && localX >= 0 && localX < checkW && localY >= colHdrTop && localY < colHdrTop + colHdrH) {
             if (this.Model.AreAllVisibleSelected()) { this.Model.ClearRowSelection(); }
             else { this.Model.SelectAllRows(); }
+            this.NotifySelectionChanged();
             return;
         }
 
@@ -817,6 +834,7 @@ public partial class DataGridWidget : CustomWidget {
             // 行勾选框点击
             if (this.ShowRowCheckbox && localX >= 0 && localX < checkW) {
                 this.Model.ToggleRowSelected(item.RowIndex);
+                this.NotifySelectionChanged();
                 return;
             }
             int gutterW = this.GutterWidthPx(s);
@@ -882,6 +900,11 @@ public partial class DataGridWidget : CustomWidget {
                 if (visRow >= 0 && colIdx >= 0) {
                     this.Model.SetCellRange(visRow, colIdx, visRow, colIdx);
                 }
+                this.NotifySelectionChanged();
+            }
+            Action<int, string>? clickCb = this.OnCellClick;
+            if (clickCb != null && col != null) {
+                clickCb(item.RowIndex, col.Key);
             }
         }
     }
@@ -906,6 +929,10 @@ public partial class DataGridWidget : CustomWidget {
         if (item.Kind != 0 || item.RowIndex < 0 || item.RowIndex >= this.Model.Rows.Count) { return; }
         int colX2; bool onEdge2;
         GridColumn? col2 = this.HitTestColumn(localX, widthPx, s, out colX2, out onEdge2);
+        Action<int, string>? dblCb = this.OnCellDoubleClick;
+        if (dblCb != null && col2 != null) {
+            dblCb(item.RowIndex, col2.Key);
+        }
         if (col2 != null && col2.Editable) {
             if (col2.Type == ColumnType.Select && col2.SelectOptions.Count > 0) {
                 string cur = this.Model.Rows[item.RowIndex].Get(col2.Key);
@@ -1640,6 +1667,23 @@ public partial class DataGridWidget : CustomWidget {
                     ctx.FillRoundRect(bx, by, box, box, this.S(3, s), on ? theme.Accent : theme.Bg);
                     ctx.BorderRoundRect(bx, by, box, box, this.S(3, s), on ? theme.Accent : theme.SurfaceBorder);
                     if (on) { ctx.DrawText(bx, by - 1, box, box, "✓", theme.Bg, fsSmall, true, true); }
+                } else if (col.Type == ColumnType.Image) {
+                    string rawImg = this.Model.EvaluateCell(rIdx, col);
+                    int imgPad = this.S(3, s);
+                    int imgSz = cellH - imgPad * 2;
+                    if (imgSz > cellW - imgPad * 2) { imgSz = cellW - imgPad * 2; }
+                    if (imgSz > 4) {
+                        int ix = cx + (cellW - imgSz) / 2;
+                        int iy = ry + (cellH - imgSz) / 2;
+                        Func<string, ImageData?>? resolver = this.ImageResolver;
+                        ImageData? img = (resolver != null && rawImg != "") ? resolver(rawImg) : null;
+                        if (img != null) {
+                            ctx.DrawImage(ix, iy, imgSz, imgSz, img);
+                        } else {
+                            ctx.FillRoundRect(ix, iy, imgSz, imgSz, this.S(3, s), theme.Bg);
+                            ctx.BorderRoundRect(ix, iy, imgSz, imgSz, this.S(3, s), theme.SurfaceBorder);
+                        }
+                    }
                 } else {
                     string raw = this.Model.EvaluateCell(rIdx, col);
                     string text = GridRow.FormatCell(raw, col);
@@ -1657,7 +1701,7 @@ public partial class DataGridWidget : CustomWidget {
                         ctx.FillCircle(cx + textOffsetX + dotR, ry + cellH / 2, dotR, cf.DotColor);
                         textOffsetX = textOffsetX + this.S(14, s);
                     }
-                    int fg = theme.Text;
+                    int fg = col.Type == ColumnType.Link ? theme.Accent : theme.Text;
                     if (cf != null && cf.HasFg) { fg = cf.FgColor; }
                     else if (this.Model.Transaction.IsDirty(rIdx, col.Key)) { fg = theme.Accent; }
                     bool isBold = cf != null && cf.Bold;
@@ -1682,7 +1726,7 @@ public partial class DataGridWidget : CustomWidget {
             // 独立汇总行（与状态栏完全分离，零重叠）
             if (sumH > 0 && col.SummaryAgg != AggKind.None) {
                 double agg = this.cachedSummaries.ContainsKey(col.Key) ? this.cachedSummaries[col.Key] : this.Model.ComputeColumnSummary(col);
-                string sVal = GridRow.FormatFixed2(agg);
+                string sVal = GridRow.FormatSummary(agg, col);
                 int fy = bodyY + bodyH;
                 ctx.DrawText(cx + padX, fy + this.S(6, s), cw - padX * 2, sumH - this.S(10, s), sVal, theme.Accent, fs, true, centered);
             }

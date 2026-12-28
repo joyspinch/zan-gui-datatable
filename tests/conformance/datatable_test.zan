@@ -257,7 +257,40 @@ public static class Program {
             return 1;
         }
 
-        Console.WriteLine("PASS datatable_full (14 domains verified, rows=10000, richCmds="
+        // 15) Image/Link 列类型 + SelectedCount/SummaryFormat + 业务交互回调
+        GridModel bizM = new GridModel();
+        GridColumn cThumb = new GridColumn("img", "主图", ColumnType.Image, 60);
+        GridColumn cTitle = new GridColumn("title", "标题", ColumnType.Link, 180);
+        cTitle.SummaryAgg = AggKind.SelectedCount;
+        cTitle.SummaryFormat = "已选{0}行";
+        bizM.AddColumn(cThumb).AddColumn(cTitle);
+        bizM.AddRow(new GridRow("b1").Set("img", "thumb1.png").Set("title", "爆款计划A"));
+        bizM.AddRow(new GridRow("b2").Set("img", "thumb2.png").Set("title", "爆款计划B"));
+        bizM.Refresh();
+        DataGridWidget bizGrid = new DataGridWidget(bizM);
+        int clickRow = -1;
+        string clickCol = "";
+        int dblRow = -1;
+        int ctxRow = -1;
+        int selChanges = 0;
+        bizGrid.OnCellClick = (r, c) => { clickRow = r; clickCol = c; };
+        bizGrid.OnCellDoubleClick = (r, c) => { dblRow = r; };
+        bizGrid.OnRowContextMenu = (r, c, x, y) => { ctxRow = r; return true; };
+        bizGrid.OnSelectionChanged = () => { selChanges = selChanges + 1; };
+        bizGrid.OnMouseDown(160, 82, 400, 240, 0, 0);
+        if (clickRow != 0 || clickCol != "title" || selChanges != 1) { Console.WriteLine("FAIL biz cell click/sel"); return 1; }
+        bizGrid.OnDoubleClick(160, 82, 400, 240, 0);
+        if (dblRow != 0) { Console.WriteLine("FAIL biz dbl click"); return 1; }
+        bizGrid.OnMouseDown(160, 82, 400, 240, 1, 0);
+        if (ctxRow != 0 || bizGrid.ContextMenuOpen) { Console.WriteLine("FAIL biz custom context menu"); return 1; }
+        string sumTxt = GridRow.FormatSummary(bizM.ComputeColumnSummary(cTitle), cTitle);
+        if (sumTxt != "已选1行") { Console.WriteLine("FAIL summary format: " + sumTxt); return 1; }
+        List<DrawCmd> bizCmds = new List<DrawCmd>();
+        PaintContext bizCtx = new PaintContext(bizCmds);
+        bizGrid.Paint(bizCtx, theme, 0, 0, 400, 200, 100);
+        if (bizCtx.CommandCount < 10) { Console.WriteLine("FAIL biz grid paint"); return 1; }
+
+        Console.WriteLine("PASS datatable_full (15 domains verified, rows=10000, richCmds="
             + richCtx.CommandCount.ToString() + ", virtualDrawCmds=" + ctx.CommandCount.ToString() + ")");
         return 0;
     }

@@ -14,7 +14,9 @@ public enum ColumnType {
     Computed = 7,
     Progress = 8,
     Sparkline = 9,
-    Select = 10
+    Select = 10,
+    Image = 11,
+    Link = 12
 }
 
 public enum ColumnAlign {
@@ -44,7 +46,8 @@ public enum AggKind {
     Count = 5,
     DistinctCount = 6,
     First = 7,
-    Last = 8
+    Last = 8,
+    SelectedCount = 9
 }
 
 public class GridColumn {
@@ -69,6 +72,7 @@ public class GridColumn {
     public int HeaderFg = 0;
     public string Format = "";
     public AggKind SummaryAgg = AggKind.None;
+    public string SummaryFormat = "";
     public List<string> SelectOptions = new List<string>();
     public Func<GridRow, string>? ComputeFn = null;
     public Func<List<GridRow>, List<int>, GridColumn, double>? CustomSummaryFn = null;
@@ -80,7 +84,7 @@ public class GridColumn {
         this.Width = width > 24 ? width : 120;
         if (type == ColumnType.Number || type == ColumnType.Currency || type == ColumnType.Percent) {
             this.Align = ColumnAlign.Right;
-        } else if (type == ColumnType.Bool || type == ColumnType.Badge) {
+        } else if (type == ColumnType.Bool || type == ColumnType.Badge || type == ColumnType.Image) {
             this.Align = ColumnAlign.Center;
         }
         this.HeaderAlignment = this.Align;
@@ -200,5 +204,27 @@ public class GridRow {
         long rem = cents % 100;
         string rStr = rem < 10 ? ("0" + rem.ToString()) : rem.ToString();
         return (neg ? "-" : "") + whole.ToString() + "." + rStr;
+    }
+
+    public static string FormatSummary(double v, GridColumn col) {
+        string num;
+        if (col.SummaryAgg == AggKind.Count || col.SummaryAgg == AggKind.DistinctCount || col.SummaryAgg == AggKind.SelectedCount) {
+            num = ((long)Math.Round(v)).ToString();
+        } else if (col.Type == ColumnType.Currency) {
+            string prefix = col.Format != "" ? col.Format : "¥";
+            num = prefix + GridRow.FormatFixed2(v);
+        } else if (col.Type == ColumnType.Percent) {
+            num = GridRow.FormatFixed2(v) + "%";
+        } else {
+            num = GridRow.FormatFixed2(v);
+        }
+        if (col.SummaryFormat != "") {
+            int ph = col.SummaryFormat.IndexOf("{0}");
+            if (ph >= 0) {
+                return col.SummaryFormat.Substring(0, ph) + num + col.SummaryFormat.Substring(ph + 3);
+            }
+            return col.SummaryFormat + num;
+        }
+        return num;
     }
 }

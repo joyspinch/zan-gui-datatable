@@ -34,6 +34,14 @@ public static class GridAnalytics {
             return customFn(rows, indices, col);
         }
         if (kind == AggKind.Count) { return (double)indices.Count; }
+        if (kind == AggKind.SelectedCount) {
+            int selCnt = 0;
+            for (int i = 0; i < indices.Count; i = i + 1) {
+                int rIdx = indices[i];
+                if (rIdx >= 0 && rIdx < rows.Count && rows[rIdx].Selected) { selCnt = selCnt + 1; }
+            }
+            return (double)selCnt;
+        }
         if (kind == AggKind.DistinctCount) {
             Dictionary<string, bool> seen = new Dictionary<string, bool>();
             for (int i = 0; i < indices.Count; i = i + 1) {
