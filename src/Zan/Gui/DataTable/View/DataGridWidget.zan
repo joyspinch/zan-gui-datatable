@@ -365,12 +365,7 @@ public partial class DataGridWidget : CustomWidget {
     }
 
     public void CommitInlineEdit() {
-        if (!this.IsEditing) { return; }
-        this.Model.EditCell(this.EditRowIndex, this.EditColKey, this.EditBuffer);
-        this.IsEditing = false;
-        this.EditRowIndex = -1;
-        this.EditColKey = "";
-        this.EditBuffer = "";
+        this.CommitTypedInlineEdit();
     }
 
     public void CancelInlineEdit() {
@@ -493,6 +488,12 @@ public partial class DataGridWidget : CustomWidget {
             } else {
                 this.ctxHoverIdx = -1;
             }
+            return;
+        }
+        if (this.SelectPopupOpen) {
+            this.HandleSelectPopupMouseMove(localX, localY, s);
+            this.HoverDisplayRow = -1;
+            this.hoverHeaderColKey = "";
             return;
         }
         if (this.FilterPopupOpen) {
@@ -666,6 +667,7 @@ public partial class DataGridWidget : CustomWidget {
             if (button == 0) { return; }
         }
 
+        if (button == 0 && this.HandleSelectPopupMouseDown(localX, localY, s)) { return; }
         if (button == 0 && this.HandleFilterPopupMouseDown(localX, localY, s)) { return; }
         if (button == 0 && this.HandleColumnChooserMouseDown(localX, localY, s)) { return; }
         if (button == 0 && this.HandleGroupPanelMouseDown(localX, localY, widthPx, s)) { return; }
@@ -935,13 +937,8 @@ public partial class DataGridWidget : CustomWidget {
         }
         if (col2 != null && col2.Editable) {
             if (col2.Type == ColumnType.Select && col2.SelectOptions.Count > 0) {
-                string cur = this.Model.Rows[item.RowIndex].Get(col2.Key);
-                int found = -1;
-                for (int i = 0; i < col2.SelectOptions.Count; i = i + 1) {
-                    if (col2.SelectOptions[i] == cur) { found = i; break; }
-                }
-                string next = col2.SelectOptions[(found + 1) % col2.SelectOptions.Count];
-                this.Model.EditCell(item.RowIndex, col2.Key, next);
+                int cellBottom = totalHdrH + item.TopY + item.Height - this.ScrollY;
+                this.OpenSelectPopup(item.RowIndex, col2.Key, colX2, cellBottom, this.S(col2.Width, s));
                 return;
             }
             this.IsEditing = true;
@@ -1017,6 +1014,10 @@ public partial class DataGridWidget : CustomWidget {
 
     public override void OnKeyDown(int keyCode, int modifiers) {
         bool ctrlOrCmd = (modifiers & 2) != 0 || (modifiers & 8) != 0;
+        if (this.SelectPopupOpen) {
+            this.HandleSelectPopupKeyDown(keyCode);
+            return;
+        }
         if (this.ContextMenuOpen) {
             if (keyCode == 27 || keyCode == 53) { this.ContextMenuOpen = false; }
             return;
@@ -1057,12 +1058,14 @@ public partial class DataGridWidget : CustomWidget {
         if (this.IsEditing) {
             if (keyCode == 13 || keyCode == 36) { this.CommitInlineEdit(); return; }
             if (keyCode == 27 || keyCode == 53) { this.CancelInlineEdit(); return; }
+            if (this.HandleDateEditKeyDown(keyCode)) { return; }
             if ((keyCode == 8 || keyCode == 51) && this.EditBuffer.Length > 0) {
                 this.EditBuffer = this.EditBuffer.Substring(0, this.EditBuffer.Length - 1);
                 return;
             }
             return;
         }
+        if (!ctrlOrCmd && this.HandleFocusedTypedKeyDown(keyCode)) { return; }
         if (ctrlOrCmd && (keyCode == 90 || keyCode == 6)) { this.Model.Undo(); return; }
         if (ctrlOrCmd && (keyCode == 89 || keyCode == 16)) { this.Model.Redo(); return; }
         if (ctrlOrCmd && (keyCode == 65 || keyCode == 0)) { this.Model.SelectAllRows(); return; }
@@ -1326,6 +1329,9 @@ public partial class DataGridWidget : CustomWidget {
         }
         if (this.ColumnChooserOpen) {
             this.PaintColumnChooser(ctx, theme, x, y, fs, fsSmall, s);
+        }
+        if (this.SelectPopupOpen) {
+            this.PaintSelectPopup(ctx, theme, x, y, fs, s);
         }
         if (this.ContextMenuOpen) {
             this.PaintContextMenu(ctx, theme, x, y, fs, s);

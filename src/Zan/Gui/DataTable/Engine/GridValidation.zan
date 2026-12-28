@@ -91,6 +91,15 @@ public class GridValidation {
         return "";
     }
 
+    public void SetError(int rowIndex, string colKey, string message) {
+        string k = GridValidation.Key(rowIndex, colKey);
+        if (message == null || message == "") {
+            if (this.errors.ContainsKey(k)) { this.errors.Remove(k); }
+        } else {
+            this.errors[k] = message;
+        }
+    }
+
     public void ClearErrors() {
         this.errors.Clear();
     }

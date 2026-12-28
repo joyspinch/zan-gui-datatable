@@ -290,7 +290,74 @@ public static class Program {
         bizGrid.Paint(bizCtx, theme, 0, 0, 400, 200, 100);
         if (bizCtx.CommandCount < 10) { Console.WriteLine("FAIL biz grid paint"); return 1; }
 
-        Console.WriteLine("PASS datatable_full (15 domains verified, rows=10000, richCmds="
+        // 16) 多类型行内编辑器（Select 下拉弹窗、Bool 空格切换、Date YYYY-MM-DD 校验与日期步进）+ 分片可取消导出任务 GridExportJob
+        GridModel edM = new GridModel();
+        GridColumn edSel = new GridColumn("stage", "Stage", ColumnType.Select, 120);
+        edSel.Editable = true;
+        edSel.SelectOptions.Add("Draft");
+        edSel.SelectOptions.Add("Review");
+        edSel.SelectOptions.Add("Done");
+        GridColumn edDate = new GridColumn("due", "Due", ColumnType.Date, 120);
+        edDate.Editable = true;
+        GridColumn edFlag = new GridColumn("flag", "Flag", ColumnType.Bool, 70);
+        edFlag.Editable = true;
+        edM.AddColumn(edSel).AddColumn(edDate).AddColumn(edFlag);
+        edM.AddRow(new GridRow("e1").Set("stage", "Draft").Set("due", "2026-02-28").Set("flag", "false"));
+        edM.Refresh();
+
+        DataGridWidget edGrid = new DataGridWidget(edM);
+        // Select 弹窗打开 + Down 移到 Review + Enter 确认
+        if (!edGrid.OpenSelectPopup(0, "stage", 80, 72, 120) || !edGrid.SelectPopupOpen) {
+            Console.WriteLine("FAIL select popup open"); return 1;
+        }
+        List<DrawCmd> selPopupCmds = new List<DrawCmd>();
+        edGrid.Paint(new PaintContext(selPopupCmds), theme, 0, 0, 500, 260, 100);
+        edGrid.OnKeyDown(40, 0); // Down -> Review
+        edGrid.OnKeyDown(13, 0); // Enter -> commit
+        if (edGrid.SelectPopupOpen || edM.Rows[0].Get("stage") != "Review") {
+            Console.WriteLine("FAIL select popup commit: " + edM.Rows[0].Get("stage")); return 1;
+        }
+        // Bool 聚焦按 Space 切换
+        edM.FocusedRow = 0; edM.FocusedCol = 2;
+        edGrid.OnKeyDown(32, 0);
+        if (edM.Rows[0].Get("flag") != "true") { Console.WriteLine("FAIL bool space toggle"); return 1; }
+        // Date 编辑态 Up 步进 + 非法日期拦截
+        edGrid.IsEditing = true; edGrid.EditRowIndex = 0; edGrid.EditColKey = "due"; edGrid.EditBuffer = "2026-02-28";
+        edGrid.OnKeyDown(38, 0); // Up -> 2026-03-01
+        if (edGrid.EditBuffer != "2026-03-01") { Console.WriteLine("FAIL date step: " + edGrid.EditBuffer); return 1; }
+        edGrid.EditBuffer = "2026-02-30";
+        edGrid.CommitInlineEdit();
+        if (!edGrid.IsEditing || edM.Validation.GetError(0, "due") == "") {
+            Console.WriteLine("FAIL invalid date reject"); return 1;
+        }
+        edGrid.EditBuffer = "2026-03-01";
+        edGrid.CommitInlineEdit();
+        if (edGrid.IsEditing || edM.Rows[0].Get("due") != "2026-03-01" || edM.Validation.GetError(0, "due") != "") {
+            Console.WriteLine("FAIL valid date commit"); return 1;
+        }
+
+        // 分片导出任务：完成 + 中途取消
+        int jobSteps = 0;
+        int lastPct = 0;
+        GridExportJob jobOk = new GridExportJob(m, GridExportFormat.Csv, 2);
+        string jobCsv = jobOk.RunToCompletion((p) => { jobSteps = jobSteps + 1; lastPct = p.Percent; });
+        if (!jobOk.IsDone || jobSteps < 2 || lastPct != 100 || !jobCsv.Contains("Phone")) {
+            Console.WriteLine("FAIL export job csv"); return 1;
+        }
+        GridExportJob jobJson = new GridExportJob(m, GridExportFormat.Json, 2);
+        string jobJsonOut = jobJson.RunToCompletion();
+        if (!jobJsonOut.Contains("\"product\"") || !jobJsonOut.Contains("Laptop")) {
+            Console.WriteLine("FAIL export job json"); return 1;
+        }
+        GridExportJob jobCancel = new GridExportJob(m, GridExportFormat.ExcelXml, 2);
+        GridExportProgress p1 = jobCancel.Step();
+        jobCancel.Cancel();
+        GridExportProgress p2 = jobCancel.Step();
+        if (!p2.Cancelled || jobCancel.Output != "" || p1.DoneRows != 2) {
+            Console.WriteLine("FAIL export job cancel"); return 1;
+        }
+
+        Console.WriteLine("PASS datatable_full (16 domains verified, rows=10000, richCmds="
             + richCtx.CommandCount.ToString() + ", virtualDrawCmds=" + ctx.CommandCount.ToString() + ")");
         return 0;
     }

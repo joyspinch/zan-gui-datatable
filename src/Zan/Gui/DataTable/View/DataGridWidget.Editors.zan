@@ -1,0 +1,310 @@
+using System;
+using System.Collections.Generic;
+using Zan.Gui;
+using Zan.Gui.DataTable.Engine;
+
+namespace Zan.Gui.DataTable.View;
+
+// 多类型行内单元格编辑器扩展（Select 下拉选择弹窗、Bool 空格切换、Date YYYY-MM-DD 校验与快捷日期步进）
+public partial class DataGridWidget {
+    public bool SelectPopupOpen = false;
+    public int SelectPopupRow = -1;
+    public string SelectPopupColKey = "";
+    private int selectPopupX = 0;
+    private int selectPopupY = 0;
+    private int selectPopupW = 140;
+    private int selectPopupHoverIdx = -1;
+    private List<string> selectPopupOptions = new List<string>();
+
+    private GridColumn? FindColumnByKey(string colKey) {
+        for (int i = 0; i < this.Model.Columns.Count; i = i + 1) {
+            if (this.Model.Columns[i].Key == colKey) { return this.Model.Columns[i]; }
+        }
+        return null;
+    }
+
+    public bool OpenSelectPopup(int rowIndex, string colKey, int anchorX, int anchorY, int colWidthPx) {
+        GridColumn? col = this.FindColumnByKey(colKey);
+        if (col == null || !col.Editable || col.SelectOptions.Count == 0) { return false; }
+        if (rowIndex < 0 || rowIndex >= this.Model.Rows.Count) { return false; }
+        this.selectPopupOptions.Clear();
+        string cur = this.Model.Rows[rowIndex].Get(colKey);
+        int curIdx = 0;
+        for (int i = 0; i < col.SelectOptions.Count; i = i + 1) {
+            string opt = col.SelectOptions[i];
+            this.selectPopupOptions.Add(opt);
+            if (opt == cur) { curIdx = i; }
+        }
+        this.SelectPopupRow = rowIndex;
+        this.SelectPopupColKey = colKey;
+        this.selectPopupW = colWidthPx > 100 ? colWidthPx : 120;
+        this.selectPopupX = anchorX;
+        if (this.selectPopupX + this.selectPopupW > this.lastViewportW - 4) {
+            this.selectPopupX = this.lastViewportW - this.selectPopupW - 4;
+        }
+        if (this.selectPopupX < 4) { this.selectPopupX = 4; }
+        this.selectPopupY = anchorY;
+        this.selectPopupHoverIdx = curIdx;
+        this.SelectPopupOpen = true;
+        this.ContextMenuOpen = false;
+        return true;
+    }
+
+    public void CloseSelectPopup() {
+        this.SelectPopupOpen = false;
+        this.SelectPopupRow = -1;
+        this.SelectPopupColKey = "";
+        this.selectPopupHoverIdx = -1;
+    }
+
+    public void CycleSelectOption(int rowIndex, string colKey) {
+        GridColumn? col = this.FindColumnByKey(colKey);
+        if (col == null || !col.Editable || col.SelectOptions.Count == 0) { return; }
+        if (rowIndex < 0 || rowIndex >= this.Model.Rows.Count) { return; }
+        string cur = this.Model.Rows[rowIndex].Get(colKey);
+        int found = -1;
+        for (int i = 0; i < col.SelectOptions.Count; i = i + 1) {
+            if (col.SelectOptions[i] == cur) { found = i; break; }
+        }
+        string next = col.SelectOptions[(found + 1) % col.SelectOptions.Count];
+        this.Model.EditCell(rowIndex, colKey, next);
+    }
+
+    private bool HandleSelectPopupMouseMove(int localX, int localY, int s) {
+        if (!this.SelectPopupOpen) { return false; }
+        int itemH = this.S(24, s);
+        int pad = this.S(4, s);
+        int maxShow = this.selectPopupOptions.Count < 8 ? this.selectPopupOptions.Count : 8;
+        int popH = maxShow * itemH + pad * 2;
+        if (localX >= this.selectPopupX && localX <= this.selectPopupX + this.selectPopupW
+            && localY >= this.selectPopupY + pad && localY <= this.selectPopupY + popH - pad) {
+            int idx = (localY - this.selectPopupY - pad) / itemH;
+            this.selectPopupHoverIdx = (idx >= 0 && idx < this.selectPopupOptions.Count) ? idx : -1;
+        } else {
+            this.selectPopupHoverIdx = -1;
+        }
+        return true;
+    }
+
+    private bool HandleSelectPopupMouseDown(int localX, int localY, int s) {
+        if (!this.SelectPopupOpen) { return false; }
+        int itemH = this.S(24, s);
+        int pad = this.S(4, s);
+        int maxShow = this.selectPopupOptions.Count < 8 ? this.selectPopupOptions.Count : 8;
+        int popH = maxShow * itemH + pad * 2;
+        if (localX >= this.selectPopupX && localX <= this.selectPopupX + this.selectPopupW
+            && localY >= this.selectPopupY && localY <= this.selectPopupY + popH) {
+            int idx = (localY - this.selectPopupY - pad) / itemH;
+            if (idx >= 0 && idx < this.selectPopupOptions.Count) {
+                this.Model.EditCell(this.SelectPopupRow, this.SelectPopupColKey, this.selectPopupOptions[idx]);
+            }
+            this.CloseSelectPopup();
+            return true;
+        }
+        this.CloseSelectPopup();
+        return true;
+    }
+
+    private bool HandleSelectPopupKeyDown(int keyCode) {
+        if (!this.SelectPopupOpen) { return false; }
+        if (keyCode == 27 || keyCode == 53) {
+            this.CloseSelectPopup();
+            return true;
+        }
+        if (keyCode == 38 || keyCode == 126) {
+            if (this.selectPopupOptions.Count > 0) {
+                this.selectPopupHoverIdx = this.selectPopupHoverIdx - 1;
+                if (this.selectPopupHoverIdx < 0) { this.selectPopupHoverIdx = this.selectPopupOptions.Count - 1; }
+            }
+            return true;
+        }
+        if (keyCode == 40 || keyCode == 125) {
+            if (this.selectPopupOptions.Count > 0) {
+                this.selectPopupHoverIdx = (this.selectPopupHoverIdx + 1) % this.selectPopupOptions.Count;
+            }
+            return true;
+        }
+        if (keyCode == 13 || keyCode == 36 || keyCode == 32 || keyCode == 49) {
+            if (this.selectPopupHoverIdx >= 0 && this.selectPopupHoverIdx < this.selectPopupOptions.Count) {
+                this.Model.EditCell(this.SelectPopupRow, this.SelectPopupColKey, this.selectPopupOptions[this.selectPopupHoverIdx]);
+            }
+            this.CloseSelectPopup();
+            return true;
+        }
+        return true;
+    }
+
+    private void PaintSelectPopup(PaintContext ctx, Theme theme, int baseX, int baseY, int fs, int s) {
+        if (!this.SelectPopupOpen || this.selectPopupOptions.Count == 0) { return; }
+        int mx = baseX + this.selectPopupX;
+        int my = baseY + this.selectPopupY;
+        int mw = this.selectPopupW;
+        int itemH = this.S(24, s);
+        int pad = this.S(4, s);
+        int maxShow = this.selectPopupOptions.Count < 8 ? this.selectPopupOptions.Count : 8;
+        int mh = maxShow * itemH + pad * 2;
+        if (my + mh > baseY + this.lastViewportH - 4) {
+            my = baseY + this.lastViewportH - mh - 4;
+            if (my < baseY + 4) { my = baseY + 4; }
+        }
+        string curVal = (this.SelectPopupRow >= 0 && this.SelectPopupRow < this.Model.Rows.Count)
+            ? this.Model.Rows[this.SelectPopupRow].Get(this.SelectPopupColKey) : "";
+        ctx.DropShadow(mx, my, mw, mh, this.S(6, s), this.S(10, s), this.S(3, s), unchecked((int)0x44000000));
+        ctx.FillRoundRect(mx, my, mw, mh, this.S(6, s), theme.Surface);
+        ctx.BorderRoundRect(mx, my, mw, mh, this.S(6, s), theme.Accent);
+        for (int i = 0; i < maxShow; i = i + 1) {
+            int iy = my + pad + i * itemH;
+            string opt = this.selectPopupOptions[i];
+            bool isSel = opt == curVal;
+            if (i == this.selectPopupHoverIdx) {
+                ctx.FillRoundRect(mx + pad, iy, mw - pad * 2, itemH, this.S(4, s), theme.RowHover);
+            } else if (isSel) {
+                ctx.FillRoundRect(mx + pad, iy, mw - pad * 2, itemH, this.S(4, s), theme.RowSelected);
+            }
+            string lbl = isSel ? ("✓ " + opt) : ("  " + opt);
+            ctx.DrawText(mx + this.S(8, s), iy + this.S(3, s), mw - this.S(16, s), itemH - this.S(6, s), lbl,
+                isSel ? theme.Accent : theme.Text, fs, isSel, false);
+        }
+    }
+
+    // 校验 YYYY-MM-DD 格式日期（含闰年与各月天数）
+    public static bool TryParseIsoDate(string s, out int year, out int month, out int day) {
+        year = 0; month = 0; day = 0;
+        if (s == null) { return false; }
+        string t = s.Trim();
+        if (t.Length != 10 || t[4] != '-' || t[7] != '-') { return false; }
+        int y = 0; int m = 0; int d = 0;
+        for (int i = 0; i < 4; i = i + 1) {
+            char c = t[i];
+            if (c < '0' || c > '9') { return false; }
+            y = y * 10 + (int)(c - '0');
+        }
+        for (int i = 5; i < 7; i = i + 1) {
+            char c = t[i];
+            if (c < '0' || c > '9') { return false; }
+            m = m * 10 + (int)(c - '0');
+        }
+        for (int i = 8; i < 10; i = i + 1) {
+            char c = t[i];
+            if (c < '0' || c > '9') { return false; }
+            d = d * 10 + (int)(c - '0');
+        }
+        if (y < 1900 || y > 2999 || m < 1 || m > 12) { return false; }
+        int maxDay = DataGridWidget.DaysInMonth(y, m);
+        if (d < 1 || d > maxDay) { return false; }
+        year = y; month = m; day = d;
+        return true;
+    }
+
+    public static bool IsValidIsoDate(string s) {
+        int y; int m; int d;
+        return DataGridWidget.TryParseIsoDate(s, out y, out m, out d);
+    }
+
+    private static int DaysInMonth(int y, int m) {
+        if (m == 2) {
+            bool leap = (y % 4 == 0 && y % 100 != 0) || (y % 400 == 0);
+            return leap ? 29 : 28;
+        }
+        if (m == 4 || m == 6 || m == 9 || m == 11) { return 30; }
+        return 31;
+    }
+
+    private static string Pad2(int v) {
+        return v < 10 ? ("0" + v.ToString()) : v.ToString();
+    }
+
+    private static string Pad4(int v) {
+        if (v < 10) { return "000" + v.ToString(); }
+        if (v < 100) { return "00" + v.ToString(); }
+        if (v < 1000) { return "0" + v.ToString(); }
+        return v.ToString();
+    }
+
+    public static string StepIsoDate(string current, int deltaDays) {
+        int y; int m; int d;
+        if (!DataGridWidget.TryParseIsoDate(current, out y, out m, out d)) {
+            y = 2026; m = 1; d = 1;
+        }
+        int step = deltaDays;
+        while (step > 0) {
+            d = d + 1;
+            int dim = DataGridWidget.DaysInMonth(y, m);
+            if (d > dim) {
+                d = 1; m = m + 1;
+                if (m > 12) { m = 1; y = y + 1; }
+            }
+            step = step - 1;
+        }
+        while (step < 0) {
+            d = d - 1;
+            if (d < 1) {
+                m = m - 1;
+                if (m < 1) { m = 12; y = y - 1; }
+                d = DataGridWidget.DaysInMonth(y, m);
+            }
+            step = step + 1;
+        }
+        return DataGridWidget.Pad4(y) + "-" + DataGridWidget.Pad2(m) + "-" + DataGridWidget.Pad2(d);
+    }
+
+    // 带类型校验的行内编辑提交（Date 列强校验 YYYY-MM-DD，非法则标红框并保留编辑状态）
+    public bool CommitTypedInlineEdit() {
+        if (!this.IsEditing) { return false; }
+        GridColumn? col = this.FindColumnByKey(this.EditColKey);
+        if (col != null && col.Type == ColumnType.Date) {
+            string trimmed = this.EditBuffer.Trim();
+            if (trimmed != "" && !DataGridWidget.IsValidIsoDate(trimmed)) {
+                this.Model.Validation.SetError(this.EditRowIndex, this.EditColKey, "日期格式需为 YYYY-MM-DD");
+                return false;
+            }
+            this.Model.Validation.SetError(this.EditRowIndex, this.EditColKey, "");
+        }
+        bool ok = this.Model.EditCell(this.EditRowIndex, this.EditColKey, this.EditBuffer);
+        this.IsEditing = false;
+        this.EditRowIndex = -1;
+        this.EditColKey = "";
+        this.EditBuffer = "";
+        return ok;
+    }
+
+    // 日期编辑态下支持 Up/Down 或 +/- 快速步进 ±1 天
+    private bool HandleDateEditKeyDown(int keyCode) {
+        if (!this.IsEditing) { return false; }
+        GridColumn? col = this.FindColumnByKey(this.EditColKey);
+        if (col == null || col.Type != ColumnType.Date) { return false; }
+        if (keyCode == 38 || keyCode == 126 || keyCode == 187 || keyCode == 24) {
+            this.EditBuffer = DataGridWidget.StepIsoDate(this.EditBuffer, 1);
+            return true;
+        }
+        if (keyCode == 40 || keyCode == 125 || keyCode == 189 || keyCode == 27) {
+            if (keyCode == 27) { return false; } // Esc 仍取消编辑
+            this.EditBuffer = DataGridWidget.StepIsoDate(this.EditBuffer, -1);
+            return true;
+        }
+        return false;
+    }
+
+    // 聚焦单元格的快捷类型编辑：Bool 按 Space 切换、Select 按 Enter/Space/F2 打开下拉弹窗
+    private bool HandleFocusedTypedKeyDown(int keyCode) {
+        if (this.Model.FocusedRow < 0 || this.Model.FocusedRow >= this.Model.Rows.Count) { return false; }
+        if (this.Model.FocusedCol < 0 || this.Model.FocusedCol >= this.Model.Columns.Count) { return false; }
+        GridColumn fc = this.Model.Columns[this.Model.FocusedCol];
+        if (!fc.Editable) { return false; }
+        if (fc.Type == ColumnType.Bool && (keyCode == 32 || keyCode == 49 || keyCode == 13 || keyCode == 36)) {
+            string cur = this.Model.Rows[this.Model.FocusedRow].Get(fc.Key).ToLower();
+            string next = (cur == "true" || cur == "1" || cur == "yes") ? "false" : "true";
+            this.Model.EditCell(this.Model.FocusedRow, fc.Key, next);
+            return true;
+        }
+        if (fc.Type == ColumnType.Select && fc.SelectOptions.Count > 0
+            && (keyCode == 13 || keyCode == 36 || keyCode == 32 || keyCode == 49 || keyCode == 113)) {
+            int s = this.lastScale > 0 ? this.lastScale : 100;
+            int ax = this.GutterWidthPx(s) + this.S(16, s);
+            int ay = this.EffectiveHeaderHeight(s) + this.S(this.RowHeight, s);
+            this.OpenSelectPopup(this.Model.FocusedRow, fc.Key, ax, ay, this.S(fc.Width, s));
+            return true;
+        }
+        return false;
+    }
+}

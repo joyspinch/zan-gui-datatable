@@ -1,0 +1,232 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+using Zan.Gui.DataTable.Engine;
+
+namespace Zan.Gui.DataTable.Adapters;
+
+public enum GridExportFormat {
+    Csv = 0,
+    Json = 1,
+    Html = 2,
+    ExcelXml = 3
+}
+
+public class GridExportProgress {
+    public int DoneRows = 0;
+    public int TotalRows = 0;
+    public int Percent = 0;
+    public bool Completed = false;
+    public bool Cancelled = false;
+
+    public GridExportProgress(int doneRows, int totalRows, bool completed, bool cancelled) {
+        this.DoneRows = doneRows;
+        this.TotalRows = totalRows;
+        this.Completed = completed;
+        this.Cancelled = cancelled;
+        if (totalRows <= 0) {
+            this.Percent = completed ? 100 : 0;
+        } else {
+            int p = doneRows * 100 / totalRows;
+            if (p > 100) { p = 100; }
+            if (p < 0) { p = 0; }
+            this.Percent = p;
+        }
+    }
+}
+
+// 分片可取消数据导出任务（支持 CSV / JSON / HTML / ExcelXml，逐批推进不阻塞主线程）
+public class GridExportJob {
+    public GridModel Model;
+    public GridExportFormat Format = GridExportFormat.Csv;
+    public int ChunkSize = 500;
+    public string SheetName = "Sheet1";
+
+    public bool IsCancelled = false;
+    public bool IsDone = false;
+    public int ProcessedRows = 0;
+    public int TotalRows = 0;
+    public string Output = "";
+
+    private bool started = false;
+    private StringBuilder sb = new StringBuilder();
+    private List<GridColumn> visibleCols = new List<GridColumn>();
+
+    public GridExportJob(GridModel model, GridExportFormat format = GridExportFormat.Csv, int chunkSize = 500) {
+        this.Model = model != null ? model : new GridModel();
+        this.Format = format;
+        this.ChunkSize = chunkSize > 0 ? chunkSize : 500;
+        this.TotalRows = this.Model.VisibleIndices.Count;
+    }
+
+    public void Cancel() {
+        this.IsCancelled = true;
+        this.Output = "";
+    }
+
+    private static string EscapeCsv(string s) {
+        if (s == null) { return ""; }
+        bool needQuote = s.Contains(",") || s.Contains("\"") || s.Contains("\n") || s.Contains("\r");
+        if (!needQuote) { return s; }
+        return "\"" + s.Replace("\"", "\"\"") + "\"";
+    }
+
+    private static string EscapeXml(string s) {
+        if (s == null) { return ""; }
+        return s.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;");
+    }
+
+    private static string EscapeJson(string s) {
+        if (s == null) { return ""; }
+        return s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", "\\n").Replace("\r", "\\r");
+    }
+
+    private void WriteHeader() {
+        this.visibleCols.Clear();
+        for (int ci = 0; ci < this.Model.Columns.Count; ci = ci + 1) {
+            if (this.Model.Columns[ci].Visible) {
+                this.visibleCols.Add(this.Model.Columns[ci]);
+            }
+        }
+        this.TotalRows = this.Model.VisibleIndices.Count;
+        if (this.Format == GridExportFormat.Csv) {
+            for (int ci = 0; ci < this.visibleCols.Count; ci = ci + 1) {
+                if (ci > 0) { this.sb.Append(","); }
+                this.sb.Append(GridExportJob.EscapeCsv(this.visibleCols[ci].Title));
+            }
+            this.sb.Append("\n");
+        } else if (this.Format == GridExportFormat.Json) {
+            this.sb.Append("[\n");
+        } else if (this.Format == GridExportFormat.Html) {
+            this.sb.Append("<table><thead><tr>");
+            for (int ci = 0; ci < this.visibleCols.Count; ci = ci + 1) {
+                this.sb.Append("<th>");
+                this.sb.Append(GridExportJob.EscapeXml(this.visibleCols[ci].Title));
+                this.sb.Append("</th>");
+            }
+            this.sb.Append("</tr></thead><tbody>\n");
+        } else {
+            this.sb.Append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+            this.sb.Append("<?mso-application progid=\"Excel.Sheet\"?>\n");
+            this.sb.Append("<Workbook xmlns=\"urn:schemas-microsoft-com:office:spreadsheet\" xmlns:ss=\"urn:schemas-microsoft-com:office:spreadsheet\">\n");
+            this.sb.Append(" <Worksheet ss:Name=\"");
+            this.sb.Append(GridExportJob.EscapeXml(this.SheetName));
+            this.sb.Append("\"><Table>\n");
+            this.sb.Append("  <Row>");
+            for (int ci = 0; ci < this.visibleCols.Count; ci = ci + 1) {
+                this.sb.Append("<Cell><Data ss:Type=\"String\">");
+                this.sb.Append(GridExportJob.EscapeXml(this.visibleCols[ci].Title));
+                this.sb.Append("</Data></Cell>");
+            }
+            this.sb.Append("</Row>\n");
+        }
+    }
+
+    private void WriteRow(int visPos, int rIdx) {
+        if (this.Format == GridExportFormat.Csv) {
+            for (int ci = 0; ci < this.visibleCols.Count; ci = ci + 1) {
+                if (ci > 0) { this.sb.Append(","); }
+                this.sb.Append(GridExportJob.EscapeCsv(this.Model.EvaluateCell(rIdx, this.visibleCols[ci])));
+            }
+            this.sb.Append("\n");
+        } else if (this.Format == GridExportFormat.Json) {
+            if (visPos > 0) { this.sb.Append(",\n"); }
+            this.sb.Append("  {");
+            for (int ci = 0; ci < this.visibleCols.Count; ci = ci + 1) {
+                if (ci > 0) { this.sb.Append(", "); }
+                this.sb.Append("\"");
+                this.sb.Append(GridExportJob.EscapeJson(this.visibleCols[ci].Key));
+                this.sb.Append("\": \"");
+                this.sb.Append(GridExportJob.EscapeJson(this.Model.EvaluateCell(rIdx, this.visibleCols[ci])));
+                this.sb.Append("\"");
+            }
+            this.sb.Append("}");
+        } else if (this.Format == GridExportFormat.Html) {
+            this.sb.Append("<tr>");
+            for (int ci = 0; ci < this.visibleCols.Count; ci = ci + 1) {
+                GridColumn col = this.visibleCols[ci];
+                this.sb.Append("<td>");
+                this.sb.Append(GridExportJob.EscapeXml(GridRow.FormatCell(this.Model.EvaluateCell(rIdx, col), col)));
+                this.sb.Append("</td>");
+            }
+            this.sb.Append("</tr>\n");
+        } else {
+            this.sb.Append("  <Row>");
+            for (int ci = 0; ci < this.visibleCols.Count; ci = ci + 1) {
+                GridColumn col = this.visibleCols[ci];
+                string val = this.Model.EvaluateCell(rIdx, col);
+                double num = 0.0;
+                if ((col.Type == ColumnType.Number || col.Type == ColumnType.Currency || col.Type == ColumnType.Percent)
+                    && GridRow.TryParseDouble(val, out num)) {
+                    this.sb.Append("<Cell><Data ss:Type=\"Number\">");
+                    this.sb.Append(num.ToString());
+                    this.sb.Append("</Data></Cell>");
+                } else {
+                    this.sb.Append("<Cell><Data ss:Type=\"String\">");
+                    this.sb.Append(GridExportJob.EscapeXml(val));
+                    this.sb.Append("</Data></Cell>");
+                }
+            }
+            this.sb.Append("</Row>\n");
+        }
+    }
+
+    private void WriteFooter() {
+        if (this.Format == GridExportFormat.Json) {
+            this.sb.Append("\n]");
+        } else if (this.Format == GridExportFormat.Html) {
+            this.sb.Append("</tbody></table>");
+        } else if (this.Format == GridExportFormat.ExcelXml) {
+            this.sb.Append(" </Table></Worksheet>\n</Workbook>\n");
+        }
+    }
+
+    // 推进一个分片，返回当前进度；可在外部循环或定时帧中分批调用，随时 Cancel()
+    public GridExportProgress Step(Action<GridExportProgress>? onProgress = null) {
+        if (this.IsCancelled) {
+            GridExportProgress cp = new GridExportProgress(this.ProcessedRows, this.TotalRows, false, true);
+            if (onProgress != null) { onProgress(cp); }
+            return cp;
+        }
+        if (this.IsDone) {
+            GridExportProgress dp = new GridExportProgress(this.TotalRows, this.TotalRows, true, false);
+            if (onProgress != null) { onProgress(dp); }
+            return dp;
+        }
+        if (!this.started) {
+            this.started = true;
+            this.WriteHeader();
+        }
+        int end = this.ProcessedRows + this.ChunkSize;
+        if (end > this.TotalRows) { end = this.TotalRows; }
+        for (int i = this.ProcessedRows; i < end; i = i + 1) {
+            if (this.IsCancelled) { break; }
+            int rIdx = this.Model.VisibleIndices[i];
+            if (rIdx >= 0 && rIdx < this.Model.Rows.Count) {
+                this.WriteRow(i, rIdx);
+            }
+            this.ProcessedRows = i + 1;
+        }
+        if (this.IsCancelled) {
+            this.Output = "";
+            GridExportProgress cp2 = new GridExportProgress(this.ProcessedRows, this.TotalRows, false, true);
+            if (onProgress != null) { onProgress(cp2); }
+            return cp2;
+        }
+        if (this.ProcessedRows >= this.TotalRows) {
+            this.WriteFooter();
+            this.Output = this.sb.ToString();
+            this.IsDone = true;
+        }
+        GridExportProgress prog = new GridExportProgress(this.ProcessedRows, this.TotalRows, this.IsDone, false);
+        if (onProgress != null) { onProgress(prog); }
+        return prog;
+    }
+
+    public string RunToCompletion(Action<GridExportProgress>? onProgress = null) {
+        while (!this.IsDone && !this.IsCancelled) {
+            this.Step(onProgress);
+        }
+        return this.IsCancelled ? "" : this.Output;
+    }
+}
