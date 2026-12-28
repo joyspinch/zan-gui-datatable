@@ -1,0 +1,448 @@
+using System;
+using System.Collections.Generic;
+using Zan.Gui;
+using Zan.Gui.DataTable.Engine;
+
+namespace Zan.Gui.DataTable.View;
+
+// 内部可渲染显示条目（支持数据行、分组标题行、主从详情展开面板）
+internal class DisplayRowItem {
+    public int Kind = 0; // 0=DataRow, 1=GroupHeader, 2=DetailPanel
+    public int RowIndex = -1;
+    public int GroupIndex = -1;
+    public string Text = "";
+
+    public DisplayRowItem(int kind, int rowIndex, int groupIndex, string text) {
+        this.Kind = kind;
+        this.RowIndex = rowIndex;
+        this.GroupIndex = groupIndex;
+        this.Text = text;
+    }
+}
+
+// 高性能虚拟化数据网格控件（Zan.Gui v2 CustomWidget 实现）：
+// O(viewport) 视口虚拟滚动、左/右冻结列、点击多列排序、树形展开、主从详情、
+// 分组折叠、汇总页脚、合并单元格、行内编辑与 Ctrl+Z/Y 撤销重做。
+public class DataGridWidget : CustomWidget {
+    public GridModel Model;
+    public int PreferredHeight = 360;
+    public int HeaderHeight = 34;
+    public int RowHeight = 30;
+    public int FooterHeight = 30;
+    public bool Striped = true;
+    public bool ShowGridLines = true;
+
+    public int ScrollY = 0;
+    public int ScrollX = 0;
+    public int HoverDisplayRow = -1;
+
+    // 行内编辑状态
+    public bool IsEditing = false;
+    public int EditRowIndex = -1;
+    public string EditColKey = "";
+    public string EditBuffer = "";
+
+    private List<DisplayRowItem> displayItems = new List<DisplayRowItem>();
+    private int lastViewportW = 640;
+    private int lastViewportH = 360;
+
+    public DataGridWidget() {
+        this.Model = new GridModel();
+        this.InitWidget();
+    }
+
+    public DataGridWidget(GridModel model) {
+        this.Model = model != null ? model : new GridModel();
+        this.InitWidget();
+    }
+
+    private void InitWidget() {
+        this.WantsHover = true;
+        this.WantsWheel = true;
+        this.Focusable = true;
+    }
+
+    public override int MeasureHeight(int maxWidthPx, int scale) {
+        return this.PreferredHeight * scale / 100;
+    }
+
+    private void RebuildDisplayItems() {
+        this.displayItems.Clear();
+        if (this.Model.GroupByCol != "" && this.Model.Groups.Count > 0) {
+            for (int gi = 0; gi < this.Model.Groups.Count; gi = gi + 1) {
+                GroupBucket b = this.Model.Groups[gi];
+                string prefix = b.Collapsed ? "▸ " : "▾ ";
+                string label = prefix + this.Model.GroupByCol + ": " + b.GroupKey + " (" + b.RowIndices.Count.ToString() + ")";
+                this.displayItems.Add(new DisplayRowItem(1, -1, gi, label));
+                if (!b.Collapsed) {
+                    for (int ri = 0; ri < b.RowIndices.Count; ri = ri + 1) {
+                        int idx = b.RowIndices[ri];
+                        this.displayItems.Add(new DisplayRowItem(0, idx, gi, ""));
+                        if (idx >= 0 && idx < this.Model.Rows.Count && this.Model.Rows[idx].DetailExpanded && this.Model.Rows[idx].DetailText != "") {
+                            this.displayItems.Add(new DisplayRowItem(2, idx, gi, this.Model.Rows[idx].DetailText));
+                        }
+                    }
+                }
+            }
+        } else {
+            for (int i = 0; i < this.Model.VisibleIndices.Count; i = i + 1) {
+                int idx = this.Model.VisibleIndices[i];
+                this.displayItems.Add(new DisplayRowItem(0, idx, -1, ""));
+                if (idx >= 0 && idx < this.Model.Rows.Count && this.Model.Rows[idx].DetailExpanded && this.Model.Rows[idx].DetailText != "") {
+                    this.displayItems.Add(new DisplayRowItem(2, idx, -1, this.Model.Rows[idx].DetailText));
+                }
+            }
+        }
+    }
+
+    private List<GridColumn> GetOrderedColumns(out int leftW, out int centerW, out int rightW) {
+        List<GridColumn> left = new List<GridColumn>();
+        List<GridColumn> center = new List<GridColumn>();
+        List<GridColumn> right = new List<GridColumn>();
+        leftW = 0; centerW = 0; rightW = 0;
+        for (int i = 0; i < this.Model.Columns.Count; i = i + 1) {
+            GridColumn c = this.Model.Columns[i];
+            if (!c.Visible) { continue; }
+            if (c.Pinned == PinMode.Left) { left.Add(c); leftW = leftW + c.Width; }
+            else if (c.Pinned == PinMode.Right) { right.Add(c); rightW = rightW + c.Width; }
+            else { center.Add(c); centerW = centerW + c.Width; }
+        }
+        List<GridColumn> all = new List<GridColumn>();
+        for (int i = 0; i < left.Count; i = i + 1) { all.Add(left[i]); }
+        for (int i = 0; i < center.Count; i = i + 1) { all.Add(center[i]); }
+        for (int i = 0; i < right.Count; i = i + 1) { all.Add(right[i]); }
+        return all;
+    }
+
+    private GridColumn? HitTestColumn(int localX, int viewportW, out int colLeftX) {
+        colLeftX = 0;
+        int leftW; int centerW; int rightW;
+        List<GridColumn> cols = this.GetOrderedColumns(out leftW, out centerW, out rightW);
+        int lx = 0;
+        for (int i = 0; i < cols.Count; i = i + 1) {
+            if (cols[i].Pinned == PinMode.Left) {
+                if (localX >= lx && localX < lx + cols[i].Width) { colLeftX = lx; return cols[i]; }
+                lx = lx + cols[i].Width;
+            }
+        }
+        int rx = viewportW - rightW;
+        for (int i = 0; i < cols.Count; i = i + 1) {
+            if (cols[i].Pinned == PinMode.Right) {
+                if (localX >= rx && localX < rx + cols[i].Width) { colLeftX = rx; return cols[i]; }
+                rx = rx + cols[i].Width;
+            }
+        }
+        int cx = leftW - this.ScrollX;
+        for (int i = 0; i < cols.Count; i = i + 1) {
+            if (cols[i].Pinned == PinMode.None) {
+                if (localX >= cx && localX < cx + cols[i].Width) { colLeftX = cx; return cols[i]; }
+                cx = cx + cols[i].Width;
+            }
+        }
+        return null;
+    }
+
+    public void CommitInlineEdit() {
+        if (!this.IsEditing) { return; }
+        this.Model.EditCell(this.EditRowIndex, this.EditColKey, this.EditBuffer);
+        this.IsEditing = false;
+        this.EditRowIndex = -1;
+        this.EditColKey = "";
+        this.EditBuffer = "";
+    }
+
+    public void CancelInlineEdit() {
+        this.IsEditing = false;
+        this.EditRowIndex = -1;
+        this.EditColKey = "";
+        this.EditBuffer = "";
+    }
+
+    public override void OnMouseMove(int localX, int localY, int widthPx, int heightPx, bool dragging, int modifiers) {
+        if (localY > this.HeaderHeight) {
+            int idx = (localY - this.HeaderHeight + this.ScrollY) / this.RowHeight;
+            this.HoverDisplayRow = idx;
+        } else {
+            this.HoverDisplayRow = -1;
+        }
+    }
+
+    public override void OnMouseDown(int localX, int localY, int widthPx, int heightPx, int button, int modifiers) {
+        if (button != 0) { return; }
+        this.lastViewportW = widthPx;
+        this.lastViewportH = heightPx;
+        if (this.IsEditing) { this.CommitInlineEdit(); }
+
+        // 点击表头排序（Shift 支持多列排序）
+        if (localY >= 0 && localY < this.HeaderHeight) {
+            int colX;
+            GridColumn? col = this.HitTestColumn(localX, widthPx, out colX);
+            if (col != null && col.Sortable) {
+                bool shift = (modifiers & 1) != 0;
+                this.Model.ToggleSort(col.Key, shift);
+            }
+            return;
+        }
+
+        this.RebuildDisplayItems();
+        int dispIdx = (localY - this.HeaderHeight + this.ScrollY) / this.RowHeight;
+        if (dispIdx < 0 || dispIdx >= this.displayItems.Count) { return; }
+        DisplayRowItem item = this.displayItems[dispIdx];
+        if (item.Kind == 1 && item.GroupIndex >= 0 && item.GroupIndex < this.Model.Groups.Count) {
+            this.Model.Groups[item.GroupIndex].Collapsed = !this.Model.Groups[item.GroupIndex].Collapsed;
+            return;
+        }
+        if (item.Kind == 0 && item.RowIndex >= 0 && item.RowIndex < this.Model.Rows.Count) {
+            GridRow row = this.Model.Rows[item.RowIndex];
+            // 左侧树形/详情展开热区
+            if (localX < 28 + row.Depth * 14) {
+                if (row.HasChildren) {
+                    this.Model.ToggleTreeExpand(item.RowIndex);
+                    return;
+                }
+                if (row.DetailText != "") {
+                    this.Model.ToggleDetailExpand(item.RowIndex);
+                    return;
+                }
+            }
+            bool multi = (modifiers & 2) != 0 || (modifiers & 4) != 0;
+            this.Model.SelectRow(item.RowIndex, multi);
+        }
+    }
+
+    public override void OnDoubleClick(int localX, int localY, int widthPx, int heightPx, int modifiers) {
+        if (localY < this.HeaderHeight) { return; }
+        this.RebuildDisplayItems();
+        int dispIdx = (localY - this.HeaderHeight + this.ScrollY) / this.RowHeight;
+        if (dispIdx < 0 || dispIdx >= this.displayItems.Count) { return; }
+        DisplayRowItem item = this.displayItems[dispIdx];
+        if (item.Kind != 0 || item.RowIndex < 0 || item.RowIndex >= this.Model.Rows.Count) { return; }
+        int colX;
+        GridColumn? col = this.HitTestColumn(localX, widthPx, out colX);
+        if (col != null && col.Editable) {
+            this.IsEditing = true;
+            this.EditRowIndex = item.RowIndex;
+            this.EditColKey = col.Key;
+            this.EditBuffer = this.Model.Rows[item.RowIndex].Get(col.Key);
+        }
+    }
+
+    public override void OnWheel(int localX, int localY, int widthPx, int heightPx, int deltaX, int deltaY, int modifiers) {
+        this.RebuildDisplayItems();
+        int bodyH = heightPx - this.HeaderHeight - (this.Model.ShowSummaryFooter ? this.FooterHeight : 0);
+        if (bodyH < 1) { bodyH = 1; }
+        int maxScrollY = this.displayItems.Count * this.RowHeight - bodyH;
+        if (maxScrollY < 0) { maxScrollY = 0; }
+
+        bool shift = (modifiers & 1) != 0;
+        int dx = shift ? deltaY : deltaX;
+        int dy = shift ? 0 : deltaY;
+
+        this.ScrollY = this.ScrollY - dy;
+        if (this.ScrollY < 0) { this.ScrollY = 0; }
+        if (this.ScrollY > maxScrollY) { this.ScrollY = maxScrollY; }
+
+        int leftW; int centerW; int rightW;
+        this.GetOrderedColumns(out leftW, out centerW, out rightW);
+        int maxScrollX = centerW - (widthPx - leftW - rightW);
+        if (maxScrollX < 0) { maxScrollX = 0; }
+        this.ScrollX = this.ScrollX - dx;
+        if (this.ScrollX < 0) { this.ScrollX = 0; }
+        if (this.ScrollX > maxScrollX) { this.ScrollX = maxScrollX; }
+    }
+
+    public override void OnTextInput(string text) {
+        if (!this.IsEditing || text == null || text == "") { return; }
+        this.EditBuffer = this.EditBuffer + text;
+    }
+
+    public override void OnKeyDown(int keyCode, int modifiers) {
+        bool ctrlOrCmd = (modifiers & 2) != 0 || (modifiers & 8) != 0;
+        if (this.IsEditing) {
+            if (keyCode == 13 || keyCode == 36) { // Enter
+                this.CommitInlineEdit();
+                return;
+            }
+            if (keyCode == 27 || keyCode == 53) { // Escape
+                this.CancelInlineEdit();
+                return;
+            }
+            if ((keyCode == 8 || keyCode == 51) && this.EditBuffer.Length > 0) { // Backspace
+                this.EditBuffer = this.EditBuffer.Substring(0, this.EditBuffer.Length - 1);
+                return;
+            }
+            return;
+        }
+        if (ctrlOrCmd && (keyCode == 90 || keyCode == 6)) { // Ctrl+Z
+            this.Model.Undo();
+        } else if (ctrlOrCmd && (keyCode == 89 || keyCode == 16)) { // Ctrl+Y
+            this.Model.Redo();
+        }
+    }
+
+    public override void Paint(PaintContext ctx, Theme theme, int x, int y, int w, int h, int scale) {
+        if (w <= 16 || h <= 16) { return; }
+        this.lastViewportW = w;
+        this.lastViewportH = h;
+        this.RebuildDisplayItems();
+
+        int rad = theme.Radius * scale / 100;
+        ctx.FillRoundRect(x, y, w, h, rad, theme.Surface);
+        ctx.BorderRoundRect(x, y, w, h, rad, theme.SurfaceBorder);
+
+        int hdrH = this.HeaderHeight * scale / 100;
+        int rowH = this.RowHeight * scale / 100;
+        int ftrH = this.Model.ShowSummaryFooter ? (this.FooterHeight * scale / 100) : 0;
+        int bodyY = y + hdrH;
+        int bodyH = h - hdrH - ftrH;
+        if (bodyH < 0) { bodyH = 0; }
+        int fs = 12 * scale / 100;
+
+        int leftW; int centerW; int rightW;
+        List<GridColumn> cols = this.GetOrderedColumns(out leftW, out centerW, out rightW);
+
+        // 表头背景
+        ctx.FillRect(x + 1, y + 1, w - 2, hdrH - 1, theme.Bg);
+        ctx.DrawLine(x, y + hdrH, x + w, y + hdrH, 1, theme.SurfaceBorder);
+
+        // 计算视口可见行区间（严格 O(viewport)）
+        int firstRow = rowH > 0 ? (this.ScrollY / rowH) : 0;
+        int visibleCount = rowH > 0 ? (bodyH / rowH + 2) : 0;
+        int lastRow = firstRow + visibleCount;
+        if (lastRow > this.displayItems.Count) { lastRow = this.displayItems.Count; }
+
+        // 1) 中间滚动区域
+        int centerClipX = x + leftW;
+        int centerClipW = w - leftW - rightW;
+        if (centerClipW > 0) {
+            ctx.SetClip(centerClipX, y, centerClipW, h);
+            this.PaintColumnBand(ctx, theme, cols, PinMode.None, centerClipX - this.ScrollX, y, hdrH, bodyY, bodyH, rowH, ftrH, fs, firstRow, lastRow, x + w);
+            ctx.ResetClip();
+        }
+
+        // 2) 左侧冻结列
+        if (leftW > 0) {
+            ctx.SetClip(x, y, leftW, h);
+            this.PaintColumnBand(ctx, theme, cols, PinMode.Left, x, y, hdrH, bodyY, bodyH, rowH, ftrH, fs, firstRow, lastRow, x + leftW);
+            ctx.ResetClip();
+            ctx.DrawLine(x + leftW, y, x + leftW, y + h, 1, theme.SurfaceBorder);
+        }
+
+        // 3) 右侧冻结列
+        if (rightW > 0) {
+            int rx = x + w - rightW;
+            ctx.SetClip(rx, y, rightW, h);
+            this.PaintColumnBand(ctx, theme, cols, PinMode.Right, rx, y, hdrH, bodyY, bodyH, rowH, ftrH, fs, firstRow, lastRow, x + w);
+            ctx.ResetClip();
+            ctx.DrawLine(rx, y, rx, y + h, 1, theme.SurfaceBorder);
+        }
+
+        // 4) 分组标题与详情展开行（横跨整行）
+        ctx.SetClip(x + 1, bodyY, w - 2, bodyH);
+        for (int di = firstRow; di < lastRow; di = di + 1) {
+            DisplayRowItem item = this.displayItems[di];
+            int ry = bodyY + di * rowH - this.ScrollY;
+            if (item.Kind == 1) {
+                ctx.FillRect(x + 1, ry, w - 2, rowH, theme.Bg);
+                ctx.DrawText(x + 12, ry + 6, w - 24, rowH - 10, item.Text, theme.Accent, fs, true, false);
+                ctx.DrawLine(x, ry + rowH, x + w, ry + rowH, 1, theme.SurfaceBorder);
+            } else if (item.Kind == 2) {
+                ctx.FillRect(x + 1, ry, w - 2, rowH, theme.Bg);
+                ctx.DrawText(x + 28, ry + 6, w - 40, rowH - 10, item.Text, theme.Muted, fs, false, false);
+                ctx.DrawLine(x, ry + rowH, x + w, ry + rowH, 1, theme.SurfaceBorder);
+            }
+        }
+        ctx.ResetClip();
+
+        // 5) 汇总页脚分隔线
+        if (ftrH > 0) {
+            ctx.DrawLine(x, y + h - ftrH, x + w, y + h - ftrH, 1, theme.SurfaceBorder);
+        }
+    }
+
+    private void PaintColumnBand(PaintContext ctx, Theme theme, List<GridColumn> cols, PinMode band,
+                                 int startX, int y, int hdrH, int bodyY, int bodyH, int rowH, int ftrH,
+                                 int fs, int firstRow, int lastRow, int maxX) {
+        int cx = startX;
+        for (int ci = 0; ci < cols.Count; ci = ci + 1) {
+            GridColumn col = cols[ci];
+            if (col.Pinned != band) { continue; }
+            int cw = col.Width;
+            if (cx + cw < startX - 200 || cx > maxX + 40) {
+                cx = cx + cw;
+                continue;
+            }
+            // 表头文字 + 排序箭头
+            SortDir sd = this.Model.GetSortDir(col.Key);
+            string hText = col.Title;
+            if (sd == SortDir.Asc) { hText = hText + " ↑"; }
+            else if (sd == SortDir.Desc) { hText = hText + " ↓"; }
+            bool centered = col.Align == ColumnAlign.Center;
+            ctx.DrawText(cx + 8, y + 8, cw - 16, hdrH - 14, hText, theme.Text, fs, true, centered);
+            if (this.ShowGridLines) {
+                ctx.DrawLine(cx + cw, y, cx + cw, y + hdrH + bodyH + ftrH, 1, theme.SurfaceBorder);
+            }
+
+            // 视口内数据单元格
+            for (int di = firstRow; di < lastRow; di = di + 1) {
+                DisplayRowItem item = this.displayItems[di];
+                if (item.Kind != 0) { continue; }
+                int rIdx = item.RowIndex;
+                if (rIdx < 0 || rIdx >= this.Model.Rows.Count) { continue; }
+                GridRow row = this.Model.Rows[rIdx];
+                int ry = bodyY + di * rowH - this.ScrollY;
+
+                // 合并单元格检查
+                CellSpan? sp = this.Model.FindSpanAt(di, ci);
+                int cellW = cw;
+                int cellH = rowH;
+                if (sp != null) {
+                    if (sp.Row != di || sp.Col != ci) { continue; }
+                    cellH = rowH * sp.RowSpan;
+                }
+
+                // 选中/悬停/斑马纹底色
+                if (row.Selected) {
+                    ctx.FillRect(cx, ry, cellW, cellH, theme.RowSelected);
+                } else if (di == this.HoverDisplayRow) {
+                    ctx.FillRect(cx, ry, cellW, cellH, theme.RowHover);
+                } else if (this.Striped && (di % 2 == 1)) {
+                    ctx.FillRect(cx, ry, cellW, cellH, theme.Surface);
+                }
+
+                // 行内编辑高亮框
+                if (this.IsEditing && this.EditRowIndex == rIdx && this.EditColKey == col.Key) {
+                    ctx.FillRect(cx + 2, ry + 2, cellW - 4, cellH - 4, theme.Bg);
+                    ctx.BorderRoundRect(cx + 2, ry + 2, cellW - 4, cellH - 4, 3, theme.Accent);
+                    ctx.DrawText(cx + 6, ry + 6, cellW - 12, cellH - 10, this.EditBuffer + "|", theme.Text, fs, false, false);
+                } else {
+                    string raw = row.Resolve(col);
+                    string text = GridRow.FormatCell(raw, col);
+                    int textOffsetX = 8;
+                    if (ci == 0) {
+                        textOffsetX = 8 + row.Depth * 14;
+                        if (row.HasChildren) {
+                            text = (row.Expanded ? "▾ " : "▸ ") + text;
+                        } else if (row.DetailText != "") {
+                            text = (row.DetailExpanded ? "− " : "+ ") + text;
+                        }
+                    }
+                    int fg = this.Model.Transaction.IsDirty(rIdx, col.Key) ? theme.Accent : theme.Text;
+                    ctx.DrawText(cx + textOffsetX, ry + 6, cellW - textOffsetX - 6, cellH - 10, text, fg, fs, false, centered);
+                }
+                if (this.ShowGridLines) {
+                    ctx.DrawLine(cx, ry + cellH, cx + cellW, ry + cellH, 1, theme.SurfaceBorder);
+                }
+            }
+
+            // 页脚汇总
+            if (ftrH > 0 && col.SummaryAgg != AggKind.None) {
+                double agg = this.Model.ComputeColumnSummary(col);
+                string sVal = GridRow.FormatFixed2(agg);
+                int fy = bodyY + bodyH;
+                ctx.DrawText(cx + 8, fy + 6, cw - 16, ftrH - 10, sVal, theme.Accent, fs, true, centered);
+            }
+            cx = cx + cw;
+        }
+    }
+}

@@ -1,0 +1,189 @@
+using System;
+using System.Collections.Generic;
+
+namespace Zan.Gui.DataTable.Engine;
+
+public class GroupBucket {
+    public string GroupKey = "";
+    public List<int> RowIndices = new List<int>();
+    public bool Collapsed = false;
+    public Dictionary<string, double> Aggregates = new Dictionary<string, double>();
+}
+
+public class PivotSpec {
+    public string RowField = "";
+    public string ColField = "";
+    public string ValueField = "";
+    public AggKind Agg = AggKind.Sum;
+
+    public PivotSpec(string rowField, string colField, string valueField, AggKind agg = AggKind.Sum) {
+        this.RowField = rowField != null ? rowField : "";
+        this.ColField = colField != null ? colField : "";
+        this.ValueField = valueField != null ? valueField : "";
+        this.Agg = agg;
+    }
+}
+
+// 分组聚合、数据透视表（Pivot，吸收原 zan-gui-datatable-office）与行列转置引擎。
+public static class GridAnalytics {
+    public static double AggregateColumn(List<GridRow> rows, List<int> indices, GridColumn col, AggKind kind) {
+        if (kind == AggKind.Count) { return (double)indices.Count; }
+        double sum = 0.0;
+        double minV = 1e18;
+        double maxV = -1e18;
+        int numCnt = 0;
+        for (int i = 0; i < indices.Count; i = i + 1) {
+            int rIdx = indices[i];
+            if (rIdx < 0 || rIdx >= rows.Count) { continue; }
+            double v;
+            if (GridRow.TryParseDouble(rows[rIdx].Resolve(col), out v)) {
+                sum = sum + v;
+                if (v < minV) { minV = v; }
+                if (v > maxV) { maxV = v; }
+                numCnt = numCnt + 1;
+            }
+        }
+        if (numCnt == 0) { return 0.0; }
+        if (kind == AggKind.Sum) { return sum; }
+        if (kind == AggKind.Avg) { return sum / (double)numCnt; }
+        if (kind == AggKind.Min) { return minV; }
+        if (kind == AggKind.Max) { return maxV; }
+        return 0.0;
+    }
+
+    public static List<GroupBucket> GroupBy(List<GridRow> rows, List<int> visibleIndices, string groupColKey, List<GridColumn> cols) {
+        List<GroupBucket> buckets = new List<GroupBucket>();
+        Dictionary<string, GroupBucket> map = new Dictionary<string, GroupBucket>();
+        GridColumn? groupCol = null;
+        for (int i = 0; i < cols.Count; i = i + 1) {
+            if (cols[i].Key == groupColKey) { groupCol = cols[i]; break; }
+        }
+        for (int i = 0; i < visibleIndices.Count; i = i + 1) {
+            int rIdx = visibleIndices[i];
+            if (rIdx < 0 || rIdx >= rows.Count) { continue; }
+            string gVal = groupCol != null ? rows[rIdx].Resolve(groupCol) : rows[rIdx].Get(groupColKey);
+            GroupBucket b;
+            if (!map.ContainsKey(gVal)) {
+                b = new GroupBucket();
+                b.GroupKey = gVal;
+                map[gVal] = b;
+                buckets.Add(b);
+            } else {
+                b = map[gVal];
+            }
+            b.RowIndices.Add(rIdx);
+        }
+        for (int bi = 0; bi < buckets.Count; bi = bi + 1) {
+            GroupBucket b = buckets[bi];
+            for (int ci = 0; ci < cols.Count; ci = ci + 1) {
+                GridColumn c = cols[ci];
+                if (c.SummaryAgg != AggKind.None) {
+                    b.Aggregates[c.Key] = GridAnalytics.AggregateColumn(rows, b.RowIndices, c, c.SummaryAgg);
+                }
+            }
+        }
+        return buckets;
+    }
+
+    // 数据透视表构建（RowField × ColField -> Agg(ValueField) + 行汇总 Total 列）。
+    public static GridModel BuildPivot(List<GridRow> sourceRows, PivotSpec spec) {
+        GridModel pivot = new GridModel();
+        List<string> rowKeys = new List<string>();
+        List<string> colKeys = new List<string>();
+        Dictionary<string, List<double>> cellVals = new Dictionary<string, List<double>>();
+
+        for (int i = 0; i < sourceRows.Count; i = i + 1) {
+            GridRow r = sourceRows[i];
+            string rk = r.Get(spec.RowField);
+            string ck = r.Get(spec.ColField);
+            if (!rowKeys.Contains(rk)) { rowKeys.Add(rk); }
+            if (!colKeys.Contains(ck)) { colKeys.Add(ck); }
+            double v = 0.0;
+            GridRow.TryParseDouble(r.Get(spec.ValueField), out v);
+            string key = rk + "\t" + ck;
+            List<double> list;
+            if (!cellVals.ContainsKey(key)) {
+                list = new List<double>();
+                cellVals[key] = list;
+            } else {
+                list = cellVals[key];
+            }
+            list.Add(v);
+        }
+
+        GridColumn rowCol = new GridColumn(spec.RowField, spec.RowField, ColumnType.Text, 140);
+        rowCol.Pinned = PinMode.Left;
+        pivot.AddColumn(rowCol);
+        for (int ci = 0; ci < colKeys.Count; ci = ci + 1) {
+            GridColumn cc = new GridColumn(colKeys[ci], colKeys[ci], ColumnType.Number, 110);
+            cc.SummaryAgg = spec.Agg;
+            pivot.AddColumn(cc);
+        }
+        GridColumn totalCol = new GridColumn("__total__", "Total", ColumnType.Number, 110);
+        totalCol.SummaryAgg = AggKind.Sum;
+        pivot.AddColumn(totalCol);
+
+        for (int ri = 0; ri < rowKeys.Count; ri = ri + 1) {
+            string rk = rowKeys[ri];
+            GridRow pr = new GridRow("pivot_" + ri.ToString());
+            pr.Set(spec.RowField, rk);
+            double rowTotal = 0.0;
+            for (int ci = 0; ci < colKeys.Count; ci = ci + 1) {
+                string ck = colKeys[ci];
+                string key = rk + "\t" + ck;
+                double aggVal = 0.0;
+                if (cellVals.ContainsKey(key) && cellVals[key].Count > 0) {
+                    aggVal = GridAnalytics.ReduceValues(cellVals[key], spec.Agg);
+                }
+                pr.Set(ck, GridRow.FormatFixed2(aggVal));
+                rowTotal = rowTotal + aggVal;
+            }
+            pr.Set("__total__", GridRow.FormatFixed2(rowTotal));
+            pivot.AddRow(pr);
+        }
+        pivot.Refresh();
+        return pivot;
+    }
+
+    private static double ReduceValues(List<double> vals, AggKind kind) {
+        if (vals.Count == 0) { return 0.0; }
+        if (kind == AggKind.Count) { return (double)vals.Count; }
+        double sum = 0.0;
+        double minV = vals[0];
+        double maxV = vals[0];
+        for (int i = 0; i < vals.Count; i = i + 1) {
+            double v = vals[i];
+            sum = sum + v;
+            if (v < minV) { minV = v; }
+            if (v > maxV) { maxV = v; }
+        }
+        if (kind == AggKind.Sum) { return sum; }
+        if (kind == AggKind.Avg) { return sum / (double)vals.Count; }
+        if (kind == AggKind.Min) { return minV; }
+        if (kind == AggKind.Max) { return maxV; }
+        return sum;
+    }
+
+    // 行列转置（Transpose）。
+    public static GridModel Transpose(GridModel source) {
+        GridModel t = new GridModel();
+        GridColumn fieldCol = new GridColumn("field", "Field", ColumnType.Text, 140);
+        fieldCol.Pinned = PinMode.Left;
+        t.AddColumn(fieldCol);
+        for (int ri = 0; ri < source.Rows.Count; ri = ri + 1) {
+            string colName = source.Rows[ri].Id != "" ? source.Rows[ri].Id : ("Row " + (ri + 1).ToString());
+            t.AddColumn(new GridColumn("r" + ri.ToString(), colName, ColumnType.Text, 120));
+        }
+        for (int ci = 0; ci < source.Columns.Count; ci = ci + 1) {
+            GridColumn sc = source.Columns[ci];
+            GridRow tr = new GridRow("col_" + ci.ToString());
+            tr.Set("field", sc.Title);
+            for (int ri = 0; ri < source.Rows.Count; ri = ri + 1) {
+                tr.Set("r" + ri.ToString(), source.Rows[ri].Resolve(sc));
+            }
+            t.AddRow(tr);
+        }
+        t.Refresh();
+        return t;
+    }
+}

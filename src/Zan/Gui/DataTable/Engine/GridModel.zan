@@ -1,0 +1,234 @@
+using System;
+using System.Collections.Generic;
+
+namespace Zan.Gui.DataTable.Engine;
+
+// 服务端/异步虚拟数据源接口（按页/条件拉取）
+public interface IDataSource {
+    List<GridRow> FetchRows(int offset, int limit, List<SortSpec> sorts, string quickSearch, out int totalCount);
+}
+
+// 数据表格核心统一模型（零 UI 依赖，可独立无头测试与导出）
+public class GridModel {
+    public List<GridColumn> Columns = new List<GridColumn>();
+    public List<GridRow> Rows = new List<GridRow>();
+    public List<CellSpan> Spans = new List<CellSpan>();
+    public List<SortSpec> Sorts = new List<SortSpec>();
+    public FilterNode? FilterRoot = null;
+    public string QuickSearch = "";
+    public List<SlicerSpec> Slicers = new List<SlicerSpec>();
+    public string GroupByCol = "";
+    public List<GroupBucket> Groups = new List<GroupBucket>();
+
+    public int PageIndex = 0;
+    public int PageSize = 0; // 0 表示不分页（走虚拟滚动）
+    public int TotalMatched = 0;
+    public List<int> VisibleIndices = new List<int>();
+
+    public GridTransaction Transaction = new GridTransaction();
+    public IDataSource? DataSource = null;
+    public bool ShowSummaryFooter = true;
+    public bool MultiSelect = true;
+    public int FocusedRow = -1;
+    public int FocusedCol = -1;
+
+    public GridModel AddColumn(GridColumn col) {
+        this.Columns.Add(col);
+        return this;
+    }
+
+    public GridModel AddRow(GridRow row) {
+        this.Rows.Add(row);
+        return this;
+    }
+
+    public GridModel AddSpan(int row, int col, int rowSpan, int colSpan) {
+        this.Spans.Add(new CellSpan(row, col, rowSpan, colSpan));
+        return this;
+    }
+
+    public CellSpan? FindSpanAt(int row, int col) {
+        for (int i = 0; i < this.Spans.Count; i = i + 1) {
+            CellSpan s = this.Spans[i];
+            if (row >= s.Row && row < s.Row + s.RowSpan && col >= s.Col && col < s.Col + s.ColSpan) {
+                return s;
+            }
+        }
+        return null;
+    }
+
+    public GridColumn? GetColumn(string key) {
+        for (int i = 0; i < this.Columns.Count; i = i + 1) {
+            if (this.Columns[i].Key == key) { return this.Columns[i]; }
+        }
+        return null;
+    }
+
+    public void ToggleSort(string colKey, bool multi = false) {
+        SortDir next = SortDir.Asc;
+        int existing = -1;
+        for (int i = 0; i < this.Sorts.Count; i = i + 1) {
+            if (this.Sorts[i].ColumnKey == colKey) {
+                existing = i;
+                if (this.Sorts[i].Dir == SortDir.Asc) { next = SortDir.Desc; }
+                else if (this.Sorts[i].Dir == SortDir.Desc) { next = SortDir.None; }
+                break;
+            }
+        }
+        if (!multi) {
+            this.Sorts.Clear();
+            if (next != SortDir.None) {
+                this.Sorts.Add(new SortSpec(colKey, next));
+            }
+        } else {
+            if (existing >= 0) {
+                if (next == SortDir.None) { this.Sorts.RemoveAt(existing); }
+                else { this.Sorts[existing].Dir = next; }
+            } else {
+                this.Sorts.Add(new SortSpec(colKey, SortDir.Asc));
+            }
+        }
+        this.Refresh();
+    }
+
+    public SortDir GetSortDir(string colKey) {
+        for (int i = 0; i < this.Sorts.Count; i = i + 1) {
+            if (this.Sorts[i].ColumnKey == colKey) { return this.Sorts[i].Dir; }
+        }
+        return SortDir.None;
+    }
+
+    public void SetFilter(FilterNode? root) {
+        this.FilterRoot = root;
+        this.PageIndex = 0;
+        this.Refresh();
+    }
+
+    public void SetQuickSearch(string q) {
+        this.QuickSearch = q != null ? q : "";
+        this.PageIndex = 0;
+        this.Refresh();
+    }
+
+    public void AddSlicer(SlicerSpec slicer) {
+        this.Slicers.Add(slicer);
+        this.PageIndex = 0;
+        this.Refresh();
+    }
+
+    public void SetGroupBy(string colKey) {
+        this.GroupByCol = colKey != null ? colKey : "";
+        this.Refresh();
+    }
+
+    public void ToggleGroupCollapse(string groupKey) {
+        for (int i = 0; i < this.Groups.Count; i = i + 1) {
+            if (this.Groups[i].GroupKey == groupKey) {
+                this.Groups[i].Collapsed = !this.Groups[i].Collapsed;
+                return;
+            }
+        }
+    }
+
+    public void ToggleTreeExpand(int rowIndex) {
+        if (rowIndex < 0 || rowIndex >= this.Rows.Count) { return; }
+        this.Rows[rowIndex].Expanded = !this.Rows[rowIndex].Expanded;
+        this.Refresh();
+    }
+
+    public void ToggleDetailExpand(int rowIndex) {
+        if (rowIndex < 0 || rowIndex >= this.Rows.Count) { return; }
+        this.Rows[rowIndex].DetailExpanded = !this.Rows[rowIndex].DetailExpanded;
+    }
+
+    public void SelectRow(int rowIndex, bool append = false) {
+        if (rowIndex < 0 || rowIndex >= this.Rows.Count) { return; }
+        if (!append || !this.MultiSelect) {
+            for (int i = 0; i < this.Rows.Count; i = i + 1) {
+                this.Rows[i].Selected = false;
+            }
+        }
+        this.Rows[rowIndex].Selected = true;
+        this.FocusedRow = rowIndex;
+    }
+
+    public void ClearSelection() {
+        for (int i = 0; i < this.Rows.Count; i = i + 1) {
+            this.Rows[i].Selected = false;
+        }
+    }
+
+    public List<GridRow> GetSelectedRows() {
+        List<GridRow> res = new List<GridRow>();
+        for (int i = 0; i < this.Rows.Count; i = i + 1) {
+            if (this.Rows[i].Selected) { res.Add(this.Rows[i]); }
+        }
+        return res;
+    }
+
+    public bool EditCell(int rowIndex, string colKey, string newValue) {
+        bool ok = this.Transaction.ApplyEdit(this.Rows, rowIndex, colKey, newValue);
+        if (ok) { this.Refresh(); }
+        return ok;
+    }
+
+    public bool Undo() {
+        bool ok = this.Transaction.Undo(this.Rows);
+        if (ok) { this.Refresh(); }
+        return ok;
+    }
+
+    public bool Redo() {
+        bool ok = this.Transaction.Redo(this.Rows);
+        if (ok) { this.Refresh(); }
+        return ok;
+    }
+
+    public void CommitEdits() {
+        this.Transaction.Commit();
+    }
+
+    public void RollbackEdits() {
+        this.Transaction.Rollback(this.Rows);
+        this.Refresh();
+    }
+
+    public double ComputeColumnSummary(GridColumn col) {
+        if (col.SummaryAgg == AggKind.None) { return 0.0; }
+        return GridAnalytics.AggregateColumn(this.Rows, this.VisibleIndices, col, col.SummaryAgg);
+    }
+
+    public GridModel BuildPivot(PivotSpec spec) {
+        return GridAnalytics.BuildPivot(this.Rows, spec);
+    }
+
+    public GridModel Transpose() {
+        return GridAnalytics.Transpose(this);
+    }
+
+    public void Refresh() {
+        IDataSource? ds = this.DataSource;
+        if (ds != null) {
+            int offset = this.PageSize > 0 ? this.PageIndex * this.PageSize : 0;
+            int limit = this.PageSize > 0 ? this.PageSize : 1000;
+            int remoteTotal = 0;
+            this.Rows = ds.FetchRows(offset, limit, this.Sorts, this.QuickSearch, out remoteTotal);
+            this.TotalMatched = remoteTotal;
+            this.VisibleIndices.Clear();
+            for (int i = 0; i < this.Rows.Count; i = i + 1) {
+                this.VisibleIndices.Add(i);
+            }
+        } else {
+            int total = 0;
+            this.VisibleIndices = GridQueryEngine.Execute(
+                this.Rows, this.Columns, this.Sorts, this.FilterRoot,
+                this.QuickSearch, this.Slicers, this.PageIndex, this.PageSize, out total);
+            this.TotalMatched = total;
+        }
+        if (this.GroupByCol != "") {
+            this.Groups = GridAnalytics.GroupBy(this.Rows, this.VisibleIndices, this.GroupByCol, this.Columns);
+        } else {
+            this.Groups.Clear();
+        }
+    }
+}

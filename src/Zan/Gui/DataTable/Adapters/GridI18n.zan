@@ -1,0 +1,36 @@
+using System;
+
+namespace Zan.Gui.DataTable.Adapters;
+
+// 多语言国际化文案（zh-CN / en-US / ja-JP）
+public static class GridI18n {
+    public static string Locale = "zh-CN";
+
+    public static string Get(string key) {
+        if (GridI18n.Locale == "en-US") {
+            if (key == "total") { return "Total"; }
+            if (key == "selected") { return "Selected"; }
+            if (key == "no_data") { return "No data"; }
+            if (key == "page") { return "Page"; }
+            if (key == "search") { return "Search..."; }
+            if (key == "summary") { return "Summary"; }
+            return key;
+        }
+        if (GridI18n.Locale == "ja-JP") {
+            if (key == "total") { return "合計"; }
+            if (key == "selected") { return "選択中"; }
+            if (key == "no_data") { return "データなし"; }
+            if (key == "page") { return "ページ"; }
+            if (key == "search") { return "検索..."; }
+            if (key == "summary") { return "集計"; }
+            return key;
+        }
+        if (key == "total") { return "合计"; }
+        if (key == "selected") { return "已选"; }
+        if (key == "no_data") { return "暂无数据"; }
+        if (key == "page") { return "页码"; }
+        if (key == "search") { return "搜索..."; }
+        if (key == "summary") { return "汇总"; }
+        return key;
+    }
+}

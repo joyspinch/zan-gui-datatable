@@ -1,16 +1,11 @@
 name = "Zan.Gui.DataTable"
 namespace_root = "Zan.Gui.DataTable"
-version = "1.0.0"
-description = "Enterprise data grid for Zan Gui: DataGrid/DataTable with column model, sorting/filtering (incl. filter builder and filter tree), computed cells, pivot/transpose, master-detail, transactions, HTTP/local data sources, xlsx export and multi-language UI"
+version = "2.0.0"
+description = "Enterprise virtualized data grid for Zan.Gui v2 (column model, multi-sort, filter builder/tree, grouping, pivot/transpose/slicer, tree/master-detail, cell spans, inline editing & undo/redo transactions, CSV/JSON/Excel export, i18n)"
 author = "Zan Team"
 license = "LicenseRef-Zan-MIT-Custom"
 catalog = "Zan.Gui.DataTable"
-capabilities = ["Clipboard", "File", "Native", "Net", "Process"]
+capabilities = ["Clipboard", "File", "Native"]
 
 [dependencies]
-Zan.Data = { version = "^1.0.0", source = "github:joyspinch/zan-data#main" }
-Zan.Formats = { version = "^1.0.0", source = "github:joyspinch/zan-formats#main" }
-Zan.Globalization = { version = "^1.0.0", source = "github:joyspinch/zan-globalization#main" }
-Zan.Gui = { version = "^1.0.0", source = "github:joyspinch/zan-gui#main" }
-Zan.Json = { version = "^1.0.0", source = "github:joyspinch/zan-json#main" }
-Zan.Net = { version = "^1.0.0", source = "github:joyspinch/zan-net#main" }
+Zan.Gui = { version = "^2.0.0", source = "github:joyspinch/zan-gui#main" }

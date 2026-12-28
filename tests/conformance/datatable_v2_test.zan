@@ -1,0 +1,131 @@
+using System;
+using System.Collections.Generic;
+using Zan.Gui;
+using Zan.Gui.Core;
+using Zan.Gui.DataTable.Engine;
+using Zan.Gui.DataTable.View;
+using Zan.Gui.DataTable.Adapters;
+
+namespace DataTableV2Test;
+
+public static class Program {
+    public static int Main() {
+        GridModel m = new GridModel();
+        GridColumn cId = new GridColumn("id", "ID", ColumnType.Text, 80);
+        cId.Pinned = PinMode.Left;
+        GridColumn cRegion = new GridColumn("region", "Region", ColumnType.Text, 100);
+        GridColumn cProduct = new GridColumn("product", "Product", ColumnType.Text, 120);
+        cProduct.Editable = true;
+        GridColumn cSales = new GridColumn("sales", "Sales", ColumnType.Currency, 110);
+        cSales.SummaryAgg = AggKind.Sum;
+        cSales.Editable = true;
+        GridColumn cMargin = new GridColumn("margin", "Margin", ColumnType.Percent, 90);
+        cMargin.Pinned = PinMode.Right;
+        cMargin.SummaryAgg = AggKind.Avg;
+
+        m.AddColumn(cId).AddColumn(cRegion).AddColumn(cProduct).AddColumn(cSales).AddColumn(cMargin);
+
+        GridRow r1 = new GridRow("r1").Set("id", "A1").Set("region", "East").Set("product", "Phone").Set("sales", "1200").Set("margin", "25");
+        r1.HasChildren = true;
+        GridRow r2 = new GridRow("r2").Set("id", "A1-1").Set("region", "East").Set("product", "Case").Set("sales", "300").Set("margin", "50");
+        r2.ParentId = "r1";
+        r2.Depth = 1;
+        GridRow r3 = new GridRow("r3").Set("id", "B1").Set("region", "West").Set("product", "Laptop").Set("sales", "2500").Set("margin", "20");
+        r3.DetailText = "Enterprise order #B1";
+        GridRow r4 = new GridRow("r4").Set("id", "B2").Set("region", "West").Set("product", "Phone").Set("sales", "1000").Set("margin", "30");
+
+        m.AddRow(r1).AddRow(r2).AddRow(r3).AddRow(r4);
+        m.Refresh();
+
+        if (m.VisibleIndices.Count != 4) { Console.WriteLine("FAIL initial count"); return 1; }
+
+        // 1) 树形折叠
+        m.ToggleTreeExpand(0);
+        if (m.VisibleIndices.Count != 3) { Console.WriteLine("FAIL tree collapse"); return 1; }
+        m.ToggleTreeExpand(0);
+        if (m.VisibleIndices.Count != 4) { Console.WriteLine("FAIL tree expand"); return 1; }
+
+        // 2) 多列排序
+        m.ToggleSort("region", false);
+        m.ToggleSort("sales", true);
+        if (m.Rows[m.VisibleIndices[0]].Get("id") != "A1-1") { Console.WriteLine("FAIL multi-sort"); return 1; }
+
+        // 3) FilterTree AND/OR + Slicer + QuickSearch
+        FilterNode fn = FilterNode.And()
+            .Add(FilterNode.Leaf("sales", FilterOp.GreaterOrEqual, "1000"))
+            .Add(FilterNode.Or()
+                .Add(FilterNode.Leaf("product", FilterOp.Equals, "Phone"))
+                .Add(FilterNode.Leaf("product", FilterOp.Equals, "Laptop")));
+        m.SetFilter(fn);
+        if (m.VisibleIndices.Count != 3) { Console.WriteLine("FAIL filter tree"); return 1; }
+
+        SlicerSpec sl = new SlicerSpec("region").Select("West");
+        m.AddSlicer(sl);
+        if (m.VisibleIndices.Count != 2) { Console.WriteLine("FAIL slicer"); return 1; }
+
+        m.Slicers.Clear();
+        m.SetFilter(null);
+        m.SetQuickSearch("laptop");
+        if (m.VisibleIndices.Count != 1) { Console.WriteLine("FAIL quick search"); return 1; }
+        m.SetQuickSearch("");
+
+        // 4) 分组 + 汇总
+        m.SetGroupBy("region");
+        if (m.Groups.Count != 2) { Console.WriteLine("FAIL group by"); return 1; }
+        double totalSales = m.ComputeColumnSummary(cSales);
+        if (totalSales < 4999.0 || totalSales > 5001.0) { Console.WriteLine("FAIL sum agg"); return 1; }
+        m.SetGroupBy("");
+
+        // 5) 数据透视表（吸收 datatable-office）与转置
+        GridModel pivot = m.BuildPivot(new PivotSpec("region", "product", "sales", AggKind.Sum));
+        if (pivot.Rows.Count != 2 || pivot.Columns.Count < 4) { Console.WriteLine("FAIL pivot"); return 1; }
+        GridModel trans = m.Transpose();
+        if (trans.Rows.Count != 5) { Console.WriteLine("FAIL transpose"); return 1; }
+
+        // 6) 行内编辑事务 + Undo/Redo/Rollback/Commit
+        m.EditCell(0, "sales", "1500");
+        if (m.Rows[0].Get("sales") != "1500" || m.Transaction.DirtyCount != 1) { Console.WriteLine("FAIL edit"); return 1; }
+        m.Undo();
+        if (m.Rows[0].Get("sales") != "1200" || m.Transaction.DirtyCount != 0) { Console.WriteLine("FAIL undo"); return 1; }
+        m.Redo();
+        if (m.Rows[0].Get("sales") != "1500") { Console.WriteLine("FAIL redo"); return 1; }
+        m.RollbackEdits();
+        if (m.Rows[0].Get("sales") != "1200") { Console.WriteLine("FAIL rollback"); return 1; }
+
+        // 7) 多格式导出/导入 (CSV / JSON / Excel XML / HTML) & I18n
+        string csv = GridExport.ToCsv(m);
+        GridModel reimported = GridExport.FromCsv(csv);
+        if (reimported.Rows.Count != 4) { Console.WriteLine("FAIL csv roundtrip"); return 1; }
+        string json = GridExport.ToJson(m);
+        string xls = GridExport.ToExcelXml(m, "Sales");
+        string html = GridExport.ToHtml(m);
+        if (!json.Contains("Laptop") || !xls.Contains("<Workbook") || !html.Contains("<table>")) {
+            Console.WriteLine("FAIL exports"); return 1;
+        }
+        GridI18n.Locale = "en-US";
+        if (GridI18n.Get("total") != "Total") { Console.WriteLine("FAIL i18n"); return 1; }
+
+        // 8) 10,000 行大数据集虚拟滚动无头渲染压测（验证 O(viewport) 图元数量稳定）
+        GridModel big = new GridModel();
+        big.AddColumn(new GridColumn("k", "Key", ColumnType.Text, 100));
+        big.AddColumn(new GridColumn("v", "Val", ColumnType.Number, 120));
+        for (int i = 0; i < 10000; i = i + 1) {
+            big.AddRow(new GridRow("row" + i.ToString()).Set("k", "Item " + i.ToString()).Set("v", (i * 10).ToString()));
+        }
+        big.Refresh();
+        DataGridWidget grid = new DataGridWidget(big);
+        grid.ScrollY = 150000;
+        List<DrawCmd> cmds = new List<DrawCmd>();
+        PaintContext ctx = new PaintContext(cmds);
+        Theme theme = new Theme();
+        grid.Paint(ctx, theme, 0, 0, 800, 400, 100);
+        if (ctx.CommandCount <= 0 || ctx.CommandCount > 400) {
+            Console.WriteLine("FAIL virtualized paint cmds=" + ctx.CommandCount.ToString());
+            return 1;
+        }
+
+        Console.WriteLine("PASS datatable_v2 (rows=10000, pivotCols=" + pivot.Columns.Count.ToString()
+            + ", virtualDrawCmds=" + ctx.CommandCount.ToString() + ")");
+        return 0;
+    }
+}

@@ -1,0 +1,110 @@
+using System;
+using System.Collections.Generic;
+
+namespace Zan.Gui.DataTable.Engine;
+
+public class CellEditOp {
+    public int RowIndex;
+    public string ColumnKey = "";
+    public string OldValue = "";
+    public string NewValue = "";
+
+    public CellEditOp(int rowIndex, string columnKey, string oldValue, string newValue) {
+        this.RowIndex = rowIndex;
+        this.ColumnKey = columnKey;
+        this.OldValue = oldValue;
+        this.NewValue = newValue;
+    }
+}
+
+// 行内编辑事务管理器（脏单元格追踪、Undo/Redo 栈、Commit/Rollback 与校验钩子）。
+public class GridTransaction {
+    private List<CellEditOp> undoStack = new List<CellEditOp>();
+    private List<CellEditOp> redoStack = new List<CellEditOp>();
+    private Dictionary<string, string> originalValues = new Dictionary<string, string>();
+    public Func<int, string, string, string?>? Validator = null;
+    public string LastValidationError = "";
+
+    public int DirtyCount { get { return this.originalValues.Count; } }
+    public bool CanUndo { get { return this.undoStack.Count > 0; } }
+    public bool CanRedo { get { return this.redoStack.Count > 0; } }
+
+    private static string DirtyKey(int rowIndex, string colKey) {
+        return rowIndex.ToString() + ":" + colKey;
+    }
+
+    public bool IsDirty(int rowIndex, string colKey) {
+        return this.originalValues.ContainsKey(GridTransaction.DirtyKey(rowIndex, colKey));
+    }
+
+    public bool ApplyEdit(List<GridRow> rows, int rowIndex, string colKey, string newValue) {
+        if (rowIndex < 0 || rowIndex >= rows.Count) { return false; }
+        Func<int, string, string, string?>? valFn = this.Validator;
+        if (valFn != null) {
+            string? err = valFn(rowIndex, colKey, newValue);
+            if (err != null && err != "") {
+                this.LastValidationError = err;
+                return false;
+            }
+        }
+        this.LastValidationError = "";
+        string oldVal = rows[rowIndex].Get(colKey);
+        if (oldVal == newValue) { return true; }
+        string dk = GridTransaction.DirtyKey(rowIndex, colKey);
+        if (!this.originalValues.ContainsKey(dk)) {
+            this.originalValues[dk] = oldVal;
+        }
+        rows[rowIndex].Set(colKey, newValue);
+        this.undoStack.Add(new CellEditOp(rowIndex, colKey, oldVal, newValue));
+        this.redoStack.Clear();
+        return true;
+    }
+
+    public bool Undo(List<GridRow> rows) {
+        if (this.undoStack.Count == 0) { return false; }
+        int last = this.undoStack.Count - 1;
+        CellEditOp op = this.undoStack[last];
+        this.undoStack.RemoveAt(last);
+        if (op.RowIndex >= 0 && op.RowIndex < rows.Count) {
+            rows[op.RowIndex].Set(op.ColumnKey, op.OldValue);
+            string dk = GridTransaction.DirtyKey(op.RowIndex, op.ColumnKey);
+            if (this.originalValues.ContainsKey(dk) && this.originalValues[dk] == op.OldValue) {
+                this.originalValues.Remove(dk);
+            }
+        }
+        this.redoStack.Add(op);
+        return true;
+    }
+
+    public bool Redo(List<GridRow> rows) {
+        if (this.redoStack.Count == 0) { return false; }
+        int last = this.redoStack.Count - 1;
+        CellEditOp op = this.redoStack[last];
+        this.redoStack.RemoveAt(last);
+        if (op.RowIndex >= 0 && op.RowIndex < rows.Count) {
+            string dk = GridTransaction.DirtyKey(op.RowIndex, op.ColumnKey);
+            if (!this.originalValues.ContainsKey(dk)) {
+                this.originalValues[dk] = rows[op.RowIndex].Get(op.ColumnKey);
+            }
+            rows[op.RowIndex].Set(op.ColumnKey, op.NewValue);
+        }
+        this.undoStack.Add(op);
+        return true;
+    }
+
+    public void Commit() {
+        this.originalValues.Clear();
+        this.undoStack.Clear();
+        this.redoStack.Clear();
+        this.LastValidationError = "";
+    }
+
+    public void Rollback(List<GridRow> rows) {
+        while (this.undoStack.Count > 0) {
+            this.Undo(rows);
+        }
+        this.originalValues.Clear();
+        this.redoStack.Clear();
+        this.LastValidationError = "";
+    }
+}
