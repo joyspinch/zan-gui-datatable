@@ -66,20 +66,24 @@ public class FilterNode {
     }
 
     public bool Evaluate(GridRow row, Dictionary<string, GridColumn> colMap) {
+        return this.EvaluateWithModel(null, -1, row, colMap);
+    }
+
+    public bool EvaluateWithModel(GridModel? model, int rowIndex, GridRow row, Dictionary<string, GridColumn> colMap) {
         if (this.IsGroup) {
             if (this.Children.Count == 0) { return true; }
             if (this.MatchAll) {
                 for (int i = 0; i < this.Children.Count; i = i + 1) {
-                    if (!this.Children[i].Evaluate(row, colMap)) { return false; }
+                    if (!this.Children[i].EvaluateWithModel(model, rowIndex, row, colMap)) { return false; }
                 }
                 return true;
             }
             for (int i = 0; i < this.Children.Count; i = i + 1) {
-                if (this.Children[i].Evaluate(row, colMap)) { return true; }
+                if (this.Children[i].EvaluateWithModel(model, rowIndex, row, colMap)) { return true; }
             }
             return false;
         }
-        string cell = colMap.ContainsKey(this.ColumnKey) ? row.Resolve(colMap[this.ColumnKey]) : row.Get(this.ColumnKey);
+        string cell = GridQueryEngine.ResolveValue(model, rowIndex, row, colMap, this.ColumnKey);
         string lowCell = cell.ToLower();
         string lowVal = this.Value.ToLower();
 
@@ -116,33 +120,55 @@ public class FilterNode {
 public class SlicerSpec {
     public string ColumnKey = "";
     public List<string> SelectedValues = new List<string>();
+    public bool MatchNone = false;
 
     public SlicerSpec(string columnKey) {
         this.ColumnKey = columnKey != null ? columnKey : "";
     }
 
     public SlicerSpec Select(string val) {
+        this.MatchNone = false;
         if (!this.SelectedValues.Contains(val)) { this.SelectedValues.Add(val); }
         return this;
     }
 
     public void Clear() {
         this.SelectedValues.Clear();
+        this.MatchNone = false;
     }
 
     public bool Matches(GridRow row, Dictionary<string, GridColumn> colMap) {
+        return this.MatchesWithModel(null, -1, row, colMap);
+    }
+
+    public bool MatchesWithModel(GridModel? model, int rowIndex, GridRow row, Dictionary<string, GridColumn> colMap) {
+        if (this.MatchNone) { return false; }
         if (this.SelectedValues.Count == 0) { return true; }
-        string v = colMap.ContainsKey(this.ColumnKey) ? row.Resolve(colMap[this.ColumnKey]) : row.Get(this.ColumnKey);
+        string v = GridQueryEngine.ResolveValue(model, rowIndex, row, colMap, this.ColumnKey);
         return this.SelectedValues.Contains(v);
     }
 }
 
 // 查询执行管线：树形展开过滤 -> 快速搜索 -> FilterTree -> Slicer -> 多列排序 -> 分页切片。
 public static class GridQueryEngine {
+    internal static string ResolveValue(GridModel? model, int rowIndex, GridRow row, Dictionary<string, GridColumn> colMap, string colKey) {
+        if (model != null && rowIndex >= 0 && colMap.ContainsKey(colKey)) {
+            return model.EvaluateCell(rowIndex, colMap[colKey]);
+        }
+        return colMap.ContainsKey(colKey) ? row.Resolve(colMap[colKey]) : row.Get(colKey);
+    }
+
     public static List<int> Execute(List<GridRow> rows, List<GridColumn> cols,
                                     List<SortSpec> sorts, FilterNode? filterRoot,
                                     string quickSearch, List<SlicerSpec> slicers,
                                     int pageIndex, int pageSize, out int totalMatched) {
+        return GridQueryEngine.ExecuteWithModel(null, rows, cols, sorts, filterRoot, quickSearch, slicers, pageIndex, pageSize, out totalMatched);
+    }
+
+    public static List<int> ExecuteWithModel(GridModel? model, List<GridRow> rows, List<GridColumn> cols,
+                                             List<SortSpec> sorts, FilterNode? filterRoot,
+                                             string quickSearch, List<SlicerSpec> slicers,
+                                             int pageIndex, int pageSize, out int totalMatched) {
         Dictionary<string, GridColumn> colMap = new Dictionary<string, GridColumn>();
         for (int i = 0; i < cols.Count; i = i + 1) {
             colMap[cols[i].Key] = cols[i];
@@ -164,17 +190,18 @@ public static class GridQueryEngine {
         for (int i = 0; i < rows.Count; i = i + 1) {
             GridRow r = rows[i];
             if (GridQueryEngine.IsHiddenByTreeParent(r, collapsedIds, parentOf)) { continue; }
-            if (filterRoot != null && !filterRoot.Evaluate(r, colMap)) { continue; }
+            if (filterRoot != null && !filterRoot.EvaluateWithModel(model, i, r, colMap)) { continue; }
             bool slicerOk = true;
             for (int si = 0; si < slicers.Count; si = si + 1) {
-                if (!slicers[si].Matches(r, colMap)) { slicerOk = false; break; }
+                if (!slicers[si].MatchesWithModel(model, i, r, colMap)) { slicerOk = false; break; }
             }
             if (!slicerOk) { continue; }
             if (qLow != "") {
                 bool hit = false;
                 for (int ci = 0; ci < cols.Count; ci = ci + 1) {
                     if (!cols[ci].Visible) { continue; }
-                    if (r.Resolve(cols[ci]).ToLower().Contains(qLow)) { hit = true; break; }
+                    string cv = GridQueryEngine.ResolveValue(model, i, r, colMap, cols[ci].Key);
+                    if (cv.ToLower().Contains(qLow)) { hit = true; break; }
                 }
                 if (!hit) { continue; }
             }
@@ -186,7 +213,7 @@ public static class GridQueryEngine {
             int[] arr = new int[matched.Count];
             int[] tmp = new int[matched.Count];
             for (int i = 0; i < matched.Count; i = i + 1) { arr[i] = matched[i]; }
-            GridQueryEngine.MergeSort(arr, tmp, 0, arr.Length - 1, rows, colMap, sorts);
+            GridQueryEngine.MergeSort(arr, tmp, 0, arr.Length - 1, model, rows, colMap, sorts);
             for (int i = 0; i < arr.Length; i = i + 1) { matched[i] = arr[i]; }
         }
 
@@ -216,12 +243,12 @@ public static class GridQueryEngine {
         return false;
     }
 
-    private static int CompareRows(GridRow a, GridRow b, Dictionary<string, GridColumn> colMap, List<SortSpec> sorts) {
+    private static int CompareRows(GridModel? model, int idxA, int idxB, GridRow a, GridRow b, Dictionary<string, GridColumn> colMap, List<SortSpec> sorts) {
         for (int i = 0; i < sorts.Count; i = i + 1) {
             SortSpec sp = sorts[i];
             if (sp.Dir == SortDir.None) { continue; }
-            string sa = colMap.ContainsKey(sp.ColumnKey) ? a.Resolve(colMap[sp.ColumnKey]) : a.Get(sp.ColumnKey);
-            string sb = colMap.ContainsKey(sp.ColumnKey) ? b.Resolve(colMap[sp.ColumnKey]) : b.Get(sp.ColumnKey);
+            string sa = GridQueryEngine.ResolveValue(model, idxA, a, colMap, sp.ColumnKey);
+            string sb = GridQueryEngine.ResolveValue(model, idxB, b, colMap, sp.ColumnKey);
             int cmp = 0;
             double da = 0.0; double db = 0.0;
             if (GridRow.TryParseDouble(sa, out da) && GridRow.TryParseDouble(sb, out db)) {
@@ -236,14 +263,14 @@ public static class GridQueryEngine {
         return 0;
     }
 
-    private static void MergeSort(int[] arr, int[] tmp, int lo, int hi, List<GridRow> rows, Dictionary<string, GridColumn> colMap, List<SortSpec> sorts) {
+    private static void MergeSort(int[] arr, int[] tmp, int lo, int hi, GridModel? model, List<GridRow> rows, Dictionary<string, GridColumn> colMap, List<SortSpec> sorts) {
         if (lo >= hi) { return; }
         int mid = lo + (hi - lo) / 2;
-        GridQueryEngine.MergeSort(arr, tmp, lo, mid, rows, colMap, sorts);
-        GridQueryEngine.MergeSort(arr, tmp, mid + 1, hi, rows, colMap, sorts);
+        GridQueryEngine.MergeSort(arr, tmp, lo, mid, model, rows, colMap, sorts);
+        GridQueryEngine.MergeSort(arr, tmp, mid + 1, hi, model, rows, colMap, sorts);
         int i = lo; int j = mid + 1; int k = lo;
         while (i <= mid && j <= hi) {
-            if (GridQueryEngine.CompareRows(rows[arr[i]], rows[arr[j]], colMap, sorts) <= 0) {
+            if (GridQueryEngine.CompareRows(model, arr[i], arr[j], rows[arr[i]], rows[arr[j]], colMap, sorts) <= 0) {
                 tmp[k] = arr[i]; i = i + 1;
             } else {
                 tmp[k] = arr[j]; j = j + 1;

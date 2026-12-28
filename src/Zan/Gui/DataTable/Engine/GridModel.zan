@@ -273,11 +273,22 @@ public class GridModel {
         return new List<string>();
     }
 
-    public void SetColumnValueFilter(string colKey, List<string> values) {
+    public bool IsColumnValueFilterMatchNone(string colKey) {
+        for (int i = 0; i < this.Slicers.Count; i = i + 1) {
+            if (this.Slicers[i].ColumnKey == colKey && this.Slicers[i].MatchNone) { return true; }
+        }
+        return false;
+    }
+
+    public void SetColumnValueFilter(string colKey, List<string> values, bool matchNone = false) {
         for (int i = this.Slicers.Count - 1; i >= 0; i = i - 1) {
             if (this.Slicers[i].ColumnKey == colKey) { this.Slicers.RemoveAt(i); }
         }
-        if (values != null && values.Count > 0) {
+        if (matchNone) {
+            SlicerSpec sp = new SlicerSpec(colKey);
+            sp.MatchNone = true;
+            this.Slicers.Add(sp);
+        } else if (values != null && values.Count > 0) {
             SlicerSpec sp = new SlicerSpec(colKey);
             for (int i = 0; i < values.Count; i = i + 1) { sp.Select(values[i]); }
             this.Slicers.Add(sp);
@@ -287,11 +298,12 @@ public class GridModel {
     }
 
     public void ClearColumnValueFilter(string colKey) {
-        this.SetColumnValueFilter(colKey, new List<string>());
+        this.SetColumnValueFilter(colKey, new List<string>(), false);
     }
 
     public bool HasColumnFilter(string colKey) {
         if (this.GetColumnFilter(colKey) != "") { return true; }
+        if (this.IsColumnValueFilterMatchNone(colKey)) { return true; }
         return this.GetColumnValueFilter(colKey).Count > 0;
     }
 
@@ -299,7 +311,7 @@ public class GridModel {
         if (this.QuickSearch.Trim() != "") { return true; }
         if (this.ColumnFilters.Count > 0) { return true; }
         for (int i = 0; i < this.Slicers.Count; i = i + 1) {
-            if (this.Slicers[i].SelectedValues.Count > 0) { return true; }
+            if (this.Slicers[i].SelectedValues.Count > 0 || this.Slicers[i].MatchNone) { return true; }
         }
         return false;
     }
@@ -587,8 +599,8 @@ public class GridModel {
                 GridHierarchy.BuildTreeMetadata(this.Rows);
             }
             int total = 0;
-            this.VisibleIndices = GridQueryEngine.Execute(
-                this.Rows, this.Columns, this.Sorts, this.FilterRoot,
+            this.VisibleIndices = GridQueryEngine.ExecuteWithModel(
+                this, this.Rows, this.Columns, this.Sorts, this.FilterRoot,
                 this.QuickSearch, this.Slicers, this.PageIndex, this.PageSize, out total);
             if (this.TreeMode) {
                 this.VisibleIndices = GridHierarchy.FilterCollapsedTree(this.Rows, this.VisibleIndices);

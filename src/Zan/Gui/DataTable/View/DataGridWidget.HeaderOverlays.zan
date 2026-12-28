@@ -29,6 +29,7 @@ public partial class DataGridWidget {
     private int filterPopupY = 0;
     private string filterPopupSearch = "";
     private int filterPopupScroll = 0;
+    private int filterPopupHoverIdx = -1;
     private List<string> filterPopupAllValues = new List<string>();
     private List<string> filterPopupChecked = new List<string>();
 
@@ -38,6 +39,7 @@ public partial class DataGridWidget {
     private int chooserY = 0;
     private string chooserSearch = "";
     private int chooserScroll = 0;
+    private int chooserHoverIdx = -1;
 
     internal int GroupPanelHeightPx(int scale) {
         return this.ShowGroupPanel ? this.S(this.GroupPanelHeight, scale) : 0;
@@ -52,16 +54,21 @@ public partial class DataGridWidget {
     }
 
     public void OpenFilterPopup(string colKey, int anchorX, int anchorY) {
+        if (this.FilterPopupOpen && this.FilterPopupColKey == colKey) {
+            this.CloseFilterPopup();
+            return;
+        }
         this.ContextMenuOpen = false;
         this.ColumnChooserOpen = false;
         this.FilterPopupOpen = true;
         this.FilterPopupColKey = colKey;
         this.filterPopupSearch = "";
         this.filterPopupScroll = 0;
+        this.filterPopupHoverIdx = -1;
 
         int s = this.lastScale > 0 ? this.lastScale : 100;
-        int popW = this.S(232, s);
-        int popH = this.S(296, s);
+        int popW = this.S(248, s);
+        int popH = this.S(324, s);
         this.filterPopupX = anchorX;
         if (this.filterPopupX + popW > this.lastViewportW - 4) {
             this.filterPopupX = this.lastViewportW - popW - 4;
@@ -85,12 +92,16 @@ public partial class DataGridWidget {
             }
         }
         this.filterPopupChecked.Clear();
-        List<string> cur = this.Model.GetColumnValueFilter(colKey);
-        if (cur.Count > 0) {
-            for (int i = 0; i < cur.Count; i = i + 1) { this.filterPopupChecked.Add(cur[i]); }
+        if (this.Model.IsColumnValueFilterMatchNone(colKey)) {
+            // 保持空选状态
         } else {
-            for (int i = 0; i < this.filterPopupAllValues.Count; i = i + 1) {
-                this.filterPopupChecked.Add(this.filterPopupAllValues[i]);
+            List<string> cur = this.Model.GetColumnValueFilter(colKey);
+            if (cur.Count > 0) {
+                for (int i = 0; i < cur.Count; i = i + 1) { this.filterPopupChecked.Add(cur[i]); }
+            } else {
+                for (int i = 0; i < this.filterPopupAllValues.Count; i = i + 1) {
+                    this.filterPopupChecked.Add(this.filterPopupAllValues[i]);
+                }
             }
         }
     }
@@ -99,6 +110,7 @@ public partial class DataGridWidget {
         this.FilterPopupOpen = false;
         this.FilterPopupColKey = "";
         this.filterPopupSearch = "";
+        this.filterPopupHoverIdx = -1;
     }
 
     public void OpenColumnChooser() {
@@ -253,8 +265,9 @@ public partial class DataGridWidget {
                 }
             }
             List<string> vf = this.Model.GetColumnValueFilter(col.Key);
-            if (vf.Count > 0) {
-                string lbl = col.Title + ": 已选" + vf.Count.ToString() + "项";
+            bool isNone = this.Model.IsColumnValueFilterMatchNone(col.Key);
+            if (vf.Count > 0 || isNone) {
+                string lbl = col.Title + ": 已选" + (isNone ? "0" : vf.Count.ToString()) + "项";
                 int cw = this.S(lbl.Length * 10 + 34, s);
                 if (cw > this.S(190, s)) { cw = this.S(190, s); }
                 if (cx + cw < clrX - 4) {
@@ -308,8 +321,9 @@ public partial class DataGridWidget {
                 cx = cx + cw + this.S(6, s);
             }
             List<string> vf = this.Model.GetColumnValueFilter(col.Key);
-            if (vf.Count > 0) {
-                string lbl = col.Title + ": 已选" + vf.Count.ToString() + "项";
+            bool isNone = this.Model.IsColumnValueFilterMatchNone(col.Key);
+            if (vf.Count > 0 || isNone) {
+                string lbl = col.Title + ": 已选" + (isNone ? "0" : vf.Count.ToString()) + "项";
                 int cw = this.S(lbl.Length * 10 + 34, s);
                 if (cw > this.S(190, s)) { cw = this.S(190, s); }
                 if (localX >= cx && localX <= cx + cw) {
@@ -323,13 +337,47 @@ public partial class DataGridWidget {
         return true;
     }
 
+    internal void HandleFilterPopupMouseMove(int localX, int localY, int s) {
+        int px = this.filterPopupX;
+        int py = this.filterPopupY;
+        int pw = this.S(248, s);
+        int listY = py + this.S(94, s);
+        int itemH = this.S(24, s);
+        int maxVis = 7;
+        if (localX >= px + this.S(6, s) && localX <= px + pw - this.S(14, s) && localY >= listY && localY < listY + maxVis * itemH) {
+            int vi = (localY - listY) / itemH;
+            List<string> vals = this.FilteredPopupValues();
+            int idx = this.filterPopupScroll + vi;
+            this.filterPopupHoverIdx = (idx >= 0 && idx < vals.Count) ? vi : -1;
+        } else {
+            this.filterPopupHoverIdx = -1;
+        }
+    }
+
+    internal void HandleColumnChooserMouseMove(int localX, int localY, int s) {
+        int px = this.chooserX;
+        int py = this.chooserY;
+        int pw = this.S(244, s);
+        int listY = py + this.S(66, s);
+        int itemH = this.S(26, s);
+        int maxVis = 8;
+        if (localX >= px + this.S(6, s) && localX <= px + pw - this.S(6, s) && localY >= listY && localY < listY + maxVis * itemH) {
+            int vi = (localY - listY) / itemH;
+            List<int> colIdxs = this.FilteredChooserCols();
+            int idx = this.chooserScroll + vi;
+            this.chooserHoverIdx = (idx >= 0 && idx < colIdxs.Count) ? vi : -1;
+        } else {
+            this.chooserHoverIdx = -1;
+        }
+    }
+
     // ==================== 3. Excel 风格列值筛选弹窗 ====================
     internal void PaintFilterPopup(PaintContext ctx, Theme theme, int baseX, int baseY, int fs, int fsSmall, int s) {
         int px = baseX + this.filterPopupX;
         int py = baseY + this.filterPopupY;
-        int pw = this.S(232, s);
-        int ph = this.S(296, s);
-        int pad = this.S(8, s);
+        int pw = this.S(248, s);
+        int ph = this.S(324, s);
+        int pad = this.S(10, s);
 
         ctx.DropShadow(px, py, pw, ph, this.S(8, s), this.S(14, s), this.S(4, s), unchecked((int)0x55000000));
         ctx.FillRoundRect(px, py, pw, ph, this.S(8, s), theme.Surface);
@@ -337,52 +385,74 @@ public partial class DataGridWidget {
 
         GridColumn? col = this.Model.GetColumn(this.FilterPopupColKey);
         string title = "筛选：" + (col != null ? col.Title : this.FilterPopupColKey);
-        ctx.DrawText(px + pad, py + pad, pw - pad * 2, this.S(20, s), title, theme.Text, fs, true, false);
+        ctx.DrawText(px + pad, py + this.S(8, s), pw - pad * 2 - this.S(22, s), this.S(20, s), title, theme.Text, fs, true, false);
+        ctx.DrawText(px + pw - pad - this.S(18, s), py + this.S(8, s), this.S(18, s), this.S(20, s), "×", theme.Muted, fs, true, true);
 
         // 搜索框
-        int sy = py + this.S(32, s);
+        int sy = py + this.S(34, s);
         int sh = this.S(26, s);
         ctx.FillRoundRect(px + pad, sy, pw - pad * 2, sh, this.S(4, s), theme.Bg);
         ctx.BorderRoundRect(px + pad, sy, pw - pad * 2, sh, this.S(4, s), theme.Accent);
-        string sDisp = this.filterPopupSearch != "" ? (this.filterPopupSearch + "|") : "搜索可选值...";
+        string sDisp = this.filterPopupSearch != "" ? (this.filterPopupSearch + "|") : "输入关键字筛选候选值...";
         ctx.DrawText(px + pad + this.S(6, s), sy + this.S(3, s), pw - pad * 2 - this.S(12, s), sh - this.S(6, s),
             sDisp, this.filterPopupSearch != "" ? theme.Text : theme.Muted, fsSmall, false, false);
 
-        // 全选 / 清空 快捷条
-        int ay = py + this.S(64, s);
+        // 全选 / 清空 + 已选计数
+        int ay = py + this.S(66, s);
         int ah = this.S(22, s);
-        ctx.DrawText(px + pad, ay, this.S(48, s), ah, "全选", theme.Accent, fsSmall, true, false);
-        ctx.DrawText(px + pad + this.S(54, s), ay, this.S(48, s), ah, "清空", theme.Muted, fsSmall, true, false);
-        ctx.DrawLine(px + 1, ay + ah, px + pw - 1, ay + ah, 1, theme.SurfaceBorder);
+        ctx.DrawText(px + pad, ay, this.S(40, s), ah, "全选", theme.Accent, fsSmall, true, false);
+        ctx.DrawText(px + pad + this.S(44, s), ay, this.S(40, s), ah, "清空", theme.Muted, fsSmall, true, false);
+        string cntLbl = "已选 " + this.filterPopupChecked.Count.ToString() + "/" + this.filterPopupAllValues.Count.ToString();
+        ctx.DrawText(px + pw - pad - this.S(92, s), ay, this.S(92, s), ah, cntLbl, theme.Muted, fsSmall, false, true);
+        ctx.DrawLine(px + 1, py + this.S(90, s), px + pw - 1, py + this.S(90, s), 1, theme.SurfaceBorder);
 
-        // 可滚动候选项列表
+        // 可滚动候选项列表（带裁剪、悬停高亮与右侧滚动条）
         List<string> vals = this.FilteredPopupValues();
-        int listY = ay + ah + this.S(4, s);
+        int listY = py + this.S(94, s);
         int itemH = this.S(24, s);
-        int maxVis = 6;
+        int maxVis = 7;
         int listH = maxVis * itemH;
         if (this.filterPopupScroll > vals.Count - maxVis) { this.filterPopupScroll = vals.Count - maxVis; }
         if (this.filterPopupScroll < 0) { this.filterPopupScroll = 0; }
-        int box = this.S(13, s);
-        for (int vi = 0; vi < maxVis && this.filterPopupScroll + vi < vals.Count; vi = vi + 1) {
-            string v = vals[this.filterPopupScroll + vi];
-            bool chk = this.filterPopupChecked.Contains(v);
-            int iy = listY + vi * itemH;
-            int bx = px + pad;
-            int by = iy + (itemH - box) / 2;
-            ctx.FillRoundRect(bx, by, box, box, this.S(3, s), chk ? theme.Accent : theme.Bg);
-            ctx.BorderRoundRect(bx, by, box, box, this.S(3, s), chk ? theme.Accent : theme.SurfaceBorder);
-            if (chk) { ctx.DrawText(bx, by - 1, box, box, "✓", theme.Bg, fsSmall, true, true); }
-            string lbl = v != "" ? v : "(空白)";
-            ctx.DrawText(bx + box + this.S(8, s), iy + this.S(3, s), pw - pad * 2 - box - this.S(10, s), itemH - this.S(4, s), lbl, theme.Text, fsSmall, false, false);
+        ctx.SetClip(px + 2, listY, pw - 4, listH);
+        if (vals.Count == 0) {
+            ctx.DrawText(px + pad, listY + this.S(48, s), pw - pad * 2, this.S(24, s), "无匹配项", theme.Muted, fsSmall, false, true);
+        } else {
+            int box = this.S(13, s);
+            int sbSpace = vals.Count > maxVis ? this.S(10, s) : 0;
+            for (int vi = 0; vi < maxVis && this.filterPopupScroll + vi < vals.Count; vi = vi + 1) {
+                string v = vals[this.filterPopupScroll + vi];
+                bool chk = this.filterPopupChecked.Contains(v);
+                int iy = listY + vi * itemH;
+                if (vi == this.filterPopupHoverIdx) {
+                    ctx.FillRoundRect(px + this.S(4, s), iy, pw - this.S(8, s) - sbSpace, itemH, this.S(4, s), theme.RowHover);
+                }
+                int bx = px + pad;
+                int by = iy + (itemH - box) / 2;
+                ctx.FillRoundRect(bx, by, box, box, this.S(3, s), chk ? theme.Accent : theme.Bg);
+                ctx.BorderRoundRect(bx, by, box, box, this.S(3, s), chk ? theme.Accent : theme.SurfaceBorder);
+                if (chk) { ctx.DrawText(bx, by - 1, box, box, "✓", theme.Bg, fsSmall, true, true); }
+                string disp = v != "" ? (col != null ? GridRow.FormatCell(v, col) : v) : "(空白)";
+                ctx.DrawText(bx + box + this.S(8, s), iy + this.S(3, s), pw - pad * 2 - box - this.S(10, s) - sbSpace, itemH - this.S(4, s), disp, theme.Text, fsSmall, false, false);
+            }
+            if (vals.Count > maxVis) {
+                int sbW = this.S(5, s);
+                int sbX = px + pw - sbW - this.S(4, s);
+                int thumbH = listH * maxVis / vals.Count;
+                if (thumbH < this.S(18, s)) { thumbH = this.S(18, s); }
+                int maxSc = vals.Count - maxVis;
+                int thumbY = listY + (maxSc > 0 ? (listH - thumbH) * this.filterPopupScroll / maxSc : 0);
+                ctx.FillRoundRect(sbX, thumbY, sbW, thumbH, sbW / 2, theme.Muted);
+            }
         }
+        ctx.ResetClip();
 
         // 底部按钮区
-        int fy = py + ph - this.S(36, s);
+        int fy = py + ph - this.S(44, s);
         ctx.DrawLine(px + 1, fy, px + pw - 1, fy, 1, theme.SurfaceBorder);
         int bw = (pw - pad * 3) / 2;
-        int bh = this.S(24, s);
-        int by2 = fy + this.S(6, s);
+        int bh = this.S(26, s);
+        int by2 = fy + this.S(9, s);
         ctx.FillRoundRect(px + pad, by2, bw, bh, this.S(4, s), theme.Accent);
         ctx.DrawText(px + pad, by2 + this.S(2, s), bw, bh - this.S(4, s), "确定应用", theme.Bg, fsSmall, true, true);
         ctx.FillRoundRect(px + pad * 2 + bw, by2, bw, bh, this.S(4, s), theme.Bg);
@@ -394,29 +464,34 @@ public partial class DataGridWidget {
         if (!this.FilterPopupOpen) { return false; }
         int px = this.filterPopupX;
         int py = this.filterPopupY;
-        int pw = this.S(232, s);
-        int ph = this.S(296, s);
+        int pw = this.S(248, s);
+        int ph = this.S(324, s);
         if (localX < px || localX > px + pw || localY < py || localY > py + ph) {
             this.CloseFilterPopup();
             return true;
         }
-        int pad = this.S(8, s);
-        int ay = py + this.S(64, s);
+        int pad = this.S(10, s);
+        // 右上角 × 关闭按钮
+        if (localY < py + this.S(30, s) && localX >= px + pw - pad - this.S(24, s)) {
+            this.CloseFilterPopup();
+            return true;
+        }
+        int ay = py + this.S(66, s);
         int ah = this.S(22, s);
         if (localY >= ay && localY < ay + ah) {
             List<string> vals = this.FilteredPopupValues();
-            if (localX < px + pad + this.S(50, s)) {
+            if (localX < px + pad + this.S(44, s)) {
                 for (int i = 0; i < vals.Count; i = i + 1) {
                     if (!this.filterPopupChecked.Contains(vals[i])) { this.filterPopupChecked.Add(vals[i]); }
                 }
-            } else if (localX < px + pad + this.S(110, s)) {
+            } else if (localX < px + pad + this.S(92, s)) {
                 this.filterPopupChecked.Clear();
             }
             return true;
         }
-        int listY = ay + ah + this.S(4, s);
+        int listY = py + this.S(94, s);
         int itemH = this.S(24, s);
-        int maxVis = 6;
+        int maxVis = 7;
         if (localY >= listY && localY < listY + maxVis * itemH) {
             int idx = this.filterPopupScroll + (localY - listY) / itemH;
             List<string> vals = this.FilteredPopupValues();
@@ -428,14 +503,16 @@ public partial class DataGridWidget {
             }
             return true;
         }
-        int fy = py + ph - this.S(36, s);
+        int fy = py + ph - this.S(44, s);
         if (localY >= fy) {
             int bw = (pw - pad * 3) / 2;
             if (localX < px + pad + bw) {
-                if (this.filterPopupChecked.Count >= this.filterPopupAllValues.Count) {
+                if (this.filterPopupChecked.Count == 0 && this.filterPopupAllValues.Count > 0) {
+                    this.Model.SetColumnValueFilter(this.FilterPopupColKey, this.filterPopupChecked, true);
+                } else if (this.filterPopupChecked.Count >= this.filterPopupAllValues.Count) {
                     this.Model.ClearColumnValueFilter(this.FilterPopupColKey);
                 } else {
-                    this.Model.SetColumnValueFilter(this.FilterPopupColKey, this.filterPopupChecked);
+                    this.Model.SetColumnValueFilter(this.FilterPopupColKey, this.filterPopupChecked, false);
                 }
                 this.ScrollY = 0;
             } else {

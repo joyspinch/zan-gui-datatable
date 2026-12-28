@@ -472,8 +472,8 @@ public partial class DataGridWidget : CustomWidget {
         int detH = this.S(this.DetailHeight, s);
 
         if (this.ContextMenuOpen) {
-            int menuW = this.S(164, s);
-            int itemH = this.S(26, s);
+            int menuW = this.S(172, s);
+            int itemH = this.S(22, s);
             int pad = this.S(4, s);
             if (localX >= this.ctxMenuX && localX <= this.ctxMenuX + menuW && localY >= this.ctxMenuY + pad) {
                 int idx = (localY - this.ctxMenuY - pad) / itemH;
@@ -482,6 +482,18 @@ public partial class DataGridWidget : CustomWidget {
             } else {
                 this.ctxHoverIdx = -1;
             }
+            return;
+        }
+        if (this.FilterPopupOpen) {
+            this.HandleFilterPopupMouseMove(localX, localY, s);
+            this.HoverDisplayRow = -1;
+            this.hoverHeaderColKey = "";
+            return;
+        }
+        if (this.ColumnChooserOpen) {
+            this.HandleColumnChooserMouseMove(localX, localY, s);
+            this.HoverDisplayRow = -1;
+            this.hoverHeaderColKey = "";
             return;
         }
 
@@ -627,8 +639,8 @@ public partial class DataGridWidget : CustomWidget {
         // 点击已打开的右键菜单项
         if (this.ContextMenuOpen) {
             List<string> labels = this.GetContextMenuLabels();
-            int menuW = this.S(164, s);
-            int itemH = this.S(26, s);
+            int menuW = this.S(172, s);
+            int itemH = this.S(22, s);
             int pad = this.S(4, s);
             int menuH = labels.Count * itemH + pad * 2;
             if (localX >= this.ctxMenuX && localX <= this.ctxMenuX + menuW
@@ -659,8 +671,10 @@ public partial class DataGridWidget : CustomWidget {
         int detH = this.S(this.DetailHeight, s);
         int sbW = this.ScrollbarWidthPx(s);
 
-        // 右键菜单触发
-        if (button == 2) {
+        // 右键菜单触发（Zan.Gui 派发右键为 button=1，同时兼容 button=2）
+        if (button == 1 || button == 2) {
+            this.FilterPopupOpen = false;
+            this.ColumnChooserOpen = false;
             int colX; bool onEdge;
             GridColumn? col = this.HitTestColumn(localX, widthPx, s, out colX, out onEdge);
             this.ctxColKey = col != null ? col.Key : "";
@@ -675,11 +689,13 @@ public partial class DataGridWidget : CustomWidget {
                     this.ctxVisRow = this.FindVisibleRowIndex(this.ctxRowIndex);
                 }
             }
-            int menuW = this.S(168, s);
-            int menuH = this.GetContextMenuLabels().Count * this.S(26, s) + this.S(12, s);
-            this.ctxMenuX = localX + menuW > widthPx ? (widthPx - menuW - 4) : localX;
+            int menuW = this.S(172, s);
+            int itemH = this.S(22, s);
+            int pad = this.S(4, s);
+            int menuH = this.GetContextMenuLabels().Count * itemH + pad * 2;
+            this.ctxMenuX = localX + menuW > widthPx - 4 ? (widthPx - menuW - 4) : localX;
             if (this.ctxMenuX < 4) { this.ctxMenuX = 4; }
-            this.ctxMenuY = localY + menuH > heightPx ? (heightPx - menuH - 4) : localY;
+            this.ctxMenuY = localY + menuH > heightPx - 4 ? (heightPx - menuH - 4) : localY;
             if (this.ctxMenuY < 4) { this.ctxMenuY = 4; }
             this.ctxHoverIdx = -1;
             this.ContextMenuOpen = true;
@@ -1429,20 +1445,23 @@ public partial class DataGridWidget : CustomWidget {
         List<string> labels = this.GetContextMenuLabels();
         int mx = baseX + this.ctxMenuX;
         int my = baseY + this.ctxMenuY;
-        int mw = this.S(164, s);
-        int itemH = this.S(26, s);
+        int mw = this.S(172, s);
+        int itemH = this.S(22, s);
         int pad = this.S(4, s);
         int mh = labels.Count * itemH + pad * 2;
+        int fsMenu = this.S(11, s);
         ctx.DropShadow(mx, my, mw, mh, this.S(6, s), this.S(12, s), this.S(4, s), unchecked((int)0x55000000));
         ctx.FillRoundRect(mx, my, mw, mh, this.S(6, s), theme.Surface);
         ctx.BorderRoundRect(mx, my, mw, mh, this.S(6, s), theme.SurfaceBorder);
+        ctx.SetClip(mx + 1, my + 1, mw - 2, mh - 2);
         for (int i = 0; i < labels.Count; i = i + 1) {
             int iy = my + pad + i * itemH;
             if (i == this.ctxHoverIdx) {
                 ctx.FillRoundRect(mx + pad, iy, mw - pad * 2, itemH, this.S(4, s), theme.RowHover);
             }
-            ctx.DrawText(mx + this.S(10, s), iy + this.S(4, s), mw - this.S(20, s), itemH - this.S(6, s), labels[i], theme.Text, fs, false, false);
+            ctx.DrawText(mx + this.S(10, s), iy + this.S(2, s), mw - this.S(20, s), itemH - this.S(4, s), labels[i], theme.Text, fsMenu, false, false);
         }
+        ctx.ResetClip();
     }
 
     private void PaintSparkline(PaintContext ctx, int x, int y, int w, int h, string csvVals, int color, int s) {
