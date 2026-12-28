@@ -23,7 +23,7 @@ internal class DisplayRowItem {
     }
 }
 
-// 高性能虚拟化企业数据表格控件（Zan.Gui v2 CustomWidget 实现）：
+// 高性能虚拟化企业数据表格控件（Zan.Gui CustomWidget 实现）：
 // 完整 HiDPI 自适应缩放、行勾选列、自动行号列、多级分组表头、表头行内筛选行、
 // 左/右冻结列、可拖拽垂直/水平滚动条、O(viewport) 百万级虚拟滚动、列宽拖拽/双击自适应/拖拽换序、
 // 条件格式(高亮/DataBar/热力色阶/色点)、进度条/Sparkline/复选框/下拉列、公式实时求值、

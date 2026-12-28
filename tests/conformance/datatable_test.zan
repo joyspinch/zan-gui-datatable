@@ -6,7 +6,7 @@ using Zan.Gui.DataTable.Engine;
 using Zan.Gui.DataTable.View;
 using Zan.Gui.DataTable.Adapters;
 
-namespace DataTableV2Test;
+namespace DataTableTest;
 
 public static class Program {
     public static int Main() {
@@ -257,7 +257,7 @@ public static class Program {
             return 1;
         }
 
-        Console.WriteLine("PASS datatable_v2_full (14 domains verified, rows=10000, richCmds="
+        Console.WriteLine("PASS datatable_full (14 domains verified, rows=10000, richCmds="
             + richCtx.CommandCount.ToString() + ", virtualDrawCmds=" + ctx.CommandCount.ToString() + ")");
         return 0;
     }
