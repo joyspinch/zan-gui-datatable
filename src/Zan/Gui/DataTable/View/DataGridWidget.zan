@@ -1372,9 +1372,11 @@ public partial class DataGridWidget : CustomWidget {
         }
         ctx.ResetClip();
 
-        // 6) 垂直滚动条
+        // 6) 垂直滚动条（柔和半透明细条）
         int sbX = x + usableW;
-        ctx.FillRect(sbX, bodyY, sbW - 1, bodyH, theme.Bg);
+        int sbThumbCol = DataGridWidget.WithAlpha(theme.Muted, 115);
+        int sbTrackCol = DataGridWidget.WithAlpha(theme.Muted, 24);
+        ctx.FillRect(sbX, bodyY, sbW - 1, bodyH, sbTrackCol);
         ctx.DrawLine(sbX, y, sbX, y + h - statusH, 1, containerBorder);
         if (this.totalContentHeight > bodyH && bodyH > 16) {
             int thumbH = (int)((long)bodyH * (long)bodyH / (long)this.totalContentHeight);
@@ -1384,20 +1386,23 @@ public partial class DataGridWidget : CustomWidget {
             int trackRange = bodyH - thumbH;
             int thumbY = bodyY + (maxScrollY > 0 ? (int)((long)trackRange * (long)this.ScrollY / (long)maxScrollY) : 0);
             int pad = this.S(2, s);
-            ctx.FillRoundRect(sbX + pad, thumbY + pad, sbW - pad * 2 - 1, thumbH - pad * 2, (sbW - pad * 2) / 2, theme.Muted);
+            int thumbW = sbW - pad * 2 - 1;
+            if (thumbW < this.S(4, s)) { thumbW = this.S(4, s); }
+            ctx.FillRoundRect(sbX + pad, thumbY + pad, thumbW, thumbH - pad * 2, thumbW / 2, sbThumbCol);
         }
 
-        // 7) 水平滚动条（中间区超宽时自动显现）
+        // 7) 水平滚动条（中间区超宽时自动显现，细半透明滑块）
         if (maxScrollX > 0 && centerClipW > 32) {
-            int hBarH = this.S(7, s);
+            int hBarH = this.S(5, s);
             int hBarY = bodyY + bodyH - hBarH - this.S(2, s);
+            ctx.FillRoundRect(centerClipX + this.S(2, s), hBarY, centerClipW - this.S(4, s), hBarH, hBarH / 2, sbTrackCol);
             int thumbW = (int)((long)centerClipW * (long)centerClipW / (long)centerW);
             int minThumbW = this.S(28, s);
             if (thumbW < minThumbW) { thumbW = minThumbW; }
             if (thumbW > centerClipW) { thumbW = centerClipW; }
             int trackW = centerClipW - thumbW;
             int thumbX = centerClipX + (int)((long)trackW * (long)this.ScrollX / (long)maxScrollX);
-            ctx.FillRoundRect(thumbX, hBarY, thumbW, hBarH, hBarH / 2, theme.Muted);
+            ctx.FillRoundRect(thumbX, hBarY, thumbW, hBarH, hBarH / 2, sbThumbCol);
         }
 
         // 8) 汇总行顶边线
@@ -1732,10 +1737,10 @@ public partial class DataGridWidget : CustomWidget {
             int sortOrdW = sortOrdStr != "" ? (ctx.MeasureText(sortOrdStr, fsSmall, true) + this.S(2, s)) : 0;
             int sortW = sd != SortDir.None ? (sortIco + this.S(4, s) + sortOrdW) : 0;
             int estTitleW = ctx.MeasureText(hText, fs, true);
-            bool showFunnel = cw > this.S(48, s)
-                && (hasF || isHdrHover || funnelPopupActive || (estTitleW + colPadL + sortW + this.S(22, s) <= cw));
+            bool showFunnel = cw > this.S(60, s)
+                && (hasF || isHdrHover || funnelPopupActive || (estTitleW + colPadL + sortW + this.S(28, s) <= cw));
             int funnelW = showFunnel ? this.S(20, s) : 0;
-            int colPadR = showFunnel ? (funnelW + this.S(2, s)) : colPadL;
+            int colPadR = showFunnel ? (funnelW + this.S(4, s)) : colPadL;
             bool centered = col.Align == ColumnAlign.Center;
             bool rightAligned = col.Align == ColumnAlign.Right;
             bool hdrCentered = col.HeaderAlignment == ColumnAlign.Center;
@@ -1755,12 +1760,22 @@ public partial class DataGridWidget : CustomWidget {
                 ctx.DrawText(cx + colPadL, y + this.S(3, s) + halfH, textW, halfH, l2, hdrFg, fsSmall, true, hdrCentered);
             } else {
                 int hx = cx + colPadL;
-                if (hdrRight && textW > 0) {
-                    if (estTitleW < textW) { hx = cx + colPadL + (textW - estTitleW); }
+                string drawTitle = hText;
+                if (textW > 0 && estTitleW > textW && drawTitle.Length > 1) {
+                    while (drawTitle.Length > 1 && ctx.MeasureText(drawTitle + "…", fs, true) > textW) {
+                        drawTitle = drawTitle.Substring(0, drawTitle.Length - 1);
+                    }
+                    drawTitle = drawTitle + "…";
                 }
-                ctx.DrawText(hx, y + this.S(6, s), cx + colPadL + textW - hx, hdrH - this.S(12, s), hText, hdrFg, fs, true, hdrCentered);
-                if (!hdrCentered && !hdrRight && estTitleW < textW) {
-                    sortIconX = hx + estTitleW + this.S(4, s);
+                int drawTitleW = ctx.MeasureText(drawTitle, fs, true);
+                if (hdrRight && textW > 0 && drawTitleW < textW) {
+                    hx = cx + colPadL + (textW - drawTitleW);
+                }
+                if (textW > 0) {
+                    ctx.DrawText(hx, y + this.S(6, s), cx + colPadL + textW - hx, hdrH - this.S(12, s), drawTitle, hdrFg, fs, true, hdrCentered);
+                }
+                if (!hdrCentered && !hdrRight && drawTitleW < textW) {
+                    sortIconX = hx + drawTitleW + this.S(4, s);
                 }
             }
             if (sd != SortDir.None && cw > this.S(36, s)) {
