@@ -1,0 +1,421 @@
+using System;
+using System.Collections.Generic;
+using Zan.Gui;
+using Zan.Gui.Native;
+using Zan.Gui.DataTable.Engine;
+
+namespace Zan.Gui.DataTable.View;
+
+// DataGridWidget 系统剪贴板、Excel 级全键盘导航、焦点自动滚屏与 Ctrl+F 表内查找高亮
+public partial class DataGridWidget {
+    // Ctrl+F 表内查找状态
+    public bool FindBarOpen = false;
+    public string FindQuery = "";
+    private List<int> findMatchVisRows = new List<int>();
+    private List<int> findMatchColIdxs = new List<int>();
+    private int findCurrentIdx = -1;
+    private int findCacheVersion = -1;
+    private string findCacheQuery = "";
+
+    // ==================== 1. 系统剪贴板（互通 Excel / 外部应用 + 无头兜底） ====================
+    public string CopySelection(bool withHeaders = false) {
+        string tsv = withHeaders ? this.Model.CopySelectionToTsvWithHeaders() : this.Model.CopySelectionToTsv();
+        this.InternalClipboard = tsv;
+        if (tsv != "") {
+            try { PlatformHost.SetClipboardText(tsv); }
+            catch (Exception) { }
+        }
+        Action<string>? cb = this.OnCopyTsv;
+        if (cb != null) { cb(tsv); }
+        return tsv;
+    }
+
+    public int CutSelection() {
+        this.CopySelection(false);
+        return this.Model.ClearSelectionCells();
+    }
+
+    public int PasteSelection(int targetVisRow = -1, int targetColIdx = -1) {
+        string clip = "";
+        try { clip = PlatformHost.GetClipboardText(); }
+        catch (Exception) { clip = ""; }
+        if (clip == null || clip == "") { clip = this.InternalClipboard; }
+        if (clip == null || clip == "") { return 0; }
+        this.InternalClipboard = clip;
+        int vr = targetVisRow >= 0 ? targetVisRow : (this.Model.ActiveRange.IsValid() ? this.Model.ActiveRange.MinRow() : 0);
+        int ci = targetColIdx >= 0 ? targetColIdx : (this.Model.ActiveRange.IsValid() ? this.Model.ActiveRange.MinCol() : 0);
+        return this.Model.PasteTsvAt(vr, ci, clip);
+    }
+
+    // ==================== 2. 焦点单元格自动滚屏（垂直 + 水平） ====================
+    public void EnsureCellVisible(int visRow, int colIdx) {
+        int s = this.lastScale > 0 ? this.lastScale : 100;
+        int rowH = this.S(this.RowHeight, s);
+        int detH = this.S(this.DetailHeight, s);
+        this.RebuildDisplayItems(rowH, detH);
+        int hdrH = this.EffectiveHeaderHeight(s);
+        int ftrH = this.TotalFooterHeightPx(s);
+        int bodyH = this.lastViewportH - hdrH - ftrH;
+        if (bodyH < rowH) { bodyH = rowH; }
+
+        if (visRow >= 0 && visRow < this.Model.VisibleIndices.Count) {
+            int targetRowIdx = this.Model.VisibleIndices[visRow];
+            for (int di = 0; di < this.displayItems.Count; di = di + 1) {
+                DisplayRowItem it = this.displayItems[di];
+                if (it.Kind == 0 && it.RowIndex == targetRowIdx) {
+                    if (it.TopY < this.ScrollY) {
+                        this.ScrollY = it.TopY;
+                    } else if (it.TopY + it.Height > this.ScrollY + bodyH) {
+                        this.ScrollY = it.TopY + it.Height - bodyH;
+                    }
+                    int maxY = this.totalContentHeight - bodyH;
+                    if (maxY < 0) { maxY = 0; }
+                    if (this.ScrollY < 0) { this.ScrollY = 0; }
+                    if (this.ScrollY > maxY) { this.ScrollY = maxY; }
+                    break;
+                }
+            }
+        }
+
+        if (colIdx >= 0 && colIdx < this.Model.Columns.Count) {
+            GridColumn col = this.Model.Columns[colIdx];
+            if (col.Visible && col.Pinned == PinMode.None) {
+                int leftW; int centerW; int rightW;
+                List<GridColumn> cols = this.GetOrderedColumns(s, out leftW, out centerW, out rightW);
+                int gutterW = this.GutterWidthPx(s);
+                int sbW = this.ScrollbarWidthPx(s);
+                int viewCenterW = this.lastViewportW - sbW - gutterW - leftW - rightW;
+                if (viewCenterW > 0 && centerW > viewCenterW) {
+                    int cx = 0;
+                    for (int i = 0; i < cols.Count; i = i + 1) {
+                        if (cols[i].Pinned != PinMode.None) { continue; }
+                        int cw = this.S(cols[i].Width, s);
+                        if (cols[i].Key == col.Key) {
+                            if (cx < this.ScrollX) { this.ScrollX = cx; }
+                            else if (cx + cw > this.ScrollX + viewCenterW) { this.ScrollX = cx + cw - viewCenterW; }
+                            int maxX = centerW - viewCenterW;
+                            if (maxX < 0) { maxX = 0; }
+                            if (this.ScrollX < 0) { this.ScrollX = 0; }
+                            if (this.ScrollX > maxX) { this.ScrollX = maxX; }
+                            break;
+                        }
+                        cx = cx + cw;
+                    }
+                }
+            }
+        }
+    }
+
+    private int FirstVisibleColIdx() {
+        for (int i = 0; i < this.Model.Columns.Count; i = i + 1) {
+            if (this.Model.Columns[i].Visible) { return i; }
+        }
+        return -1;
+    }
+
+    private int LastVisibleColIdx() {
+        for (int i = this.Model.Columns.Count - 1; i >= 0; i = i - 1) {
+            if (this.Model.Columns[i].Visible) { return i; }
+        }
+        return -1;
+    }
+
+    private int NextVisibleColIdx(int cur, int dir) {
+        int i = cur + dir;
+        while (i >= 0 && i < this.Model.Columns.Count) {
+            if (this.Model.Columns[i].Visible) { return i; }
+            i = i + dir;
+        }
+        return -1;
+    }
+
+    // ==================== 3. Excel 级完整键盘导航 ====================
+    internal bool HandleExcelNavKeyDown(int keyCode, bool ctrlOrCmd, bool shift) {
+        if (this.Model.VisibleIndices.Count == 0 || this.Model.Columns.Count == 0) { return false; }
+
+        int firstCol = this.FirstVisibleColIdx();
+        int lastCol = this.LastVisibleColIdx();
+        if (firstCol < 0 || lastCol < 0) { return false; }
+
+        int anchorRow = this.Model.ActiveRange.IsValid() ? this.Model.ActiveRange.StartRow : 0;
+        int anchorCol = this.Model.ActiveRange.IsValid() ? this.Model.ActiveRange.StartCol : firstCol;
+        int vrCur = this.Model.ActiveRange.IsValid() ? this.Model.ActiveRange.EndRow : 0;
+        int colCur = this.Model.ActiveRange.IsValid() ? this.Model.ActiveRange.EndCol : firstCol;
+        if (vrCur < 0) { vrCur = 0; }
+        if (vrCur >= this.Model.VisibleIndices.Count) { vrCur = this.Model.VisibleIndices.Count - 1; }
+        if (colCur < 0 || colCur >= this.Model.Columns.Count || !this.Model.Columns[colCur].Visible) { colCur = firstCol; }
+
+        int s = this.lastScale > 0 ? this.lastScale : 100;
+        int rowH = this.S(this.RowHeight, s);
+        if (rowH < 16) { rowH = 16; }
+        int bodyH = this.lastViewportH - this.EffectiveHeaderHeight(s) - this.TotalFooterHeightPx(s);
+        int pageRows = bodyH / rowH;
+        if (pageRows < 5) { pageRows = 5; }
+
+        int nextRow = vrCur;
+        int nextCol = colCur;
+        bool handled = false;
+        bool extendSelection = shift;
+
+        if (keyCode == NativeEvent.KeyUp || keyCode == 126) {
+            nextRow = ctrlOrCmd ? 0 : (vrCur - 1);
+            handled = true;
+        } else if (keyCode == NativeEvent.KeyDown || keyCode == 125) {
+            nextRow = ctrlOrCmd ? (this.Model.VisibleIndices.Count - 1) : (vrCur + 1);
+            handled = true;
+        } else if (keyCode == NativeEvent.KeyLeft || keyCode == 123) {
+            if (ctrlOrCmd) { nextCol = firstCol; }
+            else {
+                int p = this.NextVisibleColIdx(colCur, -1);
+                nextCol = p >= 0 ? p : colCur;
+            }
+            handled = true;
+        } else if (keyCode == NativeEvent.KeyRight || keyCode == 124) {
+            if (ctrlOrCmd) { nextCol = lastCol; }
+            else {
+                int n = this.NextVisibleColIdx(colCur, 1);
+                nextCol = n >= 0 ? n : colCur;
+            }
+            handled = true;
+        } else if (keyCode == NativeEvent.KeyTab || keyCode == 48) {
+            extendSelection = false;
+            if (shift) {
+                int p = this.NextVisibleColIdx(colCur, -1);
+                if (p >= 0) { nextCol = p; }
+                else if (vrCur > 0) { nextRow = vrCur - 1; nextCol = lastCol; }
+            } else {
+                int n = this.NextVisibleColIdx(colCur, 1);
+                if (n >= 0) { nextCol = n; }
+                else if (vrCur + 1 < this.Model.VisibleIndices.Count) { nextRow = vrCur + 1; nextCol = firstCol; }
+            }
+            handled = true;
+        } else if (keyCode == NativeEvent.KeyHome || keyCode == 115) {
+            nextCol = firstCol;
+            if (ctrlOrCmd) { nextRow = 0; }
+            handled = true;
+        } else if (keyCode == NativeEvent.KeyEnd || keyCode == 119) {
+            nextCol = lastCol;
+            if (ctrlOrCmd) { nextRow = this.Model.VisibleIndices.Count - 1; }
+            handled = true;
+        } else if (keyCode == NativeEvent.KeyPageUp || keyCode == 116) {
+            nextRow = vrCur - pageRows;
+            handled = true;
+        } else if (keyCode == NativeEvent.KeyPageDown || keyCode == 121) {
+            nextRow = vrCur + pageRows;
+            handled = true;
+        }
+
+        if (!handled) { return false; }
+        if (nextRow < 0) { nextRow = 0; }
+        if (nextRow >= this.Model.VisibleIndices.Count) { nextRow = this.Model.VisibleIndices.Count - 1; }
+        if (nextCol < 0) { nextCol = firstCol; }
+        if (nextCol >= this.Model.Columns.Count) { nextCol = lastCol; }
+
+        this.Model.FocusedRow = this.Model.VisibleIndices[nextRow];
+        this.Model.FocusedCol = nextCol;
+        if (extendSelection) {
+            this.Model.SetCellRange(anchorRow, anchorCol, nextRow, nextCol);
+        } else {
+            this.Model.SetCellRange(nextRow, nextCol, nextRow, nextCol);
+        }
+        this.EnsureCellVisible(nextRow, nextCol);
+        this.NotifySelectionChanged();
+        return true;
+    }
+
+    // ==================== 4. Ctrl+F 表内查找与视口实时高亮 ====================
+    public void OpenFind() {
+        this.ContextMenuOpen = false;
+        this.FilterPopupOpen = false;
+        this.ColumnChooserOpen = false;
+        this.FindBarOpen = true;
+        this.RebuildFindMatches();
+    }
+
+    public void CloseFind() {
+        this.FindBarOpen = false;
+    }
+
+    public void SetFindQuery(string q) {
+        this.FindQuery = q != null ? q : "";
+        this.findCacheVersion = -1;
+        this.RebuildFindMatches();
+        if (this.findMatchVisRows.Count > 0) {
+            this.findCurrentIdx = 0;
+            this.FocusCurrentFindMatch();
+        } else {
+            this.findCurrentIdx = -1;
+        }
+    }
+
+    public int FindMatchCount() {
+        this.RebuildFindMatches();
+        return this.findMatchVisRows.Count;
+    }
+
+    public int FindCurrentIndex() {
+        this.RebuildFindMatches();
+        return this.findCurrentIdx;
+    }
+
+    public bool FindNext() {
+        this.RebuildFindMatches();
+        if (this.findMatchVisRows.Count == 0) { this.findCurrentIdx = -1; return false; }
+        this.findCurrentIdx = (this.findCurrentIdx + 1) % this.findMatchVisRows.Count;
+        this.FocusCurrentFindMatch();
+        return true;
+    }
+
+    public bool FindPrev() {
+        this.RebuildFindMatches();
+        if (this.findMatchVisRows.Count == 0) { this.findCurrentIdx = -1; return false; }
+        this.findCurrentIdx = this.findCurrentIdx <= 0 ? (this.findMatchVisRows.Count - 1) : (this.findCurrentIdx - 1);
+        this.FocusCurrentFindMatch();
+        return true;
+    }
+
+    private void RebuildFindMatches() {
+        if (this.findCacheVersion == this.Model.Version && this.findCacheQuery == this.FindQuery) { return; }
+        this.findCacheVersion = this.Model.Version;
+        this.findCacheQuery = this.FindQuery;
+        this.findMatchVisRows.Clear();
+        this.findMatchColIdxs.Clear();
+        string q = this.FindQuery.Trim().ToLower();
+        if (q == "") { this.findCurrentIdx = -1; return; }
+        for (int vr = 0; vr < this.Model.VisibleIndices.Count; vr = vr + 1) {
+            int rIdx = this.Model.VisibleIndices[vr];
+            if (rIdx < 0 || rIdx >= this.Model.Rows.Count) { continue; }
+            for (int ci = 0; ci < this.Model.Columns.Count; ci = ci + 1) {
+                GridColumn col = this.Model.Columns[ci];
+                if (!col.Visible) { continue; }
+                string txt = GridRow.FormatCell(this.Model.EvaluateCell(rIdx, col), col).ToLower();
+                if (txt.Contains(q)) {
+                    this.findMatchVisRows.Add(vr);
+                    this.findMatchColIdxs.Add(ci);
+                }
+            }
+        }
+        if (this.findMatchVisRows.Count == 0) { this.findCurrentIdx = -1; }
+        else if (this.findCurrentIdx < 0 || this.findCurrentIdx >= this.findMatchVisRows.Count) { this.findCurrentIdx = 0; }
+    }
+
+    private void FocusCurrentFindMatch() {
+        if (this.findCurrentIdx < 0 || this.findCurrentIdx >= this.findMatchVisRows.Count) { return; }
+        int vr = this.findMatchVisRows[this.findCurrentIdx];
+        int ci = this.findMatchColIdxs[this.findCurrentIdx];
+        if (vr >= 0 && vr < this.Model.VisibleIndices.Count) {
+            this.Model.FocusedRow = this.Model.VisibleIndices[vr];
+            this.Model.FocusedCol = ci;
+            this.Model.SetCellRange(vr, ci, vr, ci);
+            this.EnsureCellVisible(vr, ci);
+        }
+    }
+
+    // 返回 0=不匹配, 1=命中单元格, 2=当前聚焦命中单元格
+    internal int GetFindMatchHighlightState(int visRow, int modelColIdx, string cellText) {
+        if (!this.FindBarOpen || this.FindQuery.Trim() == "") { return 0; }
+        string q = this.FindQuery.Trim().ToLower();
+        if (!cellText.ToLower().Contains(q)) { return 0; }
+        this.RebuildFindMatches();
+        if (this.findCurrentIdx >= 0 && this.findCurrentIdx < this.findMatchVisRows.Count
+            && this.findMatchVisRows[this.findCurrentIdx] == visRow
+            && this.findMatchColIdxs[this.findCurrentIdx] == modelColIdx) {
+            return 2;
+        }
+        return 1;
+    }
+
+    internal bool HandleFindBarTextInput(string text) {
+        if (!this.FindBarOpen) { return false; }
+        this.SetFindQuery(this.FindQuery + text);
+        return true;
+    }
+
+    internal bool HandleFindBarKeyDown(int keyCode, bool ctrlOrCmd, bool shift) {
+        if (!this.FindBarOpen) { return false; }
+        if (keyCode == NativeEvent.KeyEsc || keyCode == 53) {
+            this.CloseFind();
+            return true;
+        }
+        if (keyCode == NativeEvent.KeyEnter || keyCode == 36) {
+            if (shift) { this.FindPrev(); }
+            else { this.FindNext(); }
+            return true;
+        }
+        if (keyCode == NativeEvent.KeyBackspace || keyCode == 51) {
+            if (this.FindQuery.Length > 0) {
+                this.SetFindQuery(this.FindQuery.Substring(0, this.FindQuery.Length - 1));
+            }
+            return true;
+        }
+        if (ctrlOrCmd && (keyCode == 70 || keyCode == 3)) {
+            this.FindNext();
+            return true;
+        }
+        return false;
+    }
+
+    internal void PaintFindBar(PaintContext ctx, Theme theme, int baseX, int baseY, int w, int fsSmall, int s) {
+        if (!this.FindBarOpen) { return; }
+        this.RebuildFindMatches();
+        int bw = this.S(304, s);
+        int bh = this.S(34, s);
+        int bx = baseX + w - bw - this.S(16, s);
+        int by = baseY + this.TopChromeHeightPx(s) + this.S(6, s);
+        if (bx < baseX + 4) { bx = baseX + 4; }
+
+        ctx.DropShadow(bx, by, bw, bh, this.S(6, s), this.S(12, s), this.S(3, s), theme.OverlayShadow);
+        ctx.FillRoundRect(bx, by, bw, bh, this.S(6, s), theme.Surface);
+        ctx.BorderRoundRect(bx, by, bw, bh, this.S(6, s), theme.Accent);
+
+        int pad = this.S(5, s);
+        int inW = this.S(152, s);
+        int inH = bh - pad * 2;
+        ctx.FillRoundRect(bx + pad, by + pad, inW, inH, this.S(4, s), theme.InputBg);
+        ctx.BorderRoundRect(bx + pad, by + pad, inW, inH, this.S(4, s), theme.ControlBorder());
+        string disp = this.FindQuery != "" ? (this.FindQuery + "|") : "表内查找...";
+        ctx.DrawText(bx + pad + this.S(6, s), by + pad + this.S(2, s), inW - this.S(12, s), inH - this.S(4, s),
+            disp, this.FindQuery != "" ? theme.Text : theme.Muted, fsSmall, false, false);
+
+        string cntLbl = this.findMatchVisRows.Count > 0
+            ? ((this.findCurrentIdx + 1).ToString() + "/" + this.findMatchVisRows.Count.ToString())
+            : "0/0";
+        int cntX = bx + pad + inW + this.S(4, s);
+        int cntW = this.S(54, s);
+        ctx.DrawText(cntX, by + pad + this.S(2, s), cntW, inH - this.S(4, s), cntLbl, theme.Muted, fsSmall, false, true);
+
+        int btnW = this.S(24, s);
+        int prevX = cntX + cntW + this.S(2, s);
+        int nextX = prevX + btnW + this.S(3, s);
+        int clsX = nextX + btnW + this.S(3, s);
+        ctx.FillRoundRect(prevX, by + pad, btnW, inH, this.S(4, s), theme.BtnBg);
+        ctx.DrawText(prevX, by + pad + this.S(1, s), btnW, inH - this.S(2, s), "▲", theme.Text, fsSmall, false, true);
+        ctx.FillRoundRect(nextX, by + pad, btnW, inH, this.S(4, s), theme.BtnBg);
+        ctx.DrawText(nextX, by + pad + this.S(1, s), btnW, inH - this.S(2, s), "▼", theme.Text, fsSmall, false, true);
+        ctx.FillRoundRect(clsX, by + pad, btnW, inH, this.S(4, s), theme.BtnBg);
+        ctx.DrawText(clsX, by + pad + this.S(1, s), btnW, inH - this.S(2, s), "×", theme.Muted, fsSmall, true, true);
+    }
+
+    internal bool HandleFindBarMouseDown(int localX, int localY, int widthPx, int s) {
+        if (!this.FindBarOpen) { return false; }
+        int bw = this.S(304, s);
+        int bh = this.S(34, s);
+        int bx = widthPx - bw - this.S(16, s);
+        int by = this.TopChromeHeightPx(s) + this.S(6, s);
+        if (bx < 4) { bx = 4; }
+        if (localX < bx || localX > bx + bw || localY < by || localY > by + bh) { return false; }
+
+        int pad = this.S(5, s);
+        int inW = this.S(152, s);
+        int cntW = this.S(54, s);
+        int btnW = this.S(24, s);
+        int prevX = bx + pad + inW + this.S(4, s) + cntW + this.S(2, s);
+        int nextX = prevX + btnW + this.S(3, s);
+        int clsX = nextX + btnW + this.S(3, s);
+
+        if (localX >= clsX && localX <= clsX + btnW) { this.CloseFind(); return true; }
+        if (localX >= nextX && localX <= nextX + btnW) { this.FindNext(); return true; }
+        if (localX >= prevX && localX <= prevX + btnW) { this.FindPrev(); return true; }
+        return true;
+    }
+}

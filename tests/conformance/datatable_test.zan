@@ -277,11 +277,11 @@ public static class Program {
         bizGrid.OnCellDoubleClick = (r, c) => { dblRow = r; };
         bizGrid.OnRowContextMenu = (r, c, x, y) => { ctxRow = r; return true; };
         bizGrid.OnSelectionChanged = () => { selChanges = selChanges + 1; };
-        bizGrid.OnMouseDown(160, 82, 400, 240, 0, 0);
+        bizGrid.OnMouseDown(160, 50, 400, 240, 0, 0);
         if (clickRow != 0 || clickCol != "title" || selChanges != 1) { Console.WriteLine("FAIL biz cell click/sel"); return 1; }
-        bizGrid.OnDoubleClick(160, 82, 400, 240, 0);
+        bizGrid.OnDoubleClick(160, 50, 400, 240, 0);
         if (dblRow != 0) { Console.WriteLine("FAIL biz dbl click"); return 1; }
-        bizGrid.OnMouseDown(160, 82, 400, 240, 1, 0);
+        bizGrid.OnMouseDown(160, 50, 400, 240, 1, 0);
         if (ctxRow != 0 || bizGrid.ContextMenuOpen) { Console.WriteLine("FAIL biz custom context menu"); return 1; }
         string sumTxt = GridRow.FormatSummary(bizM.ComputeColumnSummary(cTitle), cTitle);
         if (sumTxt != "已选1行") { Console.WriteLine("FAIL summary format: " + sumTxt); return 1; }
@@ -357,7 +357,235 @@ public static class Program {
             Console.WriteLine("FAIL export job cancel"); return 1;
         }
 
-        Console.WriteLine("PASS datatable_full (16 domains verified, rows=10000, richCmds="
+        // 17) 原版 7 阶段 ColumnFilter + 4 页签表头筛选弹窗全链路验收
+        GridModel fm = new GridModel();
+        fm.AddColumn(new GridColumn("kw", "关键词", ColumnType.Text, 140));
+        fm.AddColumn(new GridColumn("score", "得分", ColumnType.Number, 90));
+        fm.AddColumn(new GridColumn("dt", "日期", ColumnType.Date, 110));
+        fm.AddRow(new GridRow("f1").Set("kw", "鸭舌帽男").Set("score", "100").Set("dt", "2026-12-29"));
+        fm.AddRow(new GridRow("f2").Set("kw", "棒球帽女").Set("score", "250").Set("dt", "2026-12-20"));
+        fm.AddRow(new GridRow("f3").Set("kw", "遮阳帽").Set("score", "400").Set("dt", "2026-11-15"));
+        fm.AddRow(new GridRow("f4").Set("kw", "鸭舌帽女").Set("score", "").Set("dt", ""));
+        fm.AddRow(new GridRow("f5").Set("kw", "渔夫帽").Set("score", "50").Set("dt", "2025-05-01"));
+        fm.AddCfRule(CfRule.HighlightGt("score", 200.0, unchecked((int)0xFFDCFCE7), unchecked((int)0xFF166534), true));
+        fm.Refresh();
+
+        // Stage 1: 按值隐藏
+        ColumnFilter cfVal = new ColumnFilter();
+        cfVal.HiddenValues["渔夫帽"] = true;
+        fm.SetRichColumnFilter("kw", cfVal);
+        if (fm.VisibleIndices.Count != 4 || cfVal.Describe() == "") { Console.WriteLine("FAIL rich filter values"); return 1; }
+
+        // Stage 2: 文本 4 模式（包含/等于/开头为/结尾为）
+        ColumnFilter cfTxt = new ColumnFilter();
+        cfTxt.TextMode = 3; cfTxt.TextQuery = "鸭舌帽";
+        fm.SetRichColumnFilter("kw", cfTxt);
+        if (fm.VisibleIndices.Count != 2 || !cfTxt.Describe().Contains("开头为")) { Console.WriteLine("FAIL rich filter text starts"); return 1; }
+        cfTxt.TextMode = 4; cfTxt.TextQuery = "女";
+        fm.SetRichColumnFilter("kw", cfTxt);
+        if (fm.VisibleIndices.Count != 2) { Console.WriteLine("FAIL rich filter text ends"); return 1; }
+
+        // Stage 3: 批量保留 / 排除
+        ColumnFilter cfBatch = new ColumnFilter();
+        cfBatch.BatchTerms.Add("鸭舌帽");
+        cfBatch.BatchTerms.Add("渔夫帽");
+        cfBatch.BatchExact = false;
+        cfBatch.BatchKeep = true;
+        fm.SetRichColumnFilter("kw", cfBatch);
+        if (fm.VisibleIndices.Count != 3) { Console.WriteLine("FAIL rich filter batch keep"); return 1; }
+        cfBatch.BatchKeep = false;
+        fm.SetRichColumnFilter("kw", cfBatch);
+        if (fm.VisibleIndices.Count != 2) { Console.WriteLine("FAIL rich filter batch exclude"); return 1; }
+        fm.ClearRichColumnFilter("kw");
+
+        // Stage 4: 数值比较（介于 + 含空白 / 为空）
+        ColumnFilter cfCmp = new ColumnFilter();
+        cfCmp.CmpMode = 7; cfCmp.CmpA = "100"; cfCmp.CmpB = "300"; cfCmp.IncludeBlank = true;
+        fm.SetRichColumnFilter("score", cfCmp);
+        if (fm.VisibleIndices.Count != 3) { Console.WriteLine("FAIL rich filter between+blank: " + fm.VisibleIndices.Count.ToString()); return 1; }
+        cfCmp.Clear();
+        cfCmp.CmpMode = 9; // 为空
+        fm.SetRichColumnFilter("score", cfCmp);
+        if (fm.VisibleIndices.Count != 1) { Console.WriteLine("FAIL rich filter empty"); return 1; }
+
+        // Stage 5: 条件格式联动
+        ColumnFilter cfLink = new ColumnFilter();
+        cfLink.CfMatchOnly = true;
+        fm.SetRichColumnFilter("score", cfLink);
+        if (fm.VisibleIndices.Count != 2) { Console.WriteLine("FAIL rich filter cf linkage: " + fm.VisibleIndices.Count.ToString()); return 1; }
+
+        // Stage 6: Top-N / 高于均值排行
+        ColumnFilter cfTop = new ColumnFilter();
+        cfTop.TopMode = 1; cfTop.TopN = 2;
+        fm.SetRichColumnFilter("score", cfTop);
+        if (fm.VisibleIndices.Count != 2 || fm.Rows[fm.VisibleIndices[0]].Get("score") != "250") {
+            Console.WriteLine("FAIL rich filter topN: " + fm.VisibleIndices.Count.ToString()); return 1;
+        }
+        cfTop.TopMode = 5; // 高于均值（均值 = (100+250+400+50)/4 = 200 -> 250, 400）
+        fm.SetRichColumnFilter("score", cfTop);
+        if (fm.VisibleIndices.Count != 2) { Console.WriteLine("FAIL rich filter above avg"); return 1; }
+        fm.ClearAllFilters();
+        if (fm.VisibleIndices.Count != 5) { Console.WriteLine("FAIL rich filter clear all"); return 1; }
+
+        // 4 页签弹窗打开、绘制、键盘输入与确定应用
+        DataGridWidget fg = new DataGridWidget(fm);
+        fg.OpenFilterPopup("kw", 40, 36);
+        if (!fg.FilterPopupOpen) { Console.WriteLine("FAIL filter popup open"); return 1; }
+        fg.OnKeyDown(9, 0); // Tab -> 切到文本页签
+        fg.OnTextInput("棒球帽");
+        List<DrawCmd> fpCmds = new List<DrawCmd>();
+        fg.Paint(new PaintContext(fpCmds), theme, 0, 0, 640, 480, 100);
+        if (fpCmds.Count < 30) { Console.WriteLine("FAIL filter popup paint"); return 1; }
+        fg.OnKeyDown(13, 0); // Enter -> 确定应用
+        if (fg.FilterPopupOpen || fm.VisibleIndices.Count != 1) {
+            Console.WriteLine("FAIL filter popup apply: vis=" + fm.VisibleIndices.Count.ToString()); return 1;
+        }
+
+        // 18) 系统剪贴板（复制/带表头复制/剪切+Undo/粘贴）+ Ctrl+C/Ctrl+Shift+C/Ctrl+X/Ctrl+V
+        GridModel navM = new GridModel();
+        GridColumn ncA = new GridColumn("a", "A列", ColumnType.Text, 100); ncA.Editable = true;
+        GridColumn ncB = new GridColumn("b", "B列", ColumnType.Number, 100); ncB.Editable = true;
+        GridColumn ncC = new GridColumn("c", "C列", ColumnType.Text, 100); ncC.Editable = true;
+        navM.AddColumn(ncA).AddColumn(ncB).AddColumn(ncC);
+        navM.AddRow(new GridRow("n0").Set("a", "Alpha").Set("b", "10").Set("c", "X1"));
+        navM.AddRow(new GridRow("n1").Set("a", "Beta").Set("b", "20").Set("c", "X2"));
+        navM.AddRow(new GridRow("n2").Set("a", "Alpha2").Set("b", "30").Set("c", "X3"));
+        navM.Refresh();
+        DataGridWidget navG = new DataGridWidget(navM);
+        List<DrawCmd> navInitCmds = new List<DrawCmd>();
+        navG.Paint(new PaintContext(navInitCmds), theme, 0, 0, 480, 260, 100);
+        navM.SetCellRange(0, 0, 1, 1);
+        string hdrTsv = navG.CopySelection(true);
+        if (!hdrTsv.Contains("A列\tB列") || !hdrTsv.Contains("Alpha\t10")) {
+            Console.WriteLine("FAIL copy with headers: " + hdrTsv); return 1;
+        }
+        int cutCnt = navG.CutSelection();
+        if (cutCnt != 4 || navM.Rows[0].Get("a") != "" || navM.Rows[1].Get("b") != "") {
+            Console.WriteLine("FAIL cut selection: " + cutCnt.ToString()); return 1;
+        }
+        navM.Undo();
+        if (navM.Rows[0].Get("a") != "Alpha" || navM.Rows[1].Get("b") != "20") {
+            Console.WriteLine("FAIL cut undo"); return 1;
+        }
+        // Ctrl+Shift+C (ModCmdCtrl=1 | ModShift=2 = 3)
+        navG.OnKeyDown(67, 3);
+        if (!navG.InternalClipboard.Contains("A列\tB列")) { Console.WriteLine("FAIL Ctrl+Shift+C"); return 1; }
+
+        // 19) Ctrl+F 表内查找条 + 命中计数 + Enter/Shift+Enter 跳转 + 高亮 + Esc 关闭
+        navG.OnKeyDown(70, 1); // Ctrl+F
+        if (!navG.FindBarOpen) { Console.WriteLine("FAIL Ctrl+F open"); return 1; }
+        navG.OnTextInput("alpha");
+        if (navG.FindMatchCount() != 2 || navG.FindCurrentIndex() != 0 || navM.FocusedRow != 0) {
+            Console.WriteLine("FAIL find match count/focus: " + navG.FindMatchCount().ToString()); return 1;
+        }
+        navG.OnKeyDown(13, 0); // Enter -> FindNext
+        if (navG.FindCurrentIndex() != 1 || navM.FocusedRow != 2) {
+            Console.WriteLine("FAIL find next: idx=" + navG.FindCurrentIndex().ToString()); return 1;
+        }
+        navG.OnKeyDown(13, 2); // Shift+Enter -> FindPrev
+        if (navG.FindCurrentIndex() != 0 || navM.FocusedRow != 0) {
+            Console.WriteLine("FAIL find prev"); return 1;
+        }
+        List<DrawCmd> findCmds = new List<DrawCmd>();
+        navG.Paint(new PaintContext(findCmds), theme, 0, 0, 480, 260, 100);
+        if (findCmds.Count < 25) { Console.WriteLine("FAIL find bar paint"); return 1; }
+        navG.OnKeyDown(27, 0); // Esc -> close
+        if (navG.FindBarOpen) { Console.WriteLine("FAIL find esc close"); return 1; }
+
+        // 20) Excel 级完整键盘导航（Shift+Arrow 扩选、Tab 换行、Home/End、Ctrl+End、F2(120)、多格 Delete）
+        navM.SetCellRange(0, 0, 0, 0);
+        navG.OnKeyDown(39, 2); // Shift+Right -> (0,0)-(0,1)
+        navG.OnKeyDown(40, 2); // Shift+Down -> (0,0)-(1,1)
+        if (navM.ActiveRange.MinRow() != 0 || navM.ActiveRange.MaxRow() != 1 || navM.ActiveRange.MaxCol() != 1) {
+            Console.WriteLine("FAIL Shift+Arrow range extend"); return 1;
+        }
+        navM.SetCellRange(0, 2, 0, 2);
+        navG.OnKeyDown(9, 0); // Tab at last col -> wrap to (1,0)
+        if (navM.ActiveRange.StartRow != 1 || navM.ActiveRange.StartCol != 0) {
+            Console.WriteLine("FAIL Tab wrap: r=" + navM.ActiveRange.StartRow.ToString() + " c=" + navM.ActiveRange.StartCol.ToString()); return 1;
+        }
+        navG.OnKeyDown(9, 2); // Shift+Tab at first col -> wrap back to (0,2)
+        if (navM.ActiveRange.StartRow != 0 || navM.ActiveRange.StartCol != 2) {
+            Console.WriteLine("FAIL Shift+Tab wrap"); return 1;
+        }
+        navG.OnKeyDown(35, 1); // Ctrl+End -> (2,2)
+        if (navM.ActiveRange.StartRow != 2 || navM.ActiveRange.StartCol != 2) {
+            Console.WriteLine("FAIL Ctrl+End"); return 1;
+        }
+        navG.OnKeyDown(36, 1); // Ctrl+Home -> (0,0)
+        if (navM.ActiveRange.StartRow != 0 || navM.ActiveRange.StartCol != 0) {
+            Console.WriteLine("FAIL Ctrl+Home"); return 1;
+        }
+        navG.OnKeyDown(120, 0); // macOS F2 -> start inline edit
+        if (!navG.IsEditing || navG.EditColKey != "a") {
+            Console.WriteLine("FAIL macOS F2 edit"); return 1;
+        }
+        navG.CancelInlineEdit();
+        navM.SetCellRange(0, 2, 1, 2);
+        navG.OnKeyDown(46, 0); // Delete multi-cell
+        if (navM.Rows[0].Get("c") != "" || navM.Rows[1].Get("c") != "") {
+            Console.WriteLine("FAIL multi-cell Delete"); return 1;
+        }
+        navM.Undo();
+        if (navM.Rows[0].Get("c") != "X1" || navM.Rows[1].Get("c") != "X2") {
+            Console.WriteLine("FAIL multi-cell Delete undo"); return 1;
+        }
+
+        // 21) 条件格式可视化编辑器/按条清除 + 高级复合筛选构建器（AND/OR）
+        navG.OpenCfPopup("b", 40, 40, 0);
+        if (!navG.CfPopupOpen) { Console.WriteLine("FAIL cf popup open"); return 1; }
+        List<DrawCmd> cfPopCmds = new List<DrawCmd>();
+        navG.Paint(new PaintContext(cfPopCmds), theme, 0, 0, 480, 380, 100);
+        navG.ApplyCfPopupRule();
+        if (navM.CfRules.Count != 1) { Console.WriteLine("FAIL cf popup apply"); return 1; }
+        navM.RemoveCfRuleAt(0);
+        if (navM.CfRules.Count != 0) { Console.WriteLine("FAIL cf remove at"); return 1; }
+        navG.CfPopupOpen = false;
+
+        navG.OpenFilterBuilder();
+        if (!navG.FilterBuilderOpen) { Console.WriteLine("FAIL filter builder open"); return 1; }
+        navG.SetFilterBuilderMatchAll(false); // OR
+        navG.AddFilterBuilderCondition("a", FilterOp.Equals, "Alpha");
+        navG.AddFilterBuilderCondition("b", FilterOp.GreaterOrEqual, "30");
+        List<DrawCmd> fbCmds = new List<DrawCmd>();
+        navG.Paint(new PaintContext(fbCmds), theme, 0, 0, 520, 400, 100);
+        navG.ApplyFilterBuilder();
+        if (navG.FilterBuilderOpen || navM.VisibleIndices.Count != 2 || !navM.HasAnyFilter()) {
+            Console.WriteLine("FAIL filter builder apply: vis=" + navM.VisibleIndices.Count.ToString()); return 1;
+        }
+        navM.SetFilter(null);
+
+        // 22) 分片导出进度浮层 UI（StartExport -> Paint -> OnTick 分片推进完成 + Esc/按钮取消）
+        int expCompletedCount = 0;
+        int expCancelledCount = 0;
+        int expProgressCount = 0;
+        string expCompletedText = "";
+        navG.OnExportCompleted = (fmt, outTxt) => { expCompletedCount = expCompletedCount + 1; expCompletedText = outTxt; };
+        navG.OnExportProgress = (p) => { expProgressCount = expProgressCount + 1; };
+        navG.OnExportCancelled = () => { expCancelledCount = expCancelledCount + 1; };
+        navG.StartExport(GridExportFormat.Csv, 2);
+        if (!navG.ExportOverlayOpen || !navG.WantsTick) { Console.WriteLine("FAIL export overlay open"); return 1; }
+        List<DrawCmd> expCmds = new List<DrawCmd>();
+        navG.Paint(new PaintContext(expCmds), theme, 0, 0, 520, 320, 100);
+        if (expCmds.Count < 25) { Console.WriteLine("FAIL export overlay paint"); return 1; }
+        int tickGuard = 0;
+        while (navG.ExportOverlayOpen && tickGuard < 10) {
+            navG.OnTick((long)(tickGuard + 1) * 16, 16);
+            tickGuard = tickGuard + 1;
+        }
+        if (navG.ExportOverlayOpen || navG.WantsTick || expCompletedCount != 1 || expProgressCount < 2 || !expCompletedText.Contains("Alpha2")) {
+            Console.WriteLine("FAIL export overlay completion: done=" + expCompletedCount.ToString() + " prog=" + expProgressCount.ToString());
+            return 1;
+        }
+        // 启动导出后按 Esc 取消
+        navG.StartExport(GridExportFormat.ExcelXml, 1);
+        navG.OnTick(200, 16);
+        navG.OnKeyDown(27, 0);
+        if (navG.ExportOverlayOpen || navG.WantsTick || expCancelledCount != 1 || navG.LastExportOutput != "") {
+            Console.WriteLine("FAIL export overlay esc cancel"); return 1;
+        }
+
+        Console.WriteLine("PASS datatable_full (22 domains verified, rows=10000, richCmds="
             + richCtx.CommandCount.ToString() + ", virtualDrawCmds=" + ctx.CommandCount.ToString() + ")");
         return 0;
     }

@@ -198,6 +198,57 @@ public static class GridSelection {
         return res;
     }
 
+    // 导出选区为带列标题的 Excel 兼容 TSV 文本（Ctrl+Shift+C）。
+    public static string CopyToTsvWithHeaders(GridModel model, CellRange range) {
+        string hdr = "";
+        if (range.IsValid()) {
+            int c0 = range.MinCol(); int c1 = range.MaxCol();
+            bool firstCol = true;
+            for (int c = c0; c <= c1 && c < model.Columns.Count; c = c + 1) {
+                if (!model.Columns[c].Visible) { continue; }
+                if (!firstCol) { hdr = hdr + "\t"; }
+                firstCol = false;
+                hdr = hdr + model.Columns[c].Title;
+            }
+        } else {
+            bool firstCol = true;
+            for (int c = 0; c < model.Columns.Count; c = c + 1) {
+                if (!model.Columns[c].Visible) { continue; }
+                if (!firstCol) { hdr = hdr + "\t"; }
+                firstCol = false;
+                hdr = hdr + model.Columns[c].Title;
+            }
+        }
+        string body = GridSelection.CopyToTsv(model, range);
+        if (hdr == "") { return body; }
+        if (body == "") { return hdr; }
+        return hdr + "\n" + body;
+    }
+
+    // 清空选区（或单格）内所有可编辑单元格（支持 Ctrl+X 剪切与 Delete/Backspace 批量清空，单次原子 Undo）。
+    public static int ClearRange(GridModel model, CellRange range) {
+        if (!range.IsValid()) { return 0; }
+        int r0 = range.MinRow(); int r1 = range.MaxRow();
+        int c0 = range.MinCol(); int c1 = range.MaxCol();
+        List<CellEditOp> ops = new List<CellEditOp>();
+        for (int r = r0; r <= r1 && r < model.VisibleIndices.Count; r = r + 1) {
+            int rIdx = model.VisibleIndices[r];
+            if (rIdx < 0 || rIdx >= model.Rows.Count) { continue; }
+            for (int c = c0; c <= c1 && c < model.Columns.Count; c = c + 1) {
+                GridColumn col = model.Columns[c];
+                if (!col.Visible || !col.Editable) { continue; }
+                string oldVal = model.Rows[rIdx].Get(col.Key);
+                if (oldVal != "") {
+                    ops.Add(new CellEditOp(rIdx, col.Key, oldVal, ""));
+                }
+            }
+        }
+        if (ops.Count == 0) { return 0; }
+        model.Transaction.ApplyBatch(model.Rows, ops);
+        model.Refresh();
+        return ops.Count;
+    }
+
     // 从 TSV 文本粘贴到指定起点单元格（整批粘贴可一次 Undo）。
     public static int PasteFromTsv(GridModel model, int startVisRow, int startCol, string tsv) {
         if (tsv == null || tsv == "" || startVisRow < 0 || startCol < 0) { return 0; }

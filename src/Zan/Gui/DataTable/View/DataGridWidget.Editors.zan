@@ -149,9 +149,9 @@ public partial class DataGridWidget {
         }
         string curVal = (this.SelectPopupRow >= 0 && this.SelectPopupRow < this.Model.Rows.Count)
             ? this.Model.Rows[this.SelectPopupRow].Get(this.SelectPopupColKey) : "";
-        ctx.DropShadow(mx, my, mw, mh, this.S(6, s), this.S(10, s), this.S(3, s), unchecked((int)0x44000000));
+        ctx.DropShadow(mx, my, mw, mh, this.S(6, s), this.S(10, s), this.S(3, s), theme.OverlayShadow);
         ctx.FillRoundRect(mx, my, mw, mh, this.S(6, s), theme.Surface);
-        ctx.BorderRoundRect(mx, my, mw, mh, this.S(6, s), theme.Accent);
+        ctx.BorderRoundRect(mx, my, mw, mh, this.S(6, s), theme.ControlBorder());
         for (int i = 0; i < maxShow; i = i + 1) {
             int iy = my + pad + i * itemH;
             string opt = this.selectPopupOptions[i];

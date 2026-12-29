@@ -186,6 +186,16 @@ public static class GridQueryEngine {
         }
 
         string qLow = quickSearch != null ? quickSearch.Trim().ToLower() : "";
+        bool hasRich = model != null && model.RichColumnFilters.Count > 0;
+        int today = hasRich ? ColumnFilter.TodayDays() : 0;
+        bool needCfExtents = false;
+        if (hasRich && model != null) {
+            foreach (string rk in model.RichColumnFilters) {
+                if (model.RichColumnFilters[rk].CfMatchOnly) { needCfExtents = true; break; }
+            }
+        }
+        Dictionary<string, ColumnExtents>? cfExtents = (needCfExtents && model != null) ? GridFormatting.ComputeExtents(model) : null;
+
         List<int> matched = new List<int>();
         for (int i = 0; i < rows.Count; i = i + 1) {
             GridRow r = rows[i];
@@ -196,6 +206,25 @@ public static class GridQueryEngine {
                 if (!slicers[si].MatchesWithModel(model, i, r, colMap)) { slicerOk = false; break; }
             }
             if (!slicerOk) { continue; }
+            if (hasRich && model != null) {
+                bool richOk = true;
+                foreach (string rk in model.RichColumnFilters) {
+                    ColumnFilter rf = model.RichColumnFilters[rk];
+                    if (!rf.IsActive()) { continue; }
+                    if (!colMap.ContainsKey(rk)) { continue; }
+                    GridColumn rCol = colMap[rk];
+                    string cv = GridQueryEngine.ResolveValue(model, i, r, colMap, rk);
+                    if (!rf.MatchesCell(rCol, cv, today)) { richOk = false; break; }
+                    if (rf.CfMatchOnly && cfExtents != null) {
+                        CellVisualStyle? vs = GridFormatting.EvaluateCell(model, i, rCol, cfExtents);
+                        if (vs == null || (!vs.HasBg && !vs.HasFg && !vs.HasDataBar && !vs.HasDot && !vs.Bold)) {
+                            richOk = false;
+                            break;
+                        }
+                    }
+                }
+                if (!richOk) { continue; }
+            }
             if (qLow != "") {
                 bool hit = false;
                 for (int ci = 0; ci < cols.Count; ci = ci + 1) {
@@ -206,6 +235,16 @@ public static class GridQueryEngine {
                 if (!hit) { continue; }
             }
             matched.Add(i);
+        }
+
+        // 阶段 6: 集合级 Top-N / 后-N / 百分比 / 高于均值 / 低于均值
+        if (hasRich && model != null && matched.Count > 0) {
+            foreach (string rk in model.RichColumnFilters) {
+                ColumnFilter rf = model.RichColumnFilters[rk];
+                if (rf.TopMode == 0 || !colMap.ContainsKey(rk)) { continue; }
+                matched = GridQueryEngine.ApplyTopNFilter(model, rows, colMap, rk, rf.TopMode, rf.TopN, matched);
+                if (matched.Count == 0) { break; }
+            }
         }
 
         // 多列稳定归并排序
@@ -229,6 +268,72 @@ public static class GridQueryEngine {
             return paged;
         }
         return matched;
+    }
+
+    private static List<int> ApplyTopNFilter(GridModel model, List<GridRow> rows, Dictionary<string, GridColumn> colMap,
+                                             string colKey, int topMode, int topN, List<int> indices) {
+        List<int> numIdx = new List<int>();
+        List<double> numVal = new List<double>();
+        double sum = 0.0;
+        for (int i = 0; i < indices.Count; i = i + 1) {
+            int rIdx = indices[i];
+            string raw = GridQueryEngine.ResolveValue(model, rIdx, rows[rIdx], colMap, colKey);
+            double v = 0.0;
+            if (ColumnFilter.TryParseCellNumber(raw, out v)) {
+                numIdx.Add(rIdx);
+                numVal.Add(v);
+                sum = sum + v;
+            }
+        }
+        if (numIdx.Count == 0) { return new List<int>(); }
+
+        if (topMode == 5 || topMode == 6) {
+            double avg = sum / (double)numIdx.Count;
+            List<int> avgRes = new List<int>();
+            for (int i = 0; i < numIdx.Count; i = i + 1) {
+                if (topMode == 5 ? (numVal[i] > avg) : (numVal[i] < avg)) {
+                    avgRes.Add(numIdx[i]);
+                }
+            }
+            return avgRes;
+        }
+
+        int n = topN < 1 ? 1 : topN;
+        int keepCount = n;
+        if (topMode == 3 || topMode == 4) {
+            keepCount = (numIdx.Count * n + 99) / 100;
+            if (keepCount < 1) { keepCount = 1; }
+        }
+        if (keepCount >= numIdx.Count) { return numIdx; }
+
+        double[] sorted = new double[numVal.Count];
+        for (int i = 0; i < numVal.Count; i = i + 1) { sorted[i] = numVal[i]; }
+        GridQueryEngine.SortDoubles(sorted, 0, sorted.Length - 1);
+        bool isTop = (topMode == 1 || topMode == 3);
+        double threshold = isTop ? sorted[sorted.Length - keepCount] : sorted[keepCount - 1];
+        List<int> res = new List<int>();
+        for (int i = 0; i < numIdx.Count; i = i + 1) {
+            if (isTop ? (numVal[i] >= threshold) : (numVal[i] <= threshold)) {
+                res.Add(numIdx[i]);
+            }
+        }
+        return res;
+    }
+
+    private static void SortDoubles(double[] arr, int lo, int hi) {
+        if (lo >= hi) { return; }
+        int i = lo; int j = hi;
+        double pivot = arr[lo + (hi - lo) / 2];
+        while (i <= j) {
+            while (arr[i] < pivot) { i = i + 1; }
+            while (arr[j] > pivot) { j = j - 1; }
+            if (i <= j) {
+                double t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+                i = i + 1; j = j - 1;
+            }
+        }
+        if (lo < j) { GridQueryEngine.SortDoubles(arr, lo, j); }
+        if (i < hi) { GridQueryEngine.SortDoubles(arr, i, hi); }
     }
 
     private static bool IsHiddenByTreeParent(GridRow r, Dictionary<string, bool> collapsedIds, Dictionary<string, string> parentOf) {

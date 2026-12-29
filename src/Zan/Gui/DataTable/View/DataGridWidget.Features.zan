@@ -97,20 +97,18 @@ public partial class DataGridWidget {
     public override bool OnTick(long nowMs, int deltaMs) {
         if (nowMs > 0) { this.lastTickMs = nowMs; }
         else { this.lastTickMs = this.lastTickMs + (long)(deltaMs > 0 ? deltaMs : 16); }
-        if (this.cellFlashes.Count == 0) {
-            this.WantsTick = false;
-            return false;
-        }
-        bool changed = false;
-        int i = this.cellFlashes.Count - 1;
-        while (i >= 0) {
-            if (this.lastTickMs >= this.cellFlashes[i].ExpireAtMs) {
-                this.cellFlashes.RemoveAt(i);
-                changed = true;
+        bool changed = this.StepExportJobTick();
+        if (this.cellFlashes.Count > 0) {
+            int i = this.cellFlashes.Count - 1;
+            while (i >= 0) {
+                if (this.lastTickMs >= this.cellFlashes[i].ExpireAtMs) {
+                    this.cellFlashes.RemoveAt(i);
+                    changed = true;
+                }
+                i = i - 1;
             }
-            i = i - 1;
         }
-        if (this.cellFlashes.Count == 0) {
+        if (this.cellFlashes.Count == 0 && !this.ExportOverlayOpen) {
             this.WantsTick = false;
         }
         return changed;
@@ -241,7 +239,7 @@ public partial class DataGridWidget {
         string tip = this.Model.Columns[idx].HeaderTooltip;
         if (tip == "") { return; }
         int pad = this.S(8, s);
-        int tipW = this.S(tip.Length * 7 + 20, s);
+        int tipW = ctx.MeasureText(tip, fsSmall, false) + pad * 2 + this.S(4, s);
         int maxW = this.S(260, s);
         if (tipW > maxW) { tipW = maxW; }
         int tipH = this.S(26, s);
@@ -249,9 +247,9 @@ public partial class DataGridWidget {
         if (tx + tipW > baseX + viewportW - 4) { tx = baseX + viewportW - tipW - 4; }
         if (tx < baseX + 4) { tx = baseX + 4; }
         int ty = baseY + this.hoverHeaderY + this.S(16, s);
-        ctx.DropShadow(tx, ty, tipW, tipH, this.S(4, s), this.S(8, s), this.S(2, s), unchecked((int)0x44000000));
+        ctx.DropShadow(tx, ty, tipW, tipH, this.S(4, s), this.S(8, s), this.S(2, s), theme.OverlayShadow);
         ctx.FillRoundRect(tx, ty, tipW, tipH, this.S(4, s), theme.Surface);
-        ctx.BorderRoundRect(tx, ty, tipW, tipH, this.S(4, s), theme.Accent);
+        ctx.BorderRoundRect(tx, ty, tipW, tipH, this.S(4, s), theme.ContainerBorder());
         ctx.DrawText(tx + pad, ty + this.S(4, s), tipW - pad * 2, tipH - this.S(8, s), tip, theme.Text, fsSmall, false, false);
     }
 }

@@ -19,6 +19,7 @@ public class GridModel {
     public List<SortSpec> Sorts = new List<SortSpec>();
     public FilterNode? FilterRoot = null;
     public Dictionary<string, string> ColumnFilters = new Dictionary<string, string>();
+    public Dictionary<string, ColumnFilter> RichColumnFilters = new Dictionary<string, ColumnFilter>();
     public string QuickSearch = "";
     public List<SlicerSpec> Slicers = new List<SlicerSpec>();
     public string GroupByCol = "";
@@ -75,6 +76,7 @@ public class GridModel {
     public void ClearCfRules(string colKey = "") {
         if (colKey == "") {
             this.CfRules.Clear();
+            this.Version = this.Version + 1;
             return;
         }
         for (int i = this.CfRules.Count - 1; i >= 0; i = i - 1) {
@@ -82,6 +84,14 @@ public class GridModel {
                 this.CfRules.RemoveAt(i);
             }
         }
+        this.Version = this.Version + 1;
+    }
+
+    public bool RemoveCfRuleAt(int index) {
+        if (index < 0 || index >= this.CfRules.Count) { return false; }
+        this.CfRules.RemoveAt(index);
+        this.Version = this.Version + 1;
+        return true;
     }
 
     public CellSpan? FindSpanAt(int row, int col) {
@@ -301,15 +311,50 @@ public class GridModel {
         this.SetColumnValueFilter(colKey, new List<string>(), false);
     }
 
+    public ColumnFilter? GetRichColumnFilter(string colKey) {
+        if (this.RichColumnFilters.ContainsKey(colKey)) { return this.RichColumnFilters[colKey]; }
+        return null;
+    }
+
+    public ColumnFilter GetOrCreateColumnFilter(string colKey) {
+        if (this.RichColumnFilters.ContainsKey(colKey)) { return this.RichColumnFilters[colKey]; }
+        ColumnFilter f = new ColumnFilter();
+        this.RichColumnFilters[colKey] = f;
+        return f;
+    }
+
+    public void SetRichColumnFilter(string colKey, ColumnFilter? filter) {
+        if (filter == null || !filter.IsActive()) {
+            if (this.RichColumnFilters.ContainsKey(colKey)) { this.RichColumnFilters.Remove(colKey); }
+        } else {
+            this.RichColumnFilters[colKey] = filter;
+        }
+        this.PageIndex = 0;
+        this.Refresh();
+    }
+
+    public void ClearRichColumnFilter(string colKey) {
+        if (this.RichColumnFilters.ContainsKey(colKey)) {
+            this.RichColumnFilters.Remove(colKey);
+        }
+        this.PageIndex = 0;
+        this.Refresh();
+    }
+
     public bool HasColumnFilter(string colKey) {
         if (this.GetColumnFilter(colKey) != "") { return true; }
+        if (this.RichColumnFilters.ContainsKey(colKey) && this.RichColumnFilters[colKey].IsActive()) { return true; }
         if (this.IsColumnValueFilterMatchNone(colKey)) { return true; }
         return this.GetColumnValueFilter(colKey).Count > 0;
     }
 
     public bool HasAnyFilter() {
         if (this.QuickSearch.Trim() != "") { return true; }
+        if (this.FilterRoot != null) { return true; }
         if (this.ColumnFilters.Count > 0) { return true; }
+        foreach (string rk in this.RichColumnFilters) {
+            if (this.RichColumnFilters[rk].IsActive()) { return true; }
+        }
         for (int i = 0; i < this.Slicers.Count; i = i + 1) {
             if (this.Slicers[i].SelectedValues.Count > 0 || this.Slicers[i].MatchNone) { return true; }
         }
@@ -319,6 +364,7 @@ public class GridModel {
     public void ClearAllFilters() {
         this.QuickSearch = "";
         this.ColumnFilters.Clear();
+        this.RichColumnFilters.Clear();
         this.Slicers.Clear();
         this.FilterRoot = null;
         this.PageIndex = 0;
@@ -511,6 +557,14 @@ public class GridModel {
 
     public string CopySelectionToTsv() {
         return GridSelection.CopyToTsv(this, this.ActiveRange);
+    }
+
+    public string CopySelectionToTsvWithHeaders() {
+        return GridSelection.CopyToTsvWithHeaders(this, this.ActiveRange);
+    }
+
+    public int ClearSelectionCells() {
+        return GridSelection.ClearRange(this, this.ActiveRange);
     }
 
     public int PasteTsvAt(int visRow, int colIdx, string tsv) {

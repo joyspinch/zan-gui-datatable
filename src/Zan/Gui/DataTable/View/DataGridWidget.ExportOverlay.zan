@@ -1,0 +1,181 @@
+using System;
+using Zan.Gui;
+using Zan.Gui.DataTable.Engine;
+using Zan.Gui.DataTable.Adapters;
+
+namespace Zan.Gui.DataTable.View;
+
+public partial class DataGridWidget {
+    // 分片导出进度浮层状态
+    public bool ExportOverlayOpen = false;
+    public GridExportFormat ExportFormat = GridExportFormat.Csv;
+    public GridExportProgress? LastExportProgress = null;
+    public string LastExportOutput = "";
+    public Action<GridExportFormat, string>? OnExportCompleted = null;
+    public Action<GridExportProgress>? OnExportProgress = null;
+    public Action? OnExportCancelled = null;
+
+    private GridExportJob? activeExportJob = null;
+
+    private static string FormatExportName(GridExportFormat fmt) {
+        if (fmt == GridExportFormat.Json) { return "JSON"; }
+        if (fmt == GridExportFormat.Html) { return "HTML"; }
+        if (fmt == GridExportFormat.ExcelXml) { return "Excel XML"; }
+        return "CSV";
+    }
+
+    // 启动分片非阻塞导出任务并显示进度浮层（由 OnTick 逐批推进，支持随时取消）
+    public void StartExport(GridExportFormat format = GridExportFormat.Csv, int chunkSize = 200) {
+        GridExportJob? prev = this.activeExportJob;
+        if (prev != null) { prev.Cancel(); }
+        this.ExportFormat = format;
+        int cs = chunkSize > 0 ? chunkSize : 200;
+        this.activeExportJob = new GridExportJob(this.Model, format, cs);
+        this.LastExportOutput = "";
+        this.LastExportProgress = new GridExportProgress(0, this.Model.VisibleIndices.Count, false, false);
+        this.ExportOverlayOpen = true;
+        this.ContextMenuOpen = false;
+        this.FilterPopupOpen = false;
+        this.ColumnChooserOpen = false;
+        this.CfPopupOpen = false;
+        this.FilterBuilderOpen = false;
+        this.SelectPopupOpen = false;
+        this.WantsTick = true;
+    }
+
+    public void CancelExport() {
+        if (!this.ExportOverlayOpen && this.activeExportJob == null) { return; }
+        GridExportJob? job = this.activeExportJob;
+        int done = 0;
+        int total = this.Model.VisibleIndices.Count;
+        if (job != null) {
+            done = job.ProcessedRows;
+            total = job.TotalRows;
+            job.Cancel();
+        }
+        this.LastExportProgress = new GridExportProgress(done, total, false, true);
+        this.LastExportOutput = "";
+        this.activeExportJob = null;
+        this.ExportOverlayOpen = false;
+        if (this.cellFlashes.Count == 0) {
+            this.WantsTick = false;
+        }
+        Action? cb = this.OnExportCancelled;
+        if (cb != null) { cb(); }
+    }
+
+    internal bool StepExportJobTick() {
+        if (!this.ExportOverlayOpen) { return false; }
+        GridExportJob? job = this.activeExportJob;
+        if (job == null) {
+            this.ExportOverlayOpen = false;
+            return false;
+        }
+        GridExportProgress prog = job.Step();
+        this.LastExportProgress = prog;
+        Action<GridExportProgress>? pcb = this.OnExportProgress;
+        if (pcb != null) { pcb(prog); }
+        if (prog.Cancelled) {
+            this.activeExportJob = null;
+            this.ExportOverlayOpen = false;
+            this.LastExportOutput = "";
+            Action? ccb = this.OnExportCancelled;
+            if (ccb != null) { ccb(); }
+            return true;
+        }
+        if (prog.Completed || job.IsDone) {
+            string outText = job.Output;
+            GridExportFormat fmt = job.Format;
+            this.LastExportOutput = outText;
+            this.activeExportJob = null;
+            this.ExportOverlayOpen = false;
+            Action<GridExportFormat, string>? doneCb = this.OnExportCompleted;
+            if (doneCb != null) { doneCb(fmt, outText); }
+            return true;
+        }
+        return true;
+    }
+
+    private void ComputeExportCardRect(int viewportW, int viewportH, int s,
+                                       out int cardX, out int cardY, out int cardW, out int cardH,
+                                       out int btnX, out int btnY, out int btnW, out int btnH) {
+        cardW = this.S(320, s);
+        int maxW = viewportW - this.S(24, s);
+        if (cardW > maxW) { cardW = maxW; }
+        if (cardW < this.S(180, s)) { cardW = this.S(180, s); }
+        cardH = this.S(134, s);
+        cardX = (viewportW - cardW) / 2;
+        cardY = (viewportH - cardH) / 2;
+        if (cardX < 4) { cardX = 4; }
+        if (cardY < 4) { cardY = 4; }
+        int pad = this.S(16, s);
+        btnW = this.S(84, s);
+        btnH = this.S(28, s);
+        btnX = cardX + cardW - pad - btnW;
+        btnY = cardY + cardH - pad - btnH;
+    }
+
+    internal bool HandleExportOverlayMouseDown(int localX, int localY, int widthPx, int heightPx, int s) {
+        if (!this.ExportOverlayOpen) { return false; }
+        int cx; int cy; int cw; int ch;
+        int bx; int by; int bw; int bh;
+        this.ComputeExportCardRect(widthPx, heightPx, s, out cx, out cy, out cw, out ch, out bx, out by, out bw, out bh);
+        if (localX >= bx && localX <= bx + bw && localY >= by && localY <= by + bh) {
+            this.CancelExport();
+        }
+        return true;
+    }
+
+    internal bool HandleExportOverlayKeyDown(int keyCode) {
+        if (!this.ExportOverlayOpen) { return false; }
+        if (keyCode == 27 || keyCode == 53) {
+            this.CancelExport();
+        }
+        return true;
+    }
+
+    internal void PaintExportOverlay(PaintContext ctx, Theme theme, int baseX, int baseY, int w, int h, int fs, int fsSmall, int s) {
+        if (!this.ExportOverlayOpen) { return; }
+        ctx.FillRect(baseX, baseY, w, h, DataGridWidget.WithAlpha(theme.OverlayShadow, 96));
+
+        int relX; int relY; int cw; int ch;
+        int relBx; int relBy; int bw; int bh;
+        this.ComputeExportCardRect(w, h, s, out relX, out relY, out cw, out ch, out relBx, out relBy, out bw, out bh);
+        int cx = baseX + relX;
+        int cy = baseY + relY;
+        int bx = baseX + relBx;
+        int by = baseY + relBy;
+        int pad = this.S(16, s);
+        int rad = this.S(8, s);
+
+        ctx.DropShadow(cx, cy, cw, ch, rad, this.S(16, s), this.S(6, s), theme.OverlayShadow);
+        ctx.FillRoundRect(cx, cy, cw, ch, rad, theme.Surface);
+        ctx.BorderRoundRect(cx, cy, cw, ch, rad, theme.ContainerBorder());
+
+        string title = "正在导出 " + DataGridWidget.FormatExportName(this.ExportFormat) + "...";
+        ctx.DrawText(cx + pad, cy + pad, cw - pad * 2, this.S(20, s), title, theme.Text, fs, true, false);
+
+        GridExportProgress? prog = this.LastExportProgress;
+        int done = prog != null ? prog.DoneRows : 0;
+        int total = prog != null ? prog.TotalRows : this.Model.VisibleIndices.Count;
+        int pct = prog != null ? prog.Percent : 0;
+
+        int barY = cy + pad + this.S(32, s);
+        int barH = this.S(10, s);
+        int barW = cw - pad * 2;
+        ctx.FillRoundRect(cx + pad, barY, barW, barH, barH / 2, theme.Bg);
+        int fillW = barW * pct / 100;
+        if (fillW < this.S(6, s) && pct > 0) { fillW = this.S(6, s); }
+        if (fillW > barW) { fillW = barW; }
+        if (fillW > 0) {
+            ctx.FillRoundRect(cx + pad, barY, fillW, barH, barH / 2, theme.Accent);
+        }
+
+        string status = done.ToString() + " / " + total.ToString() + " 行  (" + pct.ToString() + "%)";
+        ctx.DrawText(cx + pad, barY + barH + this.S(10, s), cw - pad * 2 - bw - this.S(8, s), this.S(18, s), status, theme.Muted, fsSmall, false, false);
+
+        ctx.FillRoundRect(bx, by, bw, bh, this.S(5, s), theme.BtnBg);
+        ctx.BorderRoundRect(bx, by, bw, bh, this.S(5, s), theme.ControlBorder());
+        ctx.DrawText(bx, by, bw, bh, "取消导出", theme.Text, fsSmall, true, true);
+    }
+}

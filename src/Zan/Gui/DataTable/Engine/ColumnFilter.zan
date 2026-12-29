@@ -1,0 +1,405 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+namespace Zan.Gui.DataTable.Engine;
+
+// 完整 7 阶段列筛选模型（对齐原版 DataTable ColFilter）：
+// 1) 按值排除（HiddenValues / MatchNone）
+// 2) 文本匹配（TextMode: 1=包含, 2=等于, 3=开头为, 4=结尾为; TextQuery）
+// 3) 批量条件（BatchTerms + BatchExact 精确/包含 + BatchKeep 保留/排除）
+// 4) 比较/区间（CmpMode: 1 >, 2 >=, 3 <, 4 <=, 5 =, 6 <>, 7 介于, 8 不介于, 9 为空, 10 非空; CmpA/CmpB + IncludeBlank/IncludeOtherText）
+// 5) 日期预设（DatePreset: 1今天..11未来，按相对日号求值）
+// 6) 排行/均值（TopMode: 1前N, 2后N, 3前N%, 4后N%, 5高于均值, 6低于均值; TopN）
+// 7) 条件格式联动（CfMatchOnly: 仅保留命中本列条件格式的行）
+public class ColumnFilter {
+    // 1. 按值
+    public Dictionary<string, bool> HiddenValues = new Dictionary<string, bool>();
+    public bool MatchNone = false;
+
+    // 2. 文本
+    public int TextMode = 1; // 1=包含, 2=等于, 3=开头为, 4=结尾为
+    public string TextQuery = "";
+
+    // 3. 批量
+    public List<string> BatchTerms = new List<string>();
+    public bool BatchExact = false;
+    public bool BatchKeep = true;
+
+    // 4. 比较/区间
+    public int CmpMode = 0; // 0=无, 1>, 2>=, 3<, 4<=, 5=, 6<>, 7介于, 8不介于, 9为空, 10非空
+    public string CmpA = "";
+    public string CmpB = "";
+    public bool IncludeBlank = false;
+    public bool IncludeOtherText = false;
+
+    // 5. 日期预设
+    public int DatePreset = 0; // 0=无, 1今天..11未来
+
+    // 6. Top-N / 均值
+    public int TopMode = 0; // 0=无, 1前N, 2后N, 3前N%, 4后N%, 5高于均值, 6低于均值
+    public int TopN = 10;
+
+    // 7. 条件格式联动
+    public bool CfMatchOnly = false;
+
+    public bool IsActive() {
+        return this.MatchNone
+            || this.HiddenValues.Count > 0
+            || this.TextQuery.Length > 0
+            || this.BatchTerms.Count > 0
+            || this.CmpMode != 0
+            || this.DatePreset != 0
+            || this.TopMode != 0
+            || this.CfMatchOnly;
+    }
+
+    public bool HasValuesStage() {
+        return this.MatchNone || this.HiddenValues.Count > 0;
+    }
+
+    public bool HasTextStage() {
+        return this.TextQuery.Length > 0;
+    }
+
+    public bool HasBatchStage() {
+        return this.BatchTerms.Count > 0;
+    }
+
+    public bool HasRulesStage() {
+        return this.CmpMode != 0 || this.DatePreset != 0 || this.TopMode != 0 || this.CfMatchOnly;
+    }
+
+    public bool HasRange() {
+        return (this.CmpMode >= 1 && this.CmpMode <= 8) || this.DatePreset != 0;
+    }
+
+    public bool IsHidden(string v) {
+        return this.HiddenValues.ContainsKey(v);
+    }
+
+    public void Clear() {
+        this.HiddenValues.Clear();
+        this.MatchNone = false;
+        this.TextMode = 1;
+        this.TextQuery = "";
+        this.BatchTerms.Clear();
+        this.BatchExact = false;
+        this.BatchKeep = true;
+        this.CmpMode = 0;
+        this.CmpA = "";
+        this.CmpB = "";
+        this.IncludeBlank = false;
+        this.IncludeOtherText = false;
+        this.DatePreset = 0;
+        this.TopMode = 0;
+        this.TopN = 10;
+        this.CfMatchOnly = false;
+    }
+
+    public ColumnFilter Clone() {
+        ColumnFilter c = new ColumnFilter();
+        foreach (string k in this.HiddenValues) { c.HiddenValues[k] = true; }
+        c.MatchNone = this.MatchNone;
+        c.TextMode = this.TextMode;
+        c.TextQuery = this.TextQuery;
+        for (int i = 0; i < this.BatchTerms.Count; i = i + 1) { c.BatchTerms.Add(this.BatchTerms[i]); }
+        c.BatchExact = this.BatchExact;
+        c.BatchKeep = this.BatchKeep;
+        c.CmpMode = this.CmpMode;
+        c.CmpA = this.CmpA;
+        c.CmpB = this.CmpB;
+        c.IncludeBlank = this.IncludeBlank;
+        c.IncludeOtherText = this.IncludeOtherText;
+        c.DatePreset = this.DatePreset;
+        c.TopMode = this.TopMode;
+        c.TopN = this.TopN;
+        c.CfMatchOnly = this.CfMatchOnly;
+        return c;
+    }
+
+    public static int NoDate() { return -2147483647; }
+
+    public static int TodayDays() {
+        long sec = DateTime.UtcNow().ToUnixSeconds();
+        if (sec >= 0L) { return (int)(sec / 86400L); }
+        return (int)((sec - 86399L) / 86400L);
+    }
+
+    public static int ParseDateDays(string s) {
+        if (s == null) { return ColumnFilter.NoDate(); }
+        string t = s.Trim();
+        if (t.Length < 8) { return ColumnFilter.NoDate(); }
+        // 支持 YYYY-MM-DD / YYYY/MM/DD / YYYY-MM-DD HH:mm:ss
+        int sp = t.IndexOf(" ");
+        if (sp > 0) { t = t.Substring(0, sp); }
+        int tPos = t.IndexOf("T");
+        if (tPos > 0) { t = t.Substring(0, tPos); }
+        string norm = t.Replace("/", "-").Replace(".", "-");
+        List<string> parts = norm.Split("-");
+        if (parts.Count < 3) { return ColumnFilter.NoDate(); }
+        int y = 0; int m = 0; int d = 0;
+        if (!int.TryParse(parts[0], out y) || !int.TryParse(parts[1], out m) || !int.TryParse(parts[2], out d)) {
+            return ColumnFilter.NoDate();
+        }
+        if (y < 1000 || y > 9999 || m < 1 || m > 12 || d < 1 || d > 31) {
+            return ColumnFilter.NoDate();
+        }
+        return DateTime.DaysFromCivil(y, m, d);
+    }
+
+    public static bool IsNumericColumn(GridColumn col) {
+        return col.Type == ColumnType.Number
+            || col.Type == ColumnType.Currency
+            || col.Type == ColumnType.Percent
+            || col.Type == ColumnType.Progress;
+    }
+
+    public static bool TryParseCellNumber(string s, out double val) {
+        val = 0.0;
+        if (s == null) { return false; }
+        string t = s.Trim().Replace(",", "").Replace("¥", "").Replace("$", "").Replace("￥", "").Replace("%", "");
+        if (t == "") { return false; }
+        return GridRow.TryParseDouble(t, out val);
+    }
+
+    public static bool ParseBoolValue(string s) {
+        if (s == null) { return false; }
+        string low = s.Trim().ToLower();
+        return low == "true" || low == "1" || low == "yes" || low == "是" || low == "√" || low == "✓";
+    }
+
+    private bool AllowsOther(string v) {
+        if (v == null || v.Trim() == "") { return this.IncludeBlank; }
+        return this.IncludeOtherText;
+    }
+
+    public static string CmpOpText(int cmpMode) {
+        if (cmpMode == 1) { return ">"; }
+        if (cmpMode == 2) { return ">="; }
+        if (cmpMode == 3) { return "<"; }
+        if (cmpMode == 4) { return "<="; }
+        if (cmpMode == 5) { return "="; }
+        if (cmpMode == 6) { return "<>"; }
+        if (cmpMode == 7) { return "介于"; }
+        if (cmpMode == 8) { return "不介于"; }
+        if (cmpMode == 9) { return "为空"; }
+        if (cmpMode == 10) { return "非空"; }
+        return "";
+    }
+
+    public static string DatePresetText(int preset) {
+        if (preset == 1) { return "今天"; }
+        if (preset == 2) { return "昨天"; }
+        if (preset == 3) { return "本周"; }
+        if (preset == 4) { return "近 7 天"; }
+        if (preset == 5) { return "本月"; }
+        if (preset == 6) { return "近 30 天"; }
+        if (preset == 7) { return "本季度"; }
+        if (preset == 8) { return "今年"; }
+        if (preset == 9) { return "年初至今"; }
+        if (preset == 10) { return "过去"; }
+        if (preset == 11) { return "未来"; }
+        return "";
+    }
+
+    public static void PresetRange(int preset, int today, out int lo, out int hi) {
+        int nd = ColumnFilter.NoDate();
+        lo = nd;
+        hi = nd;
+        if (preset <= 0 || today == nd) { return; }
+        DateTime t = DateTime.FromUnixSeconds((long)today * 86400L);
+        int y = t.Year();
+        int mo = t.Month();
+        if (preset == 1) { lo = today; hi = today; }
+        else if (preset == 2) { lo = today - 1; hi = today - 1; }
+        else if (preset == 3) {
+            int dow = DateTime.FloorMod(today + 4, 7); // 0=周日
+            lo = today - dow;
+            hi = lo + 6;
+        }
+        else if (preset == 4) { lo = today - 6; hi = today; }
+        else if (preset == 5) {
+            lo = DateTime.DaysFromCivil(y, mo, 1);
+            hi = lo + DateTime.DaysInMonth(y, mo) - 1;
+        }
+        else if (preset == 6) { lo = today - 29; hi = today; }
+        else if (preset == 7) {
+            int qs = ((mo - 1) / 3) * 3 + 1;
+            lo = DateTime.DaysFromCivil(y, qs, 1);
+            int qe = qs + 2;
+            hi = DateTime.DaysFromCivil(y, qe, DateTime.DaysInMonth(y, qe));
+        }
+        else if (preset == 8) {
+            lo = DateTime.DaysFromCivil(y, 1, 1);
+            hi = DateTime.DaysFromCivil(y, 12, 31);
+        }
+        else if (preset == 9) { lo = DateTime.DaysFromCivil(y, 1, 1); hi = today; }
+        else if (preset == 10) { hi = today - 1; }
+        else if (preset == 11) { lo = today + 1; }
+    }
+
+    public bool MatchesCell(GridColumn col, string v, int today) {
+        string val = v != null ? v : "";
+        // 阶段 1: 按值
+        if (this.MatchNone) { return false; }
+        if (this.HiddenValues.Count > 0 && this.HiddenValues.ContainsKey(val)) { return false; }
+
+        // 阶段 2: 文本匹配
+        if (this.TextQuery.Length > 0) {
+            string lowV = val.ToLower();
+            string lowQ = this.TextQuery.ToLower();
+            if (this.TextMode == 2) { if (lowV != lowQ) { return false; } }
+            else if (this.TextMode == 3) { if (!lowV.StartsWith(lowQ)) { return false; } }
+            else if (this.TextMode == 4) { if (!lowV.EndsWith(lowQ)) { return false; } }
+            else { if (!lowV.Contains(lowQ)) { return false; } }
+        }
+
+        // 阶段 3: 批量匹配
+        if (this.BatchTerms.Count > 0) {
+            string lowV = val.ToLower();
+            bool matched = false;
+            for (int i = 0; i < this.BatchTerms.Count; i = i + 1) {
+                string term = this.BatchTerms[i].ToLower();
+                if (term == "") { continue; }
+                bool hit = this.BatchExact ? (lowV == term) : lowV.Contains(term);
+                if (hit) { matched = true; break; }
+            }
+            if (this.BatchKeep) { if (!matched) { return false; } }
+            else { if (matched) { return false; } }
+        }
+
+        // 阶段 4: 比较/区间
+        if (this.CmpMode != 0 && !this.MatchesCmp(col, val)) { return false; }
+
+        // 阶段 5: 日期预设
+        if (this.DatePreset != 0 && !this.MatchesDatePreset(col, val, today)) { return false; }
+
+        return true;
+    }
+
+    private bool MatchesCmp(GridColumn col, string val) {
+        int m = this.CmpMode;
+        if (m == 9) { return val.Trim() == ""; }
+        if (m == 10) { return val.Trim() != ""; }
+        bool dual = (m == 7 || m == 8);
+        int ca = 0;
+        bool inside = false;
+
+        if (col.Type == ColumnType.Date) {
+            int da = ColumnFilter.ParseDateDays(this.CmpA);
+            int db = dual ? ColumnFilter.ParseDateDays(this.CmpB) : da;
+            int nd = ColumnFilter.NoDate();
+            if (da == nd || (dual && db == nd)) { return true; }
+            if (dual && da > db) { int tmp = da; da = db; db = tmp; }
+            int dv = ColumnFilter.ParseDateDays(val);
+            if (dv == nd) { return this.AllowsOther(val); }
+            ca = dv < da ? -1 : (dv > da ? 1 : 0);
+            inside = dv >= da && dv <= db;
+        } else if (col.Type == ColumnType.Bool) {
+            int ba = ColumnFilter.ParseBoolValue(this.CmpA) ? 1 : 0;
+            int bb = dual ? (ColumnFilter.ParseBoolValue(this.CmpB) ? 1 : 0) : ba;
+            if (dual && ba > bb) { int tmp = ba; ba = bb; bb = tmp; }
+            int bv = ColumnFilter.ParseBoolValue(val) ? 1 : 0;
+            ca = bv < ba ? -1 : (bv > ba ? 1 : 0);
+            inside = bv >= ba && bv <= bb;
+        } else {
+            double na = 0.0;
+            double nb = 0.0;
+            bool numBounds = ColumnFilter.TryParseCellNumber(this.CmpA, out na)
+                && (!dual || ColumnFilter.TryParseCellNumber(this.CmpB, out nb));
+            if (ColumnFilter.IsNumericColumn(col) || numBounds) {
+                if (!numBounds) { return true; }
+                if (!dual) { nb = na; }
+                if (dual && na > nb) { double tmp = na; na = nb; nb = tmp; }
+                double nv = 0.0;
+                if (!ColumnFilter.TryParseCellNumber(val, out nv)) { return this.AllowsOther(val); }
+                ca = nv < na ? -1 : (nv > na ? 1 : 0);
+                inside = nv >= na && nv <= nb;
+            } else {
+                string sa = this.CmpA.ToLower();
+                string sb = dual ? this.CmpB.ToLower() : sa;
+                if (dual && sa.CompareTo(sb) > 0) { string tmp = sa; sa = sb; sb = tmp; }
+                string sv = val.ToLower();
+                ca = sv.CompareTo(sa);
+                if (dual) { inside = ca >= 0 && sv.CompareTo(sb) <= 0; }
+            }
+        }
+
+        if (m == 7) { return inside; }
+        if (m == 8) { return !inside; }
+        if (m == 1) { return ca > 0; }
+        if (m == 2) { return ca >= 0; }
+        if (m == 3) { return ca < 0; }
+        if (m == 4) { return ca <= 0; }
+        if (m == 5) { return ca == 0; }
+        if (m == 6) { return ca != 0; }
+        return true;
+    }
+
+    private bool MatchesDatePreset(GridColumn col, string val, int today) {
+        int dv = ColumnFilter.ParseDateDays(val);
+        int nd = ColumnFilter.NoDate();
+        if (dv == nd) { return this.AllowsOther(val); }
+        int lo; int hi;
+        ColumnFilter.PresetRange(this.DatePreset, today, out lo, out hi);
+        if (lo != nd && dv < lo) { return false; }
+        if (hi != nd && dv > hi) { return false; }
+        return true;
+    }
+
+    // 与原版 DataTable.FilterDescribe.zan 一致的人类可读筛选摘要
+    public string Describe() {
+        if (!this.IsActive()) { return ""; }
+        StringBuilder sb = new StringBuilder();
+        if (this.CmpMode != 0) {
+            if (this.CmpMode == 9) { sb.Append("为空"); }
+            else if (this.CmpMode == 10) { sb.Append("非空"); }
+            else if (this.CmpMode == 7) { sb.Append("介于 " + this.CmpA + ".." + this.CmpB); }
+            else if (this.CmpMode == 8) { sb.Append("不介于 " + this.CmpA + ".." + this.CmpB); }
+            else { sb.Append(ColumnFilter.CmpOpText(this.CmpMode) + " " + this.CmpA); }
+        }
+        if (this.DatePreset != 0) {
+            if (sb.Length > 0) { sb.Append(" "); }
+            sb.Append(ColumnFilter.DatePresetText(this.DatePreset));
+        }
+        if (this.HasRange()) {
+            if (this.IncludeOtherText) { sb.Append(" 或 其他文本"); }
+            if (this.IncludeBlank) { sb.Append(" 或 空白"); }
+        }
+        if (this.TopMode != 0) {
+            if (sb.Length > 0) { sb.Append(" "); }
+            if (this.TopMode == 1) { sb.Append("前 " + this.TopN.ToString()); }
+            else if (this.TopMode == 2) { sb.Append("后 " + this.TopN.ToString()); }
+            else if (this.TopMode == 3) { sb.Append("前 " + this.TopN.ToString() + "%"); }
+            else if (this.TopMode == 4) { sb.Append("后 " + this.TopN.ToString() + "%"); }
+            else if (this.TopMode == 5) { sb.Append("高于均值"); }
+            else if (this.TopMode == 6) { sb.Append("低于均值"); }
+        }
+        if (this.TextQuery.Length > 0) {
+            if (sb.Length > 0) { sb.Append(" "); }
+            string q = this.TextQuery;
+            if (q.Length > 12) { q = q.Substring(0, 12) + "…"; }
+            if (this.TextMode == 2) { sb.Append("=" + q); }
+            else if (this.TextMode == 3) { sb.Append("开头为 " + q); }
+            else if (this.TextMode == 4) { sb.Append("结尾为 " + q); }
+            else { sb.Append("包含 " + q); }
+        }
+        if (this.MatchNone) {
+            if (sb.Length > 0) { sb.Append(" "); }
+            sb.Append("空选");
+        } else if (this.HiddenValues.Count > 0) {
+            if (sb.Length > 0) { sb.Append(" "); }
+            sb.Append("≠" + this.HiddenValues.Count.ToString());
+        }
+        if (this.BatchTerms.Count > 0) {
+            if (sb.Length > 0) { sb.Append(" "); }
+            sb.Append((this.BatchKeep ? "保留 " : "排除 ") + this.BatchTerms.Count.ToString());
+        }
+        if (this.CfMatchOnly) {
+            if (sb.Length > 0) { sb.Append(" "); }
+            sb.Append("命中条件格式");
+        }
+        return sb.ToString();
+    }
+}

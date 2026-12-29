@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Zan.Gui;
 using Zan.Gui.DataTable.Engine;
+using Zan.Gui.DataTable.Adapters;
 
 namespace Zan.Gui.DataTable.View;
 
@@ -83,6 +84,10 @@ public partial class DataGridWidget : CustomWidget {
     private bool isDraggingCol = false;
     private int dragColFromIdx = -1;
     private int dragColStartX = 0;
+    private string pendingSortColKey = "";
+    private bool pendingSortShift = false;
+    private bool hoverHeaderFunnel = false;
+    private bool hoverHeaderResizeEdge = false;
 
     private bool isSelectingRange = false;
     private int selAnchorVisRow = -1;
@@ -102,6 +107,7 @@ public partial class DataGridWidget : CustomWidget {
 
     // 右键菜单浮层状态
     public bool ContextMenuOpen = false;
+    private bool ctxIsHeader = false;
     private int ctxMenuX = 0;
     private int ctxMenuY = 0;
     private int ctxRowIndex = -1;
@@ -135,6 +141,7 @@ public partial class DataGridWidget : CustomWidget {
     private void InitWidget() {
         this.WantsHover = true;
         this.WantsWheel = true;
+        this.WantsTab = true;
         this.Focusable = true;
     }
 
@@ -229,8 +236,7 @@ public partial class DataGridWidget : CustomWidget {
         if (this.Model.GroupByCol != "" && this.Model.Groups.Count > 0) {
             for (int gi = 0; gi < this.Model.Groups.Count; gi = gi + 1) {
                 GroupBucket b = this.Model.Groups[gi];
-                string prefix = b.Collapsed ? "▸ " : "▾ ";
-                string label = prefix + b.GroupKey + " (" + b.RowIndices.Count.ToString() + ")";
+                string label = b.GroupKey + " (" + b.RowIndices.Count.ToString() + ")";
                 DisplayRowItem gh = new DisplayRowItem(1, -1, gi, label, rowH);
                 gh.TopY = curY; curY = curY + rowH;
                 this.displayItems.Add(gh);
@@ -386,87 +392,144 @@ public partial class DataGridWidget : CustomWidget {
 
     public List<string> GetContextMenuLabels() {
         List<string> items = new List<string>();
-        items.Add("升序排序");
-        items.Add("降序排序");
-        items.Add("列值筛选...");
-        items.Add("固定到左侧");
-        items.Add("固定到右侧");
-        items.Add("取消固定");
-        items.Add("按此列分组");
-        items.Add("切换列汇总模式");
-        items.Add("条件格式: 数据条");
-        items.Add("条件格式: 大于均值");
-        items.Add("清除此列条件格式");
-        items.Add("自适应列宽");
-        items.Add("隐藏此列");
-        items.Add("列管理...");
-        items.Add("显示全部列");
+        if (this.ctxIsHeader) {
+            items.Add("升序排序");
+            items.Add("降序排序");
+            items.Add("列值筛选...");
+            items.Add("固定到左侧");
+            items.Add("固定到右侧");
+            items.Add("取消固定");
+            items.Add("按此列分组");
+            items.Add("切换列汇总模式");
+            items.Add("条件格式: 数据条");
+            items.Add("条件格式: 大于均值");
+            items.Add("清除此列条件格式");
+            items.Add("自适应列宽");
+            items.Add("隐藏此列");
+            items.Add("列管理...");
+            items.Add("显示全部列");
+            items.Add(this.ShowGroupPanel ? "隐藏分组面板" : "显示分组面板");
+            items.Add("条件格式编辑器...");
+            items.Add("管理/清除条件格式...");
+            items.Add("高级筛选构建器...");
+            items.Add("表内查找 (Ctrl+F)");
+            items.Add("导出 CSV...");
+            items.Add("导出 Excel XML...");
+            return items;
+        }
         items.Add("复制选区 (TSV)");
         items.Add("粘贴 (TSV)");
         items.Add("插入新行");
         items.Add("删除当前行");
+        items.Add("按此列升序");
+        items.Add("按此列降序");
+        items.Add("列值筛选...");
+        items.Add("列管理...");
+        items.Add("复制含表头 (TSV)");
+        items.Add("剪切选区 (TSV)");
+        items.Add("表内查找 (Ctrl+F)");
+        items.Add("高级筛选构建器...");
+        items.Add("导出 CSV...");
+        items.Add("导出 Excel XML...");
         return items;
     }
 
     public void ExecuteContextMenuAction(int idx) {
         this.ContextMenuOpen = false;
-        if (idx == 0 && this.ctxColKey != "") {
-            this.Model.Sorts.Clear();
-            this.Model.Sorts.Add(new SortSpec(this.ctxColKey, SortDir.Asc));
-            this.Model.Refresh();
-        } else if (idx == 1 && this.ctxColKey != "") {
-            this.Model.Sorts.Clear();
-            this.Model.Sorts.Add(new SortSpec(this.ctxColKey, SortDir.Desc));
-            this.Model.Refresh();
-        } else if (idx == 2 && this.ctxColKey != "") {
-            this.OpenFilterPopup(this.ctxColKey, this.ctxMenuX, this.ctxMenuY);
-        } else if (idx == 3 && this.ctxColKey != "") {
-            this.Model.SetColumnPin(this.ctxColKey, PinMode.Left);
-        } else if (idx == 4 && this.ctxColKey != "") {
-            this.Model.SetColumnPin(this.ctxColKey, PinMode.Right);
-        } else if (idx == 5 && this.ctxColKey != "") {
-            this.Model.SetColumnPin(this.ctxColKey, PinMode.None);
-        } else if (idx == 6 && this.ctxColKey != "") {
-            if (this.Model.GroupByCols.Contains(this.ctxColKey)) { this.Model.RemoveGroupBy(this.ctxColKey); }
-            else { this.Model.AddGroupBy(this.ctxColKey); }
-        } else if (idx == 7 && this.ctxColKey != "") {
-            this.Model.CycleColumnSummaryAgg(this.ctxColKey);
-        } else if (idx == 8 && this.ctxColKey != "") {
-            this.Model.AddCfRule(CfRule.DataBar(this.ctxColKey, unchecked((int)0x443B82F6)));
-            this.Model.Version = this.Model.Version + 1;
-        } else if (idx == 9 && this.ctxColKey != "") {
-            double avg = this.Model.ComputeColumnAverage(this.ctxColKey);
-            this.Model.AddCfRule(CfRule.HighlightGt(this.ctxColKey, avg, unchecked((int)0x2210B981), unchecked((int)0xFF10B981), true));
-            this.Model.Version = this.Model.Version + 1;
-        } else if (idx == 10 && this.ctxColKey != "") {
-            this.Model.ClearCfRules(this.ctxColKey);
-            this.Model.Version = this.Model.Version + 1;
-        } else if (idx == 11 && this.ctxColKey != "") {
-            this.Model.AutoFitColumn(this.ctxColKey);
-        } else if (idx == 12 && this.ctxColKey != "") {
-            this.Model.SetColumnVisible(this.ctxColKey, false);
-        } else if (idx == 13) {
-            this.OpenColumnChooser();
-        } else if (idx == 14) {
-            for (int i = 0; i < this.Model.Columns.Count; i = i + 1) {
-                this.Model.Columns[i].Visible = true;
+        if (this.ctxIsHeader) {
+            if (idx == 0 && this.ctxColKey != "") {
+                this.Model.Sorts.Clear();
+                this.Model.Sorts.Add(new SortSpec(this.ctxColKey, SortDir.Asc));
+                this.Model.Refresh();
+            } else if (idx == 1 && this.ctxColKey != "") {
+                this.Model.Sorts.Clear();
+                this.Model.Sorts.Add(new SortSpec(this.ctxColKey, SortDir.Desc));
+                this.Model.Refresh();
+            } else if (idx == 2 && this.ctxColKey != "") {
+                this.OpenFilterPopup(this.ctxColKey, this.ctxMenuX, this.ctxMenuY);
+            } else if (idx == 3 && this.ctxColKey != "") {
+                this.Model.SetColumnPin(this.ctxColKey, PinMode.Left);
+            } else if (idx == 4 && this.ctxColKey != "") {
+                this.Model.SetColumnPin(this.ctxColKey, PinMode.Right);
+            } else if (idx == 5 && this.ctxColKey != "") {
+                this.Model.SetColumnPin(this.ctxColKey, PinMode.None);
+            } else if (idx == 6 && this.ctxColKey != "") {
+                if (this.Model.GroupByCols.Contains(this.ctxColKey)) { this.Model.RemoveGroupBy(this.ctxColKey); }
+                else { this.Model.AddGroupBy(this.ctxColKey); }
+            } else if (idx == 7 && this.ctxColKey != "") {
+                this.Model.CycleColumnSummaryAgg(this.ctxColKey);
+            } else if (idx == 8 && this.ctxColKey != "") {
+                this.Model.AddCfRule(CfRule.DataBar(this.ctxColKey, unchecked((int)0x443B82F6)));
+                this.Model.Version = this.Model.Version + 1;
+            } else if (idx == 9 && this.ctxColKey != "") {
+                double avg = this.Model.ComputeColumnAverage(this.ctxColKey);
+                this.Model.AddCfRule(CfRule.HighlightGt(this.ctxColKey, avg, unchecked((int)0x2210B981), unchecked((int)0xFF10B981), true));
+                this.Model.Version = this.Model.Version + 1;
+            } else if (idx == 10 && this.ctxColKey != "") {
+                this.Model.ClearCfRules(this.ctxColKey);
+            } else if (idx == 11 && this.ctxColKey != "") {
+                this.Model.AutoFitColumn(this.ctxColKey);
+            } else if (idx == 12 && this.ctxColKey != "") {
+                this.Model.SetColumnVisible(this.ctxColKey, false);
+            } else if (idx == 13) {
+                this.OpenColumnChooser();
+            } else if (idx == 14) {
+                for (int i = 0; i < this.Model.Columns.Count; i = i + 1) {
+                    this.Model.Columns[i].Visible = true;
+                }
+            } else if (idx == 15) {
+                this.ShowGroupPanel = !this.ShowGroupPanel;
+            } else if (idx == 16) {
+                this.OpenCfPopup(this.ctxColKey, this.ctxMenuX, this.ctxMenuY, 0);
+            } else if (idx == 17) {
+                this.OpenCfPopup(this.ctxColKey, this.ctxMenuX, this.ctxMenuY, 1);
+            } else if (idx == 18) {
+                this.OpenFilterBuilder();
+            } else if (idx == 19) {
+                this.OpenFind();
+            } else if (idx == 20) {
+                this.StartExport(GridExportFormat.Csv);
+            } else if (idx == 21) {
+                this.StartExport(GridExportFormat.ExcelXml);
             }
-        } else if (idx == 15) {
-            this.InternalClipboard = this.Model.CopySelectionToTsv();
-            Action<string>? cb = this.OnCopyTsv;
-            if (cb != null) { cb(this.InternalClipboard); }
-        } else if (idx == 16) {
+            return;
+        }
+        if (idx == 0) {
+            this.CopySelection(false);
+        } else if (idx == 1) {
             int vr = this.ctxVisRow >= 0 ? this.ctxVisRow : 0;
             int ci = this.ctxColIdx >= 0 ? this.ctxColIdx : 0;
-            if (this.InternalClipboard != "") {
-                this.Model.PasteTsvAt(vr, ci, this.InternalClipboard);
-            }
-        } else if (idx == 17) {
+            this.PasteSelection(vr, ci);
+        } else if (idx == 2) {
             int pos = this.ctxRowIndex >= 0 ? this.ctxRowIndex + 1 : this.Model.Rows.Count;
             GridRow nr = new GridRow("row_" + this.Model.Rows.Count.ToString());
             this.Model.InsertRow(pos, nr);
-        } else if (idx == 18 && this.ctxRowIndex >= 0) {
+        } else if (idx == 3 && this.ctxRowIndex >= 0) {
             this.Model.DeleteRow(this.ctxRowIndex);
+        } else if (idx == 4 && this.ctxColKey != "") {
+            this.Model.Sorts.Clear();
+            this.Model.Sorts.Add(new SortSpec(this.ctxColKey, SortDir.Asc));
+            this.Model.Refresh();
+        } else if (idx == 5 && this.ctxColKey != "") {
+            this.Model.Sorts.Clear();
+            this.Model.Sorts.Add(new SortSpec(this.ctxColKey, SortDir.Desc));
+            this.Model.Refresh();
+        } else if (idx == 6 && this.ctxColKey != "") {
+            this.OpenFilterPopup(this.ctxColKey, this.ctxMenuX, this.ctxMenuY);
+        } else if (idx == 7) {
+            this.OpenColumnChooser();
+        } else if (idx == 8) {
+            this.CopySelection(true);
+        } else if (idx == 9) {
+            this.CutSelection();
+        } else if (idx == 10) {
+            this.OpenFind();
+        } else if (idx == 11) {
+            this.OpenFilterBuilder();
+        } else if (idx == 12) {
+            this.StartExport(GridExportFormat.Csv);
+        } else if (idx == 13) {
+            this.StartExport(GridExportFormat.ExcelXml);
         }
     }
 
@@ -582,23 +645,52 @@ public partial class DataGridWidget : CustomWidget {
             }
             return;
         }
-        if (localY >= 0 && localY < totalHdrH) {
+        int topChrome = this.TopChromeHeightPx(s);
+        int bandH = this.BandHeightPx(s);
+        int colHdrH = this.S(this.HeaderHeight, s);
+        int colHdrTop = topChrome + bandH;
+        if (localY >= colHdrTop && localY < colHdrTop + colHdrH) {
             int colX; bool onEdge;
             GridColumn? col = this.HitTestColumn(localX, widthPx, s, out colX, out onEdge);
-            this.CursorKind = (col != null && col.Resizable && onEdge) ? 3 : 0;
+            bool isResize = col != null && col.Resizable && onEdge;
+            bool isFunnel = false;
+            if (col != null && !isResize) {
+                int cwPx = this.S(col.Width, s);
+                int funnelZone = this.S(24, s);
+                if (cwPx > this.S(48, s) && localX >= colX + cwPx - funnelZone && localX < colX + cwPx - this.S(4, s)) {
+                    isFunnel = true;
+                }
+            }
+            this.CursorKind = isResize ? 3 : ((isFunnel || (col != null && col.Sortable)) ? 1 : 0);
             this.HoverDisplayRow = -1;
             this.hoverHeaderColKey = col != null ? col.Key : "";
+            this.hoverHeaderFunnel = isFunnel;
+            this.hoverHeaderResizeEdge = isResize;
             this.hoverHeaderX = localX;
             this.hoverHeaderY = localY;
+        } else if (localY >= 0 && localY < totalHdrH) {
+            this.HoverDisplayRow = -1;
+            this.hoverHeaderColKey = "";
+            this.hoverHeaderFunnel = false;
+            this.hoverHeaderResizeEdge = false;
+            if (this.ShowFilterRow && localY >= colHdrTop + colHdrH) {
+                this.CursorKind = 2;
+            } else {
+                this.CursorKind = 0;
+            }
         } else if (localY >= totalHdrH && localY < heightPx - ftrH) {
             this.CursorKind = 0;
             this.hoverHeaderColKey = "";
+            this.hoverHeaderFunnel = false;
+            this.hoverHeaderResizeEdge = false;
             this.RebuildDisplayItems(rowH, detH);
             this.HoverDisplayRow = this.FindDisplayItemAtY(localY - totalHdrH + this.ScrollY);
         } else {
             this.CursorKind = 0;
             this.HoverDisplayRow = -1;
             this.hoverHeaderColKey = "";
+            this.hoverHeaderFunnel = false;
+            this.hoverHeaderResizeEdge = false;
         }
     }
 
@@ -614,10 +706,11 @@ public partial class DataGridWidget : CustomWidget {
         if (this.isDraggingCol) {
             this.isDraggingCol = false;
             int gpH = this.GroupPanelHeightPx(s);
+            int dragDist = Math.Abs(localX - this.dragColStartX);
             if (gpH > 0 && localY >= 0 && localY < gpH && this.dragColFromIdx >= 0 && this.dragColFromIdx < this.Model.Columns.Count) {
                 this.Model.AddGroupBy(this.Model.Columns[this.dragColFromIdx].Key);
                 this.ScrollY = 0;
-            } else if (Math.Abs(localX - this.dragColStartX) > this.S(14, s)) {
+            } else if (dragDist > this.S(14, s)) {
                 int colX; bool onEdge;
                 GridColumn? dst = this.HitTestColumn(localX, widthPx, s, out colX, out onEdge);
                 if (dst != null) {
@@ -626,8 +719,11 @@ public partial class DataGridWidget : CustomWidget {
                         this.Model.MoveColumn(this.dragColFromIdx, dstIdx);
                     }
                 }
+            } else if (dragDist <= this.S(6, s) && this.pendingSortColKey != "") {
+                this.Model.ToggleSort(this.pendingSortColKey, this.pendingSortShift);
             }
             this.dragColFromIdx = -1;
+            this.pendingSortColKey = "";
             return;
         }
         if (this.isDraggingFill) {
@@ -647,6 +743,10 @@ public partial class DataGridWidget : CustomWidget {
         this.lastViewportH = heightPx;
         if (this.IsEditing) { this.CommitInlineEdit(); }
         if (this.IsEditingFilter) { this.CommitFilterEdit(); }
+        if (this.ExportOverlayOpen) {
+            if (button == 0) { this.HandleExportOverlayMouseDown(localX, localY, widthPx, heightPx, s); }
+            return;
+        }
 
         // 点击已打开的右键菜单项
         if (this.ContextMenuOpen) {
@@ -667,9 +767,12 @@ public partial class DataGridWidget : CustomWidget {
             if (button == 0) { return; }
         }
 
+        if (button == 0 && this.HandleCfPopupMouseDown(localX, localY, s)) { return; }
+        if (button == 0 && this.HandleFilterBuilderMouseDown(localX, localY, s)) { return; }
         if (button == 0 && this.HandleSelectPopupMouseDown(localX, localY, s)) { return; }
         if (button == 0 && this.HandleFilterPopupMouseDown(localX, localY, s)) { return; }
         if (button == 0 && this.HandleColumnChooserMouseDown(localX, localY, s)) { return; }
+        if (button == 0 && this.HandleFindBarMouseDown(localX, localY, widthPx, s)) { return; }
         if (button == 0 && this.HandleGroupPanelMouseDown(localX, localY, widthPx, s)) { return; }
         if (button == 0 && this.HandleFilterStripMouseDown(localX, localY, widthPx, s)) { return; }
 
@@ -690,6 +793,7 @@ public partial class DataGridWidget : CustomWidget {
             this.ColumnChooserOpen = false;
             int colX; bool onEdge;
             GridColumn? col = this.HitTestColumn(localX, widthPx, s, out colX, out onEdge);
+            this.ctxIsHeader = localY >= topChrome && localY < totalHdrH;
             this.ctxColKey = col != null ? col.Key : "";
             this.ctxColIdx = col != null ? this.FindModelColumnIndex(col.Key) : -1;
             this.ctxRowIndex = -1;
@@ -811,10 +915,8 @@ public partial class DataGridWidget : CustomWidget {
                 this.dragColStartX = localX;
                 this.dragColCurX = localX;
                 this.dragColCurY = localY;
-                if (col.Sortable) {
-                    bool shift = (modifiers & 1) != 0;
-                    this.Model.ToggleSort(col.Key, shift);
-                }
+                this.pendingSortColKey = col.Sortable ? col.Key : "";
+                this.pendingSortShift = (modifiers & Zan.Gui.Native.NativeEvent.ModShift) != 0;
             }
             return;
         }
@@ -884,8 +986,8 @@ public partial class DataGridWidget : CustomWidget {
                 }
             }
 
-            bool shift = (modifiers & 1) != 0;
-            bool multi = (modifiers & 2) != 0 || (modifiers & 4) != 0;
+            bool shift = (modifiers & Zan.Gui.Native.NativeEvent.ModShift) != 0;
+            bool multi = (modifiers & Zan.Gui.Native.NativeEvent.ModCmdCtrl) != 0;
             this.Model.FocusedRow = item.RowIndex;
             this.Model.FocusedCol = colIdx;
             if (this.Model.SelectionMode == SelectionMode.CellRange || this.Model.SelectionMode == SelectionMode.SingleCell) {
@@ -970,7 +1072,7 @@ public partial class DataGridWidget : CustomWidget {
         int maxScrollY = this.totalContentHeight - bodyH;
         if (maxScrollY < 0) { maxScrollY = 0; }
 
-        bool shift = (modifiers & 1) != 0;
+        bool shift = (modifiers & Zan.Gui.Native.NativeEvent.ModShift) != 0;
         int dx = shift ? deltaY : deltaX;
         int dy = shift ? 0 : deltaY;
 
@@ -991,11 +1093,10 @@ public partial class DataGridWidget : CustomWidget {
 
     public override void OnTextInput(string text) {
         if (text == null || text == "") { return; }
-        if (this.FilterPopupOpen) {
-            this.filterPopupSearch = this.filterPopupSearch + text;
-            this.filterPopupScroll = 0;
-            return;
-        }
+        if (this.HandleCfPopupTextInput(text)) { return; }
+        if (this.HandleFilterBuilderTextInput(text)) { return; }
+        if (this.HandleFilterPopupTextInput(text)) { return; }
+        if (this.HandleFindBarTextInput(text)) { return; }
         if (this.ColumnChooserOpen) {
             this.chooserSearch = this.chooserSearch + text;
             this.chooserScroll = 0;
@@ -1013,7 +1114,11 @@ public partial class DataGridWidget : CustomWidget {
     }
 
     public override void OnKeyDown(int keyCode, int modifiers) {
-        bool ctrlOrCmd = (modifiers & 2) != 0 || (modifiers & 8) != 0;
+        if (this.HandleExportOverlayKeyDown(keyCode)) { return; }
+        bool ctrlOrCmd = (modifiers & Zan.Gui.Native.NativeEvent.ModCmdCtrl) != 0 || (modifiers & 8) != 0;
+        bool shift = (modifiers & Zan.Gui.Native.NativeEvent.ModShift) != 0;
+        if (this.HandleCfPopupKeyDown(keyCode)) { return; }
+        if (this.HandleFilterBuilderKeyDown(keyCode)) { return; }
         if (this.SelectPopupOpen) {
             this.HandleSelectPopupKeyDown(keyCode);
             return;
@@ -1022,14 +1127,8 @@ public partial class DataGridWidget : CustomWidget {
             if (keyCode == 27 || keyCode == 53) { this.ContextMenuOpen = false; }
             return;
         }
-        if (this.FilterPopupOpen) {
-            if (keyCode == 27 || keyCode == 53) { this.CloseFilterPopup(); return; }
-            if ((keyCode == 8 || keyCode == 51) && this.filterPopupSearch.Length > 0) {
-                this.filterPopupSearch = this.filterPopupSearch.Substring(0, this.filterPopupSearch.Length - 1);
-                this.filterPopupScroll = 0;
-            }
-            return;
-        }
+        if (this.HandleFilterPopupKeyDown(keyCode, modifiers)) { return; }
+        if (this.HandleFindBarKeyDown(keyCode, ctrlOrCmd, shift)) { return; }
         if (this.ColumnChooserOpen) {
             if (keyCode == 27 || keyCode == 53) { this.ColumnChooserOpen = false; return; }
             if ((keyCode == 8 || keyCode == 51) && this.chooserSearch.Length > 0) {
@@ -1039,7 +1138,7 @@ public partial class DataGridWidget : CustomWidget {
             return;
         }
         if (this.IsEditingFilter) {
-            if (keyCode == 13 || keyCode == 36) { this.CommitFilterEdit(); return; }
+            if (keyCode == 13) { this.CommitFilterEdit(); return; }
             if (keyCode == 27 || keyCode == 53) {
                 this.EditFilterBuffer = "";
                 this.Model.SetColumnFilter(this.EditFilterColKey, "");
@@ -1056,7 +1155,7 @@ public partial class DataGridWidget : CustomWidget {
             return;
         }
         if (this.IsEditing) {
-            if (keyCode == 13 || keyCode == 36) { this.CommitInlineEdit(); return; }
+            if (keyCode == 13) { this.CommitInlineEdit(); return; }
             if (keyCode == 27 || keyCode == 53) { this.CancelInlineEdit(); return; }
             if (this.HandleDateEditKeyDown(keyCode)) { return; }
             if ((keyCode == 8 || keyCode == 51) && this.EditBuffer.Length > 0) {
@@ -1066,22 +1165,17 @@ public partial class DataGridWidget : CustomWidget {
             return;
         }
         if (!ctrlOrCmd && this.HandleFocusedTypedKeyDown(keyCode)) { return; }
-        if (ctrlOrCmd && (keyCode == 90 || keyCode == 6)) { this.Model.Undo(); return; }
+        if (ctrlOrCmd && (keyCode == 70 || keyCode == 3)) { this.OpenFind(); return; }
+        if (ctrlOrCmd && (keyCode == 90 || keyCode == 6)) {
+            if (shift) { this.Model.Redo(); } else { this.Model.Undo(); }
+            return;
+        }
         if (ctrlOrCmd && (keyCode == 89 || keyCode == 16)) { this.Model.Redo(); return; }
-        if (ctrlOrCmd && (keyCode == 65 || keyCode == 0)) { this.Model.SelectAllRows(); return; }
-        if (ctrlOrCmd && (keyCode == 67 || keyCode == 8)) {
-            this.InternalClipboard = this.Model.CopySelectionToTsv();
-            Action<string>? cb = this.OnCopyTsv;
-            if (cb != null) { cb(this.InternalClipboard); }
-            return;
-        }
-        if (ctrlOrCmd && (keyCode == 86 || keyCode == 9)) {
-            int vr = this.Model.ActiveRange.IsValid() ? this.Model.ActiveRange.MinRow() : 0;
-            int ci = this.Model.ActiveRange.IsValid() ? this.Model.ActiveRange.MinCol() : 0;
-            if (this.InternalClipboard != "") { this.Model.PasteTsvAt(vr, ci, this.InternalClipboard); }
-            return;
-        }
-        if ((keyCode == 13 || keyCode == 36 || keyCode == 113) && this.Model.FocusedRow >= 0 && this.Model.FocusedCol >= 0
+        if (ctrlOrCmd && (keyCode == 65 || keyCode == 0)) { this.Model.SelectAllRows(); this.NotifySelectionChanged(); return; }
+        if (ctrlOrCmd && (keyCode == 67 || keyCode == 8)) { this.CopySelection(shift); return; }
+        if (ctrlOrCmd && (keyCode == 88 || keyCode == 7)) { this.CutSelection(); return; }
+        if (ctrlOrCmd && (keyCode == 86 || keyCode == 9)) { this.PasteSelection(); return; }
+        if ((keyCode == 13 || keyCode == 113 || keyCode == 120) && this.Model.FocusedRow >= 0 && this.Model.FocusedCol >= 0
             && this.Model.FocusedCol < this.Model.Columns.Count) {
             GridColumn fc = this.Model.Columns[this.Model.FocusedCol];
             if (fc.Editable) {
@@ -1092,28 +1186,18 @@ public partial class DataGridWidget : CustomWidget {
             }
             return;
         }
-        if ((keyCode == 46 || keyCode == 8 || keyCode == 51) && this.Model.FocusedRow >= 0 && this.Model.FocusedCol >= 0
-            && this.Model.FocusedCol < this.Model.Columns.Count) {
-            GridColumn fc = this.Model.Columns[this.Model.FocusedCol];
-            if (fc.Editable) { this.Model.EditCell(this.Model.FocusedRow, fc.Key, ""); }
+        if (keyCode == 46 || keyCode == 8 || keyCode == 51) {
+            if (this.Model.ActiveRange.IsValid()) {
+                this.Model.ClearSelectionCells();
+                return;
+            }
+            if (this.Model.FocusedRow >= 0 && this.Model.FocusedCol >= 0 && this.Model.FocusedCol < this.Model.Columns.Count) {
+                GridColumn fc = this.Model.Columns[this.Model.FocusedCol];
+                if (fc.Editable) { this.Model.EditCell(this.Model.FocusedRow, fc.Key, ""); }
+            }
             return;
         }
-        int vrCur = this.Model.ActiveRange.IsValid() ? this.Model.ActiveRange.EndRow : 0;
-        int colCur = this.Model.ActiveRange.IsValid() ? this.Model.ActiveRange.EndCol : 0;
-        bool moved = false;
-        if (keyCode == 38 || keyCode == 126) { vrCur = vrCur - 1; moved = true; }
-        else if (keyCode == 40 || keyCode == 125) { vrCur = vrCur + 1; moved = true; }
-        else if (keyCode == 37 || keyCode == 123) { colCur = colCur - 1; moved = true; }
-        else if (keyCode == 39 || keyCode == 124) { colCur = colCur + 1; moved = true; }
-        if (moved && this.Model.VisibleIndices.Count > 0 && this.Model.Columns.Count > 0) {
-            if (vrCur < 0) { vrCur = 0; }
-            if (vrCur >= this.Model.VisibleIndices.Count) { vrCur = this.Model.VisibleIndices.Count - 1; }
-            if (colCur < 0) { colCur = 0; }
-            if (colCur >= this.Model.Columns.Count) { colCur = this.Model.Columns.Count - 1; }
-            this.Model.FocusedRow = this.Model.VisibleIndices[vrCur];
-            this.Model.FocusedCol = colCur;
-            this.Model.SetCellRange(vrCur, colCur, vrCur, colCur);
-        }
+        this.HandleExcelNavKeyDown(keyCode, ctrlOrCmd, shift);
     }
 
     public override void Paint(PaintContext ctx, Theme theme, int x, int y, int w, int h, int scale) {
@@ -1145,8 +1229,9 @@ public partial class DataGridWidget : CustomWidget {
         this.RebuildDisplayItems(rowH, detH);
 
         int rad = this.S(theme.Radius > 0 ? theme.Radius : 8, s);
+        int containerBorder = theme.ContainerBorder();
         ctx.FillRoundRect(x, y, w, h, rad, theme.Surface);
-        ctx.BorderRoundRect(x, y, w, h, rad, theme.SurfaceBorder);
+        ctx.BorderRoundRect(x, y, w, h, rad, containerBorder);
 
         int bodyY = y + hdrH;
         int bodyH = h - hdrH - ftrH;
@@ -1182,13 +1267,13 @@ public partial class DataGridWidget : CustomWidget {
 
         // 多级分组表头（对齐 gutterW + 冻结列 + 滚动偏移）
         if (bandH > 0) {
-            this.PaintHeaderBands(ctx, theme, cols, x + gutterW, hdrTopY, leftW, usableW - gutterW, bandH, fs, s);
-            ctx.DrawLine(x, hdrTopY + bandH, x + w, hdrTopY + bandH, 1, theme.SurfaceBorder);
+            this.PaintHeaderBands(ctx, theme, cols, x + gutterW, hdrTopY, leftW, rightW, usableW - gutterW, bandH, fs, s);
+            ctx.DrawLine(x, hdrTopY + bandH, x + w, hdrTopY + bandH, 1, containerBorder);
         }
         if (filterH > 0) {
-            ctx.DrawLine(x, hdrTopY + bandH + colHdrH, x + w, hdrTopY + bandH + colHdrH, 1, theme.SurfaceBorder);
+            ctx.DrawLine(x, hdrTopY + bandH + colHdrH, x + w, hdrTopY + bandH + colHdrH, 1, containerBorder);
         }
-        ctx.DrawLine(x, y + hdrH, x + w, y + hdrH, 1, theme.SurfaceBorder);
+        ctx.DrawLine(x, y + hdrH, x + w, y + hdrH, 1, containerBorder);
 
         if (this.cachedStatsVersion != this.Model.Version) {
             this.cachedStatsVersion = this.Model.Version;
@@ -1232,7 +1317,15 @@ public partial class DataGridWidget : CustomWidget {
             ctx.SetClip(x + gutterW, hdrTopY + bandH, leftW, h - topChrome - bandH - statusH);
             this.PaintColumnBand(ctx, theme, cols, PinMode.Left, x + gutterW, hdrTopY + bandH, colHdrH, filterH, bodyY, bodyH, sumH, fs, fsSmall, s, firstRow, lastRow, x + gutterW + leftW, extents);
             ctx.ResetClip();
-            ctx.DrawLine(x + gutterW + leftW, hdrTopY, x + gutterW + leftW, y + h - statusH, 1, theme.SurfaceBorder);
+            int lxEdge = x + gutterW + leftW;
+            ctx.DrawLine(lxEdge, hdrTopY, lxEdge, y + h - statusH, 1, containerBorder);
+            if (this.ScrollX > 0) {
+                int shH = y + h - statusH - hdrTopY;
+                int shA = DataGridWidget.WithAlpha(theme.OverlayShadow, 22);
+                int shB = DataGridWidget.WithAlpha(theme.OverlayShadow, 10);
+                ctx.FillRect(lxEdge + 1, hdrTopY, this.S(2, s), shH, shA);
+                ctx.FillRect(lxEdge + 1 + this.S(2, s), hdrTopY, this.S(2, s), shH, shB);
+            }
         }
 
         // 3) 右侧冻结数据列
@@ -1241,7 +1334,15 @@ public partial class DataGridWidget : CustomWidget {
             ctx.SetClip(rx, hdrTopY + bandH, rightW, h - topChrome - bandH - statusH);
             this.PaintColumnBand(ctx, theme, cols, PinMode.Right, rx, hdrTopY + bandH, colHdrH, filterH, bodyY, bodyH, sumH, fs, fsSmall, s, firstRow, lastRow, x + usableW, extents);
             ctx.ResetClip();
-            ctx.DrawLine(rx, hdrTopY, rx, y + h - statusH, 1, theme.SurfaceBorder);
+            ctx.DrawLine(rx, hdrTopY, rx, y + h - statusH, 1, containerBorder);
+            if (maxScrollX > 0 && this.ScrollX < maxScrollX) {
+                int shH = y + h - statusH - hdrTopY;
+                int shW = this.S(2, s);
+                int shA = DataGridWidget.WithAlpha(theme.OverlayShadow, 22);
+                int shB = DataGridWidget.WithAlpha(theme.OverlayShadow, 10);
+                ctx.FillRect(rx - shW, hdrTopY, shW, shH, shA);
+                ctx.FillRect(rx - shW * 2, hdrTopY, shW, shH, shB);
+            }
         }
 
         // 4) 最左侧固定栏：勾选列 + 行号列
@@ -1249,7 +1350,7 @@ public partial class DataGridWidget : CustomWidget {
             ctx.SetClip(x + 1, hdrTopY, gutterW, h - topChrome - statusH);
             this.PaintGutter(ctx, theme, x, hdrTopY, bandH, colHdrH, filterH, bodyY, bodyH, sumH, checkW, rowNumW, fs, fsSmall, s, firstRow, lastRow);
             ctx.ResetClip();
-            ctx.DrawLine(x + gutterW, hdrTopY, x + gutterW, y + h - statusH, 1, theme.SurfaceBorder);
+            ctx.DrawLine(x + gutterW, hdrTopY, x + gutterW, y + h - statusH, 1, containerBorder);
         }
 
         // 5) 分组标题与主从详情展开面板（横跨数据区整行）
@@ -1259,8 +1360,12 @@ public partial class DataGridWidget : CustomWidget {
             int ry = bodyY + item.TopY - this.ScrollY;
             if (item.Kind == 1) {
                 ctx.FillRect(x + 1, ry, usableW - 1, item.Height, theme.Bg);
-                ctx.DrawText(x + this.S(12, s), ry + this.S(4, s), usableW - this.S(24, s), item.Height - this.S(8, s), item.Text, theme.Accent, fs, true, false);
-                ctx.DrawLine(x, ry + item.Height, x + usableW, ry + item.Height, 1, theme.SurfaceBorder);
+                bool gCollapsed = item.GroupIndex >= 0 && item.GroupIndex < this.Model.Groups.Count && this.Model.Groups[item.GroupIndex].Collapsed;
+                int gIco = this.S(12, s);
+                int gSw = this.S(2, s); if (gSw < 1) { gSw = 1; }
+                ctx.DrawPath(x + this.S(10, s), ry + (item.Height - gIco) / 2, gIco, gIco, gCollapsed ? "chevron-right" : "chevron-down", theme.Accent, false, gSw);
+                ctx.DrawText(x + this.S(26, s), ry + this.S(4, s), usableW - this.S(38, s), item.Height - this.S(8, s), item.Text, theme.Accent, fs, true, false);
+                ctx.DrawLine(x, ry + item.Height, x + usableW, ry + item.Height, 1, containerBorder);
             } else if (item.Kind == 2) {
                 this.PaintDetailPanel(ctx, theme, item, x + 1, ry, usableW - 1, item.Height, fs, fsSmall, s);
             }
@@ -1270,7 +1375,7 @@ public partial class DataGridWidget : CustomWidget {
         // 6) 垂直滚动条
         int sbX = x + usableW;
         ctx.FillRect(sbX, bodyY, sbW - 1, bodyH, theme.Bg);
-        ctx.DrawLine(sbX, y, sbX, y + h - statusH, 1, theme.SurfaceBorder);
+        ctx.DrawLine(sbX, y, sbX, y + h - statusH, 1, containerBorder);
         if (this.totalContentHeight > bodyH && bodyH > 16) {
             int thumbH = (int)((long)bodyH * (long)bodyH / (long)this.totalContentHeight);
             int minThumb = this.S(24, s);
@@ -1297,14 +1402,14 @@ public partial class DataGridWidget : CustomWidget {
 
         // 8) 汇总行顶边线
         if (sumH > 0) {
-            ctx.DrawLine(x, bodyY + bodyH, x + w, bodyY + bodyH, 1, theme.SurfaceBorder);
+            ctx.DrawLine(x, bodyY + bodyH, x + w, bodyY + bodyH, 1, containerBorder);
         }
 
         // 9) 底部独立状态栏与分页器（零重叠）
         if (statusH > 0) {
             int sy = y + h - statusH;
             ctx.FillRect(x + 1, sy, w - 2, statusH - 1, theme.Bg);
-            ctx.DrawLine(x, sy, x + w, sy, 1, theme.SurfaceBorder);
+            ctx.DrawLine(x, sy, x + w, sy, 1, containerBorder);
             string leftInfo = "共 " + this.Model.TotalMatched.ToString() + " / " + this.Model.Rows.Count.ToString() + " 行";
             int selRows = this.Model.SelectedRowCount();
             if (selRows > 0) { leftInfo = leftInfo + "  ·  已勾选 " + selRows.ToString() + " 行"; }
@@ -1321,11 +1426,20 @@ public partial class DataGridWidget : CustomWidget {
             }
         }
 
-        // 10) 拖拽列头反馈 + 表头悬停提示 + 列值筛选弹窗 + 列管理器 + 右键上下文菜单浮层
+        // 10) 拖拽列头反馈 + 表头悬停提示 + 查找条 + 列值筛选弹窗 + 条件格式/高级筛选构建器 + 列管理器 + 右键上下文菜单浮层
         this.PaintColumnDragFeedback(ctx, theme, x, y, topChrome, bandH + colHdrH, fsSmall, s);
         this.PaintHeaderTooltip(ctx, theme, x, y, w, fsSmall, s);
+        if (this.FindBarOpen) {
+            this.PaintFindBar(ctx, theme, x, y, w, fsSmall, s);
+        }
         if (this.FilterPopupOpen) {
             this.PaintFilterPopup(ctx, theme, x, y, fs, fsSmall, s);
+        }
+        if (this.CfPopupOpen) {
+            this.PaintCfPopup(ctx, theme, x, y, fs, fsSmall, s);
+        }
+        if (this.FilterBuilderOpen) {
+            this.PaintFilterBuilder(ctx, theme, x, y, fs, fsSmall, s);
         }
         if (this.ColumnChooserOpen) {
             this.PaintColumnChooser(ctx, theme, x, y, fs, fsSmall, s);
@@ -1336,35 +1450,59 @@ public partial class DataGridWidget : CustomWidget {
         if (this.ContextMenuOpen) {
             this.PaintContextMenu(ctx, theme, x, y, fs, s);
         }
+        if (this.ExportOverlayOpen) {
+            this.PaintExportOverlay(ctx, theme, x, y, w, h, fs, fsSmall, s);
+        }
+    }
+
+    private static int GridLineColor(Theme theme) {
+        int c = theme.ContainerBorder();
+        int a = (c >> 24) & 0xFF;
+        if (a == 0) { a = 255; }
+        int softA = a * 68 / 100;
+        if (softA < 18) { softA = 18; }
+        return (softA << 24) | (c & 0x00FFFFFF);
+    }
+
+    private static int WithAlpha(int argb, int alpha) {
+        int a = alpha < 0 ? 0 : (alpha > 255 ? 255 : alpha);
+        return (a << 24) | (argb & 0x00FFFFFF);
     }
 
     private void PaintGutter(PaintContext ctx, Theme theme, int x, int y,
                              int bandH, int colHdrH, int filterH, int bodyY, int bodyH, int sumH,
                              int checkW, int rowNumW, int fs, int fsSmall, int s, int firstRow, int lastRow) {
         int gutterW = checkW + rowNumW;
+        int containerBorder = theme.ContainerBorder();
+        int ctrlBorder = theme.ControlBorder();
+        int gridLine = DataGridWidget.GridLineColor(theme);
         // 顶部表头区域
         ctx.FillRect(x + 1, y + 1, gutterW - 1, bandH + colHdrH + filterH - 1, theme.Bg);
         if (this.ShowRowCheckbox) {
             bool allSel = this.Model.AreAllVisibleSelected();
+            bool partialSel = !allSel && this.Model.SelectedRowCount() > 0;
+            bool activeChk = allSel || partialSel;
             int box = this.S(14, s);
             int bx = x + (checkW - box) / 2;
             int by = y + bandH + (colHdrH - box) / 2;
-            ctx.FillRoundRect(bx, by, box, box, this.S(3, s), allSel ? theme.Accent : theme.Surface);
-            ctx.BorderRoundRect(bx, by, box, box, this.S(3, s), allSel ? theme.Accent : theme.SurfaceBorder);
+            ctx.FillRoundRect(bx, by, box, box, this.S(3, s), activeChk ? theme.Accent : theme.Surface);
+            ctx.BorderRoundRect(bx, by, box, box, this.S(3, s), activeChk ? theme.Accent : ctrlBorder);
             if (allSel) {
-                ctx.DrawText(bx, by - 1, box, box, "✓", theme.Bg, fsSmall, true, true);
+                ctx.DrawText(bx, by - 1, box, box, "✓", theme.AccentText, fsSmall, true, true);
+            } else if (partialSel) {
+                ctx.DrawText(bx, by - 1, box, box, "−", theme.AccentText, fsSmall, true, true);
             }
             if (this.ShowGridLines) {
-                ctx.DrawLine(x + checkW, y + bandH, x + checkW, bodyY + bodyH + sumH, 1, theme.SurfaceBorder);
+                ctx.DrawLine(x + checkW, y + bandH, x + checkW, bodyY + bodyH + sumH, 1, gridLine);
             }
         }
         if (this.ShowRowNumbers) {
             ctx.DrawText(x + checkW + this.S(4, s), y + bandH + this.S(6, s), rowNumW - this.S(8, s), colHdrH - this.S(12, s), "#", theme.Muted, fsSmall, true, true);
         }
         if (filterH > 0) {
-            ctx.DrawLine(x, y + bandH + colHdrH, x + gutterW, y + bandH + colHdrH, 1, theme.SurfaceBorder);
+            ctx.DrawLine(x, y + bandH + colHdrH, x + gutterW, y + bandH + colHdrH, 1, containerBorder);
         }
-        ctx.DrawLine(x, bodyY, x + gutterW, bodyY, 1, theme.SurfaceBorder);
+        ctx.DrawLine(x, bodyY, x + gutterW, bodyY, 1, containerBorder);
 
         // 数据行勾选框与行号
         int boxSz = this.S(14, s);
@@ -1384,9 +1522,9 @@ public partial class DataGridWidget : CustomWidget {
                 int bx = x + (checkW - boxSz) / 2;
                 int by = ry + (item.Height - boxSz) / 2;
                 ctx.FillRoundRect(bx, by, boxSz, boxSz, this.S(3, s), row.Selected ? theme.Accent : theme.Surface);
-                ctx.BorderRoundRect(bx, by, boxSz, boxSz, this.S(3, s), row.Selected ? theme.Accent : theme.SurfaceBorder);
+                ctx.BorderRoundRect(bx, by, boxSz, boxSz, this.S(3, s), row.Selected ? theme.Accent : ctrlBorder);
                 if (row.Selected) {
-                    ctx.DrawText(bx, by - 1, boxSz, boxSz, "✓", theme.Bg, fsSmall, true, true);
+                    ctx.DrawText(bx, by - 1, boxSz, boxSz, "✓", theme.AccentText, fsSmall, true, true);
                 }
             }
             if (this.ShowRowNumbers) {
@@ -1394,7 +1532,7 @@ public partial class DataGridWidget : CustomWidget {
                 ctx.DrawText(x + checkW + this.S(4, s), ry + this.S(6, s), rowNumW - this.S(8, s), item.Height - this.S(10, s), rowNum.ToString(), theme.Muted, fsSmall, false, true);
             }
             if (this.ShowGridLines) {
-                ctx.DrawLine(x, ry + item.Height, x + gutterW, ry + item.Height, 1, theme.SurfaceBorder);
+                ctx.DrawLine(x, ry + item.Height, x + gutterW, ry + item.Height, 1, gridLine);
             }
         }
 
@@ -1406,34 +1544,55 @@ public partial class DataGridWidget : CustomWidget {
     }
 
     private void PaintHeaderBands(PaintContext ctx, Theme theme, List<GridColumn> cols,
-                                  int startX, int y, int leftW, int maxW, int bandH, int fs, int s) {
-        ctx.SetClip(startX, y + 1, maxW, bandH - 1);
-        for (int bi = 0; bi < this.Model.HeaderBands.Count; bi = bi + 1) {
-            HeaderBand hb = this.Model.HeaderBands[bi];
-            int bx = startX;
-            int bw = 0;
-            int curX = startX;
-            for (int ci = 0; ci < cols.Count; ci = ci + 1) {
-                int cw = this.S(cols[ci].Width, s);
-                int colDrawX = cols[ci].Pinned == PinMode.Left ? curX : (curX - this.ScrollX);
-                if (ci == hb.StartCol) { bx = colDrawX; }
-                if (ci >= hb.StartCol && ci < hb.StartCol + hb.ColSpan) { bw = bw + cw; }
-                curX = curX + cw;
+                                  int startX, int y, int leftW, int rightW, int maxW, int bandH, int fs, int s) {
+        int containerBorder = theme.ContainerBorder();
+        int centerClipX = startX + leftW;
+        int centerClipW = maxW - leftW - rightW;
+        int rightStartX = startX + maxW - rightW;
+
+        // 分区绘制：先中间滚动区（严格裁剪防穿透冻结列），再左右冻结区
+        PinMode[] passes = new PinMode[] { PinMode.None, PinMode.Left, PinMode.Right };
+        for (int pi = 0; pi < 3; pi = pi + 1) {
+            PinMode targetPin = passes[pi];
+            int clipX = targetPin == PinMode.Left ? startX : (targetPin == PinMode.Right ? rightStartX : centerClipX);
+            int clipW = targetPin == PinMode.Left ? leftW : (targetPin == PinMode.Right ? rightW : centerClipW);
+            if (clipW <= 0) { continue; }
+            ctx.SetClip(clipX, y + 1, clipW, bandH - 1);
+            for (int bi = 0; bi < this.Model.HeaderBands.Count; bi = bi + 1) {
+                HeaderBand hb = this.Model.HeaderBands[bi];
+                int bx = -1;
+                int bw = 0;
+                int curLeft = startX;
+                int curCenter = centerClipX - this.ScrollX;
+                int curRight = rightStartX;
+                for (int ci = 0; ci < cols.Count; ci = ci + 1) {
+                    GridColumn c = cols[ci];
+                    int cw = this.S(c.Width, s);
+                    int colX = 0;
+                    if (c.Pinned == PinMode.Left) { colX = curLeft; curLeft = curLeft + cw; }
+                    else if (c.Pinned == PinMode.Right) { colX = curRight; curRight = curRight + cw; }
+                    else { colX = curCenter; curCenter = curCenter + cw; }
+                    if (ci >= hb.StartCol && ci < hb.StartCol + hb.ColSpan && c.Pinned == targetPin) {
+                        if (bx < 0) { bx = colX; }
+                        bw = bw + cw;
+                    }
+                }
+                if (bx >= 0 && bw > 0) {
+                    if (hb.BgColor != 0) { ctx.FillRect(bx + 1, y + 1, bw - 2, bandH - 2, hb.BgColor); }
+                    int fg = hb.FgColor != 0 ? hb.FgColor : theme.Text;
+                    ctx.DrawText(bx + this.S(6, s), y + this.S(4, s), bw - this.S(12, s), bandH - this.S(8, s), hb.Title, fg, fs, true, true);
+                    ctx.DrawLine(bx + bw, y, bx + bw, y + bandH, 1, containerBorder);
+                }
             }
-            if (bw > 0) {
-                if (hb.BgColor != 0) { ctx.FillRect(bx + 1, y + 1, bw - 2, bandH - 2, hb.BgColor); }
-                int fg = hb.FgColor != 0 ? hb.FgColor : theme.Text;
-                ctx.DrawText(bx + this.S(6, s), y + this.S(4, s), bw - this.S(12, s), bandH - this.S(8, s), hb.Title, fg, fs, true, true);
-                ctx.DrawLine(bx + bw, y, bx + bw, y + bandH, 1, theme.SurfaceBorder);
-            }
+            ctx.ResetClip();
         }
-        ctx.ResetClip();
     }
 
     private void PaintDetailPanel(PaintContext ctx, Theme theme, DisplayRowItem item,
                                   int x, int ry, int w, int h, int fs, int fsSmall, int s) {
+        int containerBorder = theme.ContainerBorder();
         ctx.FillRect(x, ry, w, h, theme.Bg);
-        ctx.DrawLine(x, ry + h, x + w, ry + h, 1, theme.SurfaceBorder);
+        ctx.DrawLine(x, ry + h, x + w, ry + h, 1, containerBorder);
         Func<GridRow, RowDetailModel?>? dp = this.Model.DetailProvider;
         RowDetailModel? dm = (dp != null && item.RowIndex >= 0 && item.RowIndex < this.Model.Rows.Count)
             ? dp(this.Model.Rows[item.RowIndex]) : null;
@@ -1449,7 +1608,7 @@ public partial class DataGridWidget : CustomWidget {
             for (int i = 0; i < dm.Cards.Count; i = i + 1) {
                 DetailCardItem card = dm.Cards[i];
                 ctx.FillRoundRect(cx, ry + this.S(8, s), cardW - this.S(10, s), h - this.S(16, s), this.S(6, s), theme.Surface);
-                ctx.BorderRoundRect(cx, ry + this.S(8, s), cardW - this.S(10, s), h - this.S(16, s), this.S(6, s), theme.SurfaceBorder);
+                ctx.BorderRoundRect(cx, ry + this.S(8, s), cardW - this.S(10, s), h - this.S(16, s), this.S(6, s), containerBorder);
                 ctx.DrawText(cx + this.S(8, s), ry + this.S(12, s), cardW - this.S(26, s), this.S(16, s), card.Label, theme.Muted, fsSmall, false, false);
                 int vColor = card.AccentColor != 0 ? card.AccentColor : theme.Text;
                 ctx.DrawText(cx + this.S(8, s), ry + this.S(32, s), cardW - this.S(26, s), this.S(20, s), card.Value, vColor, fs, true, false);
@@ -1483,9 +1642,9 @@ public partial class DataGridWidget : CustomWidget {
         int pad = this.S(4, s);
         int mh = labels.Count * itemH + pad * 2;
         int fsMenu = this.S(11, s);
-        ctx.DropShadow(mx, my, mw, mh, this.S(6, s), this.S(12, s), this.S(4, s), unchecked((int)0x55000000));
+        ctx.DropShadow(mx, my, mw, mh, this.S(6, s), this.S(12, s), this.S(4, s), theme.OverlayShadow);
         ctx.FillRoundRect(mx, my, mw, mh, this.S(6, s), theme.Surface);
-        ctx.BorderRoundRect(mx, my, mw, mh, this.S(6, s), theme.SurfaceBorder);
+        ctx.BorderRoundRect(mx, my, mw, mh, this.S(6, s), theme.ContainerBorder());
         ctx.SetClip(mx + 1, my + 1, mw - 2, mh - 2);
         for (int i = 0; i < labels.Count; i = i + 1) {
             int iy = my + pad + i * itemH;
@@ -1538,6 +1697,8 @@ public partial class DataGridWidget : CustomWidget {
                                  Dictionary<string, ColumnExtents>? extents) {
         int cx = startX;
         int padX = this.S(10, s);
+        int ctrlBorder = theme.ControlBorder();
+        int gridLine = DataGridWidget.GridLineColor(theme);
         for (int ci = 0; ci < cols.Count; ci = ci + 1) {
             GridColumn col = cols[ci];
             if (col.Pinned != band) { continue; }
@@ -1548,25 +1709,41 @@ public partial class DataGridWidget : CustomWidget {
             }
             int modelColIdx = this.FindModelColumnIndex(col.Key);
 
-            // 表头独立底色/前景色/徽章/对齐/换行 + 多列排序优先级序号(▲1/▼2) + 右侧可点击值筛选漏斗按钮
+            // 表头独立底色/悬停高亮/冻结列顶条/前景色/徽章/对齐/换行 + 多列排序优先级序号(▲1/▼2) + 右侧值筛选漏斗 + 列宽拖拽高亮线
+            bool isHdrHover = this.hoverHeaderColKey == col.Key;
             if (col.HeaderBg != 0) {
                 ctx.FillRect(cx + 1, y + 1, cw - 2, hdrH - 2, col.HeaderBg);
+            } else if (isHdrHover) {
+                ctx.FillRect(cx + 1, y + 1, cw - 2, hdrH - 2, theme.RowHover);
+            }
+            if (col.Pinned != PinMode.None) {
+                ctx.FillRect(cx + 1, y + 1, cw - 2, this.S(2, s), DataGridWidget.WithAlpha(theme.Accent, 140));
             }
             SortDir sd = this.Model.GetSortDir(col.Key);
             string hText = col.Title;
             if (col.HeaderBadge != "") { hText = hText + " [" + col.HeaderBadge + "]"; }
-            if (sd == SortDir.Asc) { hText = hText + " ▲"; }
-            else if (sd == SortDir.Desc) { hText = hText + " ▼"; }
             int sortOrd = this.Model.GetSortOrder(col.Key);
-            if (sortOrd > 0 && this.Model.Sorts.Count > 1) {
-                hText = hText + sortOrd.ToString();
-            }
-            bool showFunnel = cw > this.S(48, s);
-            int funnelW = showFunnel ? this.S(22, s) : 0;
+            string sortOrdStr = (sd != SortDir.None && sortOrd > 0 && this.Model.Sorts.Count > 1) ? sortOrd.ToString() : "";
+            int colPadL = cw < this.S(88, s) ? this.S(6, s) : padX;
+            bool hasF = this.Model.HasColumnFilter(col.Key);
+            bool funnelHot = isHdrHover && this.hoverHeaderFunnel;
+            bool funnelPopupActive = this.FilterPopupOpen && this.FilterPopupColKey == col.Key;
+            int sortIco = this.S(11, s);
+            int sortOrdW = sortOrdStr != "" ? (ctx.MeasureText(sortOrdStr, fsSmall, true) + this.S(2, s)) : 0;
+            int sortW = sd != SortDir.None ? (sortIco + this.S(4, s) + sortOrdW) : 0;
+            int estTitleW = ctx.MeasureText(hText, fs, true);
+            bool showFunnel = cw > this.S(48, s)
+                && (hasF || isHdrHover || funnelPopupActive || (estTitleW + colPadL + sortW + this.S(22, s) <= cw));
+            int funnelW = showFunnel ? this.S(20, s) : 0;
+            int colPadR = showFunnel ? (funnelW + this.S(2, s)) : colPadL;
             bool centered = col.Align == ColumnAlign.Center;
+            bool rightAligned = col.Align == ColumnAlign.Right;
             bool hdrCentered = col.HeaderAlignment == ColumnAlign.Center;
+            bool hdrRight = col.HeaderAlignment == ColumnAlign.Right;
             int hdrFg = col.HeaderFg != 0 ? col.HeaderFg : theme.Text;
-            int textW = cw - padX * 2 - funnelW;
+            int textW = cw - colPadL - colPadR - sortW;
+            if (textW < 0) { textW = 0; }
+            int sortIconX = cx + colPadL + textW + this.S(2, s);
             if (col.HeaderWrap && hText.Length > 8 && hdrH >= this.S(32, s)) {
                 int mid = hText.Length / 2;
                 int spIdx = hText.IndexOf(" ");
@@ -1574,15 +1751,38 @@ public partial class DataGridWidget : CustomWidget {
                 string l1 = hText.Substring(0, cut).Trim();
                 string l2 = hText.Substring(cut).Trim();
                 int halfH = (hdrH - this.S(6, s)) / 2;
-                ctx.DrawText(cx + padX, y + this.S(3, s), textW, halfH, l1, hdrFg, fsSmall, true, hdrCentered);
-                ctx.DrawText(cx + padX, y + this.S(3, s) + halfH, textW, halfH, l2, hdrFg, fsSmall, true, hdrCentered);
+                ctx.DrawText(cx + colPadL, y + this.S(3, s), textW, halfH, l1, hdrFg, fsSmall, true, hdrCentered);
+                ctx.DrawText(cx + colPadL, y + this.S(3, s) + halfH, textW, halfH, l2, hdrFg, fsSmall, true, hdrCentered);
             } else {
-                ctx.DrawText(cx + padX, y + this.S(6, s), textW, hdrH - this.S(12, s), hText, hdrFg, fs, true, hdrCentered);
+                int hx = cx + colPadL;
+                if (hdrRight && textW > 0) {
+                    if (estTitleW < textW) { hx = cx + colPadL + (textW - estTitleW); }
+                }
+                ctx.DrawText(hx, y + this.S(6, s), cx + colPadL + textW - hx, hdrH - this.S(12, s), hText, hdrFg, fs, true, hdrCentered);
+                if (!hdrCentered && !hdrRight && estTitleW < textW) {
+                    sortIconX = hx + estTitleW + this.S(4, s);
+                }
+            }
+            if (sd != SortDir.None && cw > this.S(36, s)) {
+                int sSw = this.S(2, s); if (sSw < 1) { sSw = 1; }
+                ctx.DrawPath(sortIconX, y + (hdrH - sortIco) / 2, sortIco, sortIco, sd == SortDir.Asc ? "chevron-up" : "chevron-down", theme.Accent, false, sSw);
+                if (sortOrdStr != "") {
+                    ctx.DrawText(sortIconX + sortIco + this.S(1, s), y + this.S(6, s), sortOrdW, hdrH - this.S(12, s), sortOrdStr, theme.Accent, fsSmall, true, false);
+                }
             }
             if (showFunnel) {
-                bool hasF = this.Model.HasColumnFilter(col.Key);
                 int fx = cx + cw - this.S(22, s);
-                ctx.DrawText(fx, y + this.S(6, s), this.S(18, s), hdrH - this.S(12, s), "▾", hasF ? theme.Accent : theme.Muted, fsSmall, hasF, true);
+                if (funnelHot || funnelPopupActive) {
+                    int fPadY = this.S(5, s);
+                    ctx.FillRoundRect(fx, y + fPadY, this.S(18, s), hdrH - fPadY * 2, this.S(4, s), theme.BtnBg);
+                    ctx.BorderRoundRect(fx, y + fPadY, this.S(18, s), hdrH - fPadY * 2, this.S(4, s), ctrlBorder);
+                }
+                int fIco = this.S(10, s);
+                int fSw = this.S(2, s); if (fSw < 1) { fSw = 1; }
+                ctx.DrawPath(fx + (this.S(18, s) - fIco) / 2, y + (hdrH - fIco) / 2, fIco, fIco, "chevron-down", (hasF || funnelHot) ? theme.Accent : theme.Muted, false, fSw);
+            }
+            if ((this.isResizingCol && this.resizeColKey == col.Key) || (isHdrHover && this.hoverHeaderResizeEdge)) {
+                ctx.FillRect(cx + cw - this.S(2, s), y + this.S(3, s), this.S(2, s), hdrH - this.S(6, s), theme.Accent);
             }
 
             // 表头行内筛选输入框
@@ -1591,16 +1791,16 @@ public partial class DataGridWidget : CustomWidget {
                 int fp = this.S(4, s);
                 bool activeFilter = this.IsEditingFilter && this.EditFilterColKey == col.Key;
                 string fVal = activeFilter ? (this.EditFilterBuffer + "|") : this.Model.GetColumnFilter(col.Key);
-                ctx.FillRoundRect(cx + fp, fy + fp, cw - fp * 2, filterH - fp * 2, this.S(4, s), theme.Surface);
+                ctx.FillRoundRect(cx + fp, fy + fp, cw - fp * 2, filterH - fp * 2, this.S(4, s), theme.InputBg);
                 ctx.BorderRoundRect(cx + fp, fy + fp, cw - fp * 2, filterH - fp * 2, this.S(4, s),
-                    (activeFilter || fVal != "") ? theme.Accent : theme.SurfaceBorder);
+                    (activeFilter || fVal != "") ? theme.Accent : ctrlBorder);
                 string disp = fVal != "" ? fVal : "筛选...";
                 int dispCol = fVal != "" ? theme.Text : theme.Muted;
                 ctx.DrawText(cx + fp + this.S(6, s), fy + fp + this.S(2, s), cw - fp * 2 - this.S(10, s), filterH - fp * 2 - this.S(4, s), disp, dispCol, fsSmall, false, false);
             }
 
             if (this.ShowGridLines) {
-                ctx.DrawLine(cx + cw, y, cx + cw, bodyY + bodyH + sumH, 1, theme.SurfaceBorder);
+                ctx.DrawLine(cx + cw, y, cx + cw, bodyY + bodyH + sumH, 1, gridLine);
             }
 
             // 视口内数据单元格
@@ -1638,6 +1838,16 @@ public partial class DataGridWidget : CustomWidget {
                 if (flashCol != 0) {
                     ctx.FillRect(cx, ry, cellW, cellH, flashCol);
                 }
+                if (this.FindBarOpen && this.FindQuery.Trim() != "") {
+                    string rawFind = GridRow.FormatCell(this.Model.EvaluateCell(rIdx, col), col);
+                    int fState = this.GetFindMatchHighlightState(visRow, modelColIdx, rawFind);
+                    if (fState == 2) {
+                        ctx.FillRect(cx, ry, cellW, cellH, unchecked((int)0x66F59E0B));
+                        ctx.BorderRoundRect(cx + 1, ry + 1, cellW - 2, cellH - 2, 2, unchecked((int)0xFFF59E0B));
+                    } else if (fState == 1) {
+                        ctx.FillRect(cx, ry, cellW, cellH, unchecked((int)0x33F59E0B));
+                    }
+                }
 
                 if (cf != null && cf.HasDataBar && cf.DataBarRatio > 0.0) {
                     int dbPad = this.S(4, s);
@@ -1649,7 +1859,7 @@ public partial class DataGridWidget : CustomWidget {
 
                 if (this.IsEditing && this.EditRowIndex == rIdx && this.EditColKey == col.Key) {
                     int ep = this.S(2, s);
-                    ctx.FillRect(cx + ep, ry + ep, cellW - ep * 2, cellH - ep * 2, theme.Bg);
+                    ctx.FillRect(cx + ep, ry + ep, cellW - ep * 2, cellH - ep * 2, theme.InputBg);
                     ctx.BorderRoundRect(cx + ep, ry + ep, cellW - ep * 2, cellH - ep * 2, this.S(3, s), theme.Accent);
                     ctx.DrawText(cx + this.S(6, s), ry + this.S(6, s), cellW - this.S(12, s), cellH - this.S(10, s), this.EditBuffer + "|", theme.Text, fs, false, false);
                 } else if (col.Type == ColumnType.Progress) {
@@ -1670,9 +1880,9 @@ public partial class DataGridWidget : CustomWidget {
                     int box = this.S(14, s);
                     int bx = cx + (cellW - box) / 2;
                     int by = ry + (cellH - box) / 2;
-                    ctx.FillRoundRect(bx, by, box, box, this.S(3, s), on ? theme.Accent : theme.Bg);
-                    ctx.BorderRoundRect(bx, by, box, box, this.S(3, s), on ? theme.Accent : theme.SurfaceBorder);
-                    if (on) { ctx.DrawText(bx, by - 1, box, box, "✓", theme.Bg, fsSmall, true, true); }
+                    ctx.FillRoundRect(bx, by, box, box, this.S(3, s), on ? theme.Accent : theme.InputBg);
+                    ctx.BorderRoundRect(bx, by, box, box, this.S(3, s), on ? theme.Accent : ctrlBorder);
+                    if (on) { ctx.DrawText(bx, by - 1, box, box, "✓", theme.AccentText, fsSmall, true, true); }
                 } else if (col.Type == ColumnType.Image) {
                     string rawImg = this.Model.EvaluateCell(rIdx, col);
                     int imgPad = this.S(3, s);
@@ -1687,7 +1897,7 @@ public partial class DataGridWidget : CustomWidget {
                             ctx.DrawImage(ix, iy, imgSz, imgSz, img);
                         } else {
                             ctx.FillRoundRect(ix, iy, imgSz, imgSz, this.S(3, s), theme.Bg);
-                            ctx.BorderRoundRect(ix, iy, imgSz, imgSz, this.S(3, s), theme.SurfaceBorder);
+                            ctx.BorderRoundRect(ix, iy, imgSz, imgSz, this.S(3, s), ctrlBorder);
                         }
                     }
                 } else {
@@ -1697,7 +1907,10 @@ public partial class DataGridWidget : CustomWidget {
                     if (ci == 0) {
                         textOffsetX = padX + this.S(row.Depth * 14, s);
                         if (row.HasChildren) {
-                            text = (row.Expanded ? "▾ " : "▸ ") + text;
+                            int tIco = this.S(11, s);
+                            int tSw = this.S(2, s); if (tSw < 1) { tSw = 1; }
+                            ctx.DrawPath(cx + textOffsetX, ry + (cellH - tIco) / 2, tIco, tIco, row.Expanded ? "chevron-down" : "chevron-right", theme.Muted, false, tSw);
+                            textOffsetX = textOffsetX + this.S(14, s);
                         } else if (this.RowHasDetail(row)) {
                             text = (row.DetailExpanded ? "− " : "+ ") + text;
                         }
@@ -1711,7 +1924,13 @@ public partial class DataGridWidget : CustomWidget {
                     if (cf != null && cf.HasFg) { fg = cf.FgColor; }
                     else if (this.Model.Transaction.IsDirty(rIdx, col.Key)) { fg = theme.Accent; }
                     bool isBold = cf != null && cf.Bold;
-                    ctx.DrawText(cx + textOffsetX, ry + this.S(6, s), cellW - textOffsetX - this.S(6, s), cellH - this.S(10, s), text, fg, fs, isBold, centered);
+                    int availW = cellW - textOffsetX - padX;
+                    int drawX = cx + textOffsetX;
+                    if (rightAligned && availW > 0) {
+                        int estW = ctx.MeasureText(text, fs, isBold);
+                        if (estW < availW) { drawX = cx + textOffsetX + (availW - estW); }
+                    }
+                    ctx.DrawText(drawX, ry + this.S(6, s), cx + cellW - padX - drawX, cellH - this.S(10, s), text, fg, fs, isBold, centered);
                 }
 
                 if (this.Model.Validation.GetError(rIdx, col.Key) != "") {
@@ -1725,7 +1944,7 @@ public partial class DataGridWidget : CustomWidget {
                 }
 
                 if (this.ShowGridLines) {
-                    ctx.DrawLine(cx, ry + cellH, cx + cellW, ry + cellH, 1, theme.SurfaceBorder);
+                    ctx.DrawLine(cx, ry + cellH, cx + cellW, ry + cellH, 1, gridLine);
                 }
             }
 
@@ -1734,7 +1953,13 @@ public partial class DataGridWidget : CustomWidget {
                 double agg = this.cachedSummaries.ContainsKey(col.Key) ? this.cachedSummaries[col.Key] : this.Model.ComputeColumnSummary(col);
                 string sVal = GridRow.FormatSummary(agg, col);
                 int fy = bodyY + bodyH;
-                ctx.DrawText(cx + padX, fy + this.S(6, s), cw - padX * 2, sumH - this.S(10, s), sVal, theme.Accent, fs, true, centered);
+                int sumAvailW = cw - padX * 2;
+                int sumX = cx + padX;
+                if (rightAligned && sumAvailW > 0) {
+                    int estW = ctx.MeasureText(sVal, fs, true);
+                    if (estW < sumAvailW) { sumX = cx + padX + (sumAvailW - estW); }
+                }
+                ctx.DrawText(sumX, fy + this.S(6, s), cx + cw - padX - sumX, sumH - this.S(10, s), sVal, theme.Accent, fs, true, centered);
             }
             cx = cx + cw;
         }

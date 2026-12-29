@@ -12,8 +12,8 @@ namespace Zan.Gui.DataTable.View;
 // 4) 可视化列管理器（Column Chooser：搜索 + 显隐勾选 + ↑/↓ 列换序 + 全部显示/重置列宽）
 // 5) 拖拽列头换序幽灵预览与插入指示线
 public partial class DataGridWidget {
-    // 顶部面板配置
-    public bool ShowGroupPanel = true;
+    // 顶部面板配置（默认关闭分组栏，避免挤压窄表空间；需要时可显式开启 ShowGroupPanel = true，右键列头仍支持分组与列管理）
+    public bool ShowGroupPanel = false;
     public bool ShowFilterStrip = true;
     public int GroupPanelHeight = 34;
     public int FilterStripHeight = 30;
@@ -22,16 +22,6 @@ public partial class DataGridWidget {
     internal int dragColCurX = 0;
     internal int dragColCurY = 0;
 
-    // 列头值筛选弹窗状态
-    public bool FilterPopupOpen = false;
-    public string FilterPopupColKey = "";
-    private int filterPopupX = 0;
-    private int filterPopupY = 0;
-    private string filterPopupSearch = "";
-    private int filterPopupScroll = 0;
-    private int filterPopupHoverIdx = -1;
-    private List<string> filterPopupAllValues = new List<string>();
-    private List<string> filterPopupChecked = new List<string>();
 
     // 列管理器（Column Chooser）浮层状态
     public bool ColumnChooserOpen = false;
@@ -53,65 +43,6 @@ public partial class DataGridWidget {
         return this.GroupPanelHeightPx(scale) + this.FilterStripHeightPx(scale);
     }
 
-    public void OpenFilterPopup(string colKey, int anchorX, int anchorY) {
-        if (this.FilterPopupOpen && this.FilterPopupColKey == colKey) {
-            this.CloseFilterPopup();
-            return;
-        }
-        this.ContextMenuOpen = false;
-        this.ColumnChooserOpen = false;
-        this.FilterPopupOpen = true;
-        this.FilterPopupColKey = colKey;
-        this.filterPopupSearch = "";
-        this.filterPopupScroll = 0;
-        this.filterPopupHoverIdx = -1;
-
-        int s = this.lastScale > 0 ? this.lastScale : 100;
-        int popW = this.S(248, s);
-        int popH = this.S(324, s);
-        this.filterPopupX = anchorX;
-        if (this.filterPopupX + popW > this.lastViewportW - 4) {
-            this.filterPopupX = this.lastViewportW - popW - 4;
-        }
-        if (this.filterPopupX < 4) { this.filterPopupX = 4; }
-        this.filterPopupY = anchorY;
-        if (this.filterPopupY + popH > this.lastViewportH - 4) {
-            this.filterPopupY = this.lastViewportH - popH - 4;
-        }
-        if (this.filterPopupY < 4) { this.filterPopupY = 4; }
-
-        // 收集去重值（最多采样 2000 行避免十万行瞬间阻塞）
-        this.filterPopupAllValues.Clear();
-        GridColumn? col = this.Model.GetColumn(colKey);
-        int limit = this.Model.Rows.Count < 2000 ? this.Model.Rows.Count : 2000;
-        for (int i = 0; i < limit; i = i + 1) {
-            string v = col != null ? this.Model.EvaluateCell(i, col) : this.Model.Rows[i].Get(colKey);
-            if (!this.filterPopupAllValues.Contains(v)) {
-                this.filterPopupAllValues.Add(v);
-                if (this.filterPopupAllValues.Count >= 120) { break; }
-            }
-        }
-        this.filterPopupChecked.Clear();
-        if (this.Model.IsColumnValueFilterMatchNone(colKey)) {
-            // 保持空选状态
-        } else {
-            List<string> cur = this.Model.GetColumnValueFilter(colKey);
-            if (cur.Count > 0) {
-                for (int i = 0; i < cur.Count; i = i + 1) { this.filterPopupChecked.Add(cur[i]); }
-            } else {
-                for (int i = 0; i < this.filterPopupAllValues.Count; i = i + 1) {
-                    this.filterPopupChecked.Add(this.filterPopupAllValues[i]);
-                }
-            }
-        }
-    }
-
-    public void CloseFilterPopup() {
-        this.FilterPopupOpen = false;
-        this.FilterPopupColKey = "";
-        this.filterPopupSearch = "";
-        this.filterPopupHoverIdx = -1;
-    }
 
     public void OpenColumnChooser() {
         this.ContextMenuOpen = false;
@@ -126,15 +57,6 @@ public partial class DataGridWidget {
         this.chooserY = this.GroupPanelHeightPx(s) + this.S(4, s);
     }
 
-    private List<string> FilteredPopupValues() {
-        List<string> res = new List<string>();
-        string q = this.filterPopupSearch.Trim().ToLower();
-        for (int i = 0; i < this.filterPopupAllValues.Count; i = i + 1) {
-            string v = this.filterPopupAllValues[i];
-            if (q == "" || v.ToLower().Contains(q)) { res.Add(v); }
-        }
-        return res;
-    }
 
     private List<int> FilteredChooserCols() {
         List<int> res = new List<int>();
@@ -148,6 +70,18 @@ public partial class DataGridWidget {
         return res;
     }
 
+    private int MeasureGroupChipW(string title, int fsSmall, int s) {
+        int chipW = Zan.Gui.Native.PlatformHost.MeasureTextWidth(title, fsSmall, true) + this.S(34, s);
+        int minW = this.S(72, s);
+        return chipW < minW ? minW : chipW;
+    }
+
+    private int MeasureFilterChipW(string lbl, int fsSmall, int maxDp, int s) {
+        int cw = Zan.Gui.Native.PlatformHost.MeasureTextWidth(lbl, fsSmall, false) + this.S(32, s);
+        int maxW = this.S(maxDp, s);
+        return cw > maxW ? maxW : cw;
+    }
+
     // ==================== 1. 顶部拖拽分组面板 ====================
     internal void PaintGroupPanel(PaintContext ctx, Theme theme, int x, int y, int w, int h, int fsSmall, int s) {
         bool dragOver = this.isDraggingCol && this.dragColCurY >= 0 && this.dragColCurY < h;
@@ -155,16 +89,16 @@ public partial class DataGridWidget {
         if (dragOver) {
             ctx.BorderRoundRect(x + 2, y + 2, w - 4, h - 4, this.S(4, s), theme.Accent);
         }
-        ctx.DrawLine(x, y + h, x + w, y + h, 1, theme.SurfaceBorder);
+        ctx.DrawLine(x, y + h, x + w, y + h, 1, theme.ContainerBorder());
 
         // 右侧“列管理”按钮
         int btnW = this.S(76, s);
         int btnH = h - this.S(10, s);
         int btnX = x + w - btnW - this.S(8, s);
         int btnY = y + this.S(5, s);
-        ctx.FillRoundRect(btnX, btnY, btnW, btnH, this.S(4, s), this.ColumnChooserOpen ? theme.Accent : theme.Surface);
-        ctx.BorderRoundRect(btnX, btnY, btnW, btnH, this.S(4, s), this.ColumnChooserOpen ? theme.Accent : theme.SurfaceBorder);
-        ctx.DrawText(btnX, btnY + this.S(2, s), btnW, btnH - this.S(4, s), "列管理 ☰", this.ColumnChooserOpen ? theme.Bg : theme.Text, fsSmall, true, true);
+        ctx.FillRoundRect(btnX, btnY, btnW, btnH, this.S(4, s), this.ColumnChooserOpen ? theme.Accent : theme.BtnBg);
+        ctx.BorderRoundRect(btnX, btnY, btnW, btnH, this.S(4, s), this.ColumnChooserOpen ? theme.Accent : theme.ControlBorder());
+        ctx.DrawText(btnX, btnY + this.S(2, s), btnW, btnH - this.S(4, s), "列管理 ☰", this.ColumnChooserOpen ? theme.AccentText : theme.Text, fsSmall, true, true);
 
         if (this.Model.GroupByCols.Count == 0) {
             string hint = dragOver ? "松开鼠标按该列分组" : "拖拽列头到此处进行分组（支持多级分组）";
@@ -179,8 +113,7 @@ public partial class DataGridWidget {
             string gk = this.Model.GroupByCols[i];
             GridColumn? col = this.Model.GetColumn(gk);
             string title = col != null ? col.Title : gk;
-            int chipW = this.S(title.Length * 11 + 36, s);
-            if (chipW < this.S(72, s)) { chipW = this.S(72, s); }
+            int chipW = this.MeasureGroupChipW(title, fsSmall, s);
             if (cx + chipW > btnX - this.S(6, s)) { break; }
             ctx.FillRoundRect(cx, chipY, chipW, chipH, this.S(4, s), theme.Surface);
             ctx.BorderRoundRect(cx, chipY, chipW, chipH, this.S(4, s), theme.Accent);
@@ -203,13 +136,13 @@ public partial class DataGridWidget {
         }
 
         // 点击分组芯片的 × 移除该分组
+        int fsSmall = this.S(11, s);
         int cx = this.S(10, s);
         for (int i = 0; i < this.Model.GroupByCols.Count; i = i + 1) {
             string gk = this.Model.GroupByCols[i];
             GridColumn? col = this.Model.GetColumn(gk);
             string title = col != null ? col.Title : gk;
-            int chipW = this.S(title.Length * 11 + 36, s);
-            if (chipW < this.S(72, s)) { chipW = this.S(72, s); }
+            int chipW = this.MeasureGroupChipW(title, fsSmall, s);
             if (localX >= cx && localX <= cx + chipW) {
                 this.Model.RemoveGroupBy(gk);
                 this.ScrollY = 0;
@@ -223,24 +156,40 @@ public partial class DataGridWidget {
     // ==================== 2. 激活筛选芯片条 ====================
     internal void PaintFilterStrip(PaintContext ctx, Theme theme, int x, int y, int w, int h, int fsSmall, int s) {
         ctx.FillRect(x + 1, y, w - 2, h, theme.Bg);
-        ctx.DrawLine(x, y + h, x + w, y + h, 1, theme.SurfaceBorder);
+        ctx.DrawLine(x, y + h, x + w, y + h, 1, theme.ContainerBorder());
 
         int clrW = this.S(72, s);
+        int bldW = this.S(72, s);
         int clrH = h - this.S(8, s);
         int clrX = x + w - clrW - this.S(8, s);
+        int bldX = clrX - bldW - this.S(6, s);
         int clrY = y + this.S(4, s);
-        ctx.FillRoundRect(clrX, clrY, clrW, clrH, this.S(4, s), theme.Surface);
-        ctx.BorderRoundRect(clrX, clrY, clrW, clrH, this.S(4, s), theme.SurfaceBorder);
+        ctx.FillRoundRect(bldX, clrY, bldW, clrH, this.S(4, s), theme.BtnBg);
+        ctx.BorderRoundRect(bldX, clrY, bldW, clrH, this.S(4, s), theme.ControlBorder());
+        ctx.DrawText(bldX, clrY + this.S(1, s), bldW, clrH - this.S(2, s), "高级筛选", theme.Text, fsSmall, true, true);
+        ctx.FillRoundRect(clrX, clrY, clrW, clrH, this.S(4, s), theme.BtnBg);
+        ctx.BorderRoundRect(clrX, clrY, clrW, clrH, this.S(4, s), theme.ControlBorder());
         ctx.DrawText(clrX, clrY + this.S(1, s), clrW, clrH - this.S(2, s), "清除筛选", theme.Accent, fsSmall, true, true);
 
         int cx = x + this.S(10, s);
         int chipH = h - this.S(8, s);
         int chipY = y + this.S(4, s);
+        FilterNode? fr = this.Model.FilterRoot;
+        if (fr != null && this.Model.ColumnFilters.Count == 0) {
+            string fLbl = "高级条件(" + (fr.MatchAll ? "AND" : "OR") + ")";
+            int cw = this.MeasureFilterChipW(fLbl, fsSmall, 180, s);
+            if (cx + cw < bldX - 4) {
+                ctx.FillRoundRect(cx, chipY, cw, chipH, this.S(4, s), theme.Surface);
+                ctx.BorderRoundRect(cx, chipY, cw, chipH, this.S(4, s), theme.Accent);
+                ctx.DrawText(cx + this.S(8, s), chipY + this.S(1, s), cw - this.S(24, s), chipH - this.S(2, s), fLbl, theme.Text, fsSmall, false, false);
+                ctx.DrawText(cx + cw - this.S(18, s), chipY + this.S(1, s), this.S(14, s), chipH - this.S(2, s), "×", theme.Muted, fsSmall, true, true);
+                cx = cx + cw + this.S(6, s);
+            }
+        }
 
         if (this.Model.QuickSearch.Trim() != "") {
             string lbl = "搜索: " + this.Model.QuickSearch.Trim();
-            int cw = this.S(lbl.Length * 10 + 34, s);
-            if (cw > this.S(200, s)) { cw = this.S(200, s); }
+            int cw = this.MeasureFilterChipW(lbl, fsSmall, 200, s);
             if (cx + cw < clrX - 4) {
                 ctx.FillRoundRect(cx, chipY, cw, chipH, this.S(4, s), theme.Surface);
                 ctx.BorderRoundRect(cx, chipY, cw, chipH, this.S(4, s), theme.Accent);
@@ -254,8 +203,7 @@ public partial class DataGridWidget {
             string tf = this.Model.GetColumnFilter(col.Key);
             if (tf != "") {
                 string lbl = col.Title + ": " + tf;
-                int cw = this.S(lbl.Length * 10 + 34, s);
-                if (cw > this.S(190, s)) { cw = this.S(190, s); }
+                int cw = this.MeasureFilterChipW(lbl, fsSmall, 190, s);
                 if (cx + cw < clrX - 4) {
                     ctx.FillRoundRect(cx, chipY, cw, chipH, this.S(4, s), theme.Surface);
                     ctx.BorderRoundRect(cx, chipY, cw, chipH, this.S(4, s), theme.Accent);
@@ -268,8 +216,19 @@ public partial class DataGridWidget {
             bool isNone = this.Model.IsColumnValueFilterMatchNone(col.Key);
             if (vf.Count > 0 || isNone) {
                 string lbl = col.Title + ": 已选" + (isNone ? "0" : vf.Count.ToString()) + "项";
-                int cw = this.S(lbl.Length * 10 + 34, s);
-                if (cw > this.S(190, s)) { cw = this.S(190, s); }
+                int cw = this.MeasureFilterChipW(lbl, fsSmall, 190, s);
+                if (cx + cw < clrX - 4) {
+                    ctx.FillRoundRect(cx, chipY, cw, chipH, this.S(4, s), theme.Surface);
+                    ctx.BorderRoundRect(cx, chipY, cw, chipH, this.S(4, s), theme.Accent);
+                    ctx.DrawText(cx + this.S(8, s), chipY + this.S(1, s), cw - this.S(24, s), chipH - this.S(2, s), lbl, theme.Text, fsSmall, false, false);
+                    ctx.DrawText(cx + cw - this.S(18, s), chipY + this.S(1, s), this.S(14, s), chipH - this.S(2, s), "×", theme.Muted, fsSmall, true, true);
+                    cx = cx + cw + this.S(6, s);
+                }
+            }
+            ColumnFilter? rf = this.Model.GetRichColumnFilter(col.Key);
+            if (rf != null && rf.IsActive()) {
+                string lbl = col.Title + ": " + rf.Describe();
+                int cw = this.MeasureFilterChipW(lbl, fsSmall, 240, s);
                 if (cx + cw < clrX - 4) {
                     ctx.FillRoundRect(cx, chipY, cw, chipH, this.S(4, s), theme.Surface);
                     ctx.BorderRoundRect(cx, chipY, cw, chipH, this.S(4, s), theme.Accent);
@@ -287,18 +246,35 @@ public partial class DataGridWidget {
         if (fsH <= 0 || localY < gpH || localY >= gpH + fsH) { return false; }
 
         int clrW = this.S(72, s);
+        int bldW = this.S(72, s);
         int clrX = widthPx - clrW - this.S(8, s);
+        int bldX = clrX - bldW - this.S(6, s);
         if (localX >= clrX && localX <= clrX + clrW) {
             this.Model.ClearAllFilters();
             this.ScrollY = 0;
             return true;
         }
+        if (localX >= bldX && localX <= bldX + bldW) {
+            this.OpenFilterBuilder();
+            return true;
+        }
 
+        int fsSmall = this.S(11, s);
         int cx = this.S(10, s);
+        FilterNode? fr = this.Model.FilterRoot;
+        if (fr != null && this.Model.ColumnFilters.Count == 0) {
+            string fLbl = "高级条件(" + (fr.MatchAll ? "AND" : "OR") + ")";
+            int cw = this.MeasureFilterChipW(fLbl, fsSmall, 180, s);
+            if (localX >= cx && localX <= cx + cw) {
+                this.Model.SetFilter(null);
+                this.ScrollY = 0;
+                return true;
+            }
+            cx = cx + cw + this.S(6, s);
+        }
         if (this.Model.QuickSearch.Trim() != "") {
             string lbl = "搜索: " + this.Model.QuickSearch.Trim();
-            int cw = this.S(lbl.Length * 10 + 34, s);
-            if (cw > this.S(200, s)) { cw = this.S(200, s); }
+            int cw = this.MeasureFilterChipW(lbl, fsSmall, 200, s);
             if (localX >= cx && localX <= cx + cw) {
                 this.Model.SetQuickSearch("");
                 this.ScrollY = 0;
@@ -311,8 +287,7 @@ public partial class DataGridWidget {
             string tf = this.Model.GetColumnFilter(col.Key);
             if (tf != "") {
                 string lbl = col.Title + ": " + tf;
-                int cw = this.S(lbl.Length * 10 + 34, s);
-                if (cw > this.S(190, s)) { cw = this.S(190, s); }
+                int cw = this.MeasureFilterChipW(lbl, fsSmall, 190, s);
                 if (localX >= cx && localX <= cx + cw) {
                     this.Model.SetColumnFilter(col.Key, "");
                     this.ScrollY = 0;
@@ -324,8 +299,7 @@ public partial class DataGridWidget {
             bool isNone = this.Model.IsColumnValueFilterMatchNone(col.Key);
             if (vf.Count > 0 || isNone) {
                 string lbl = col.Title + ": 已选" + (isNone ? "0" : vf.Count.ToString()) + "项";
-                int cw = this.S(lbl.Length * 10 + 34, s);
-                if (cw > this.S(190, s)) { cw = this.S(190, s); }
+                int cw = this.MeasureFilterChipW(lbl, fsSmall, 190, s);
                 if (localX >= cx && localX <= cx + cw) {
                     this.Model.ClearColumnValueFilter(col.Key);
                     this.ScrollY = 0;
@@ -333,25 +307,19 @@ public partial class DataGridWidget {
                 }
                 cx = cx + cw + this.S(6, s);
             }
+            ColumnFilter? rf = this.Model.GetRichColumnFilter(col.Key);
+            if (rf != null && rf.IsActive()) {
+                string lbl = col.Title + ": " + rf.Describe();
+                int cw = this.MeasureFilterChipW(lbl, fsSmall, 240, s);
+                if (localX >= cx && localX <= cx + cw) {
+                    this.Model.ClearRichColumnFilter(col.Key);
+                    this.ScrollY = 0;
+                    return true;
+                }
+                cx = cx + cw + this.S(6, s);
+            }
         }
         return true;
-    }
-
-    internal void HandleFilterPopupMouseMove(int localX, int localY, int s) {
-        int px = this.filterPopupX;
-        int py = this.filterPopupY;
-        int pw = this.S(248, s);
-        int listY = py + this.S(94, s);
-        int itemH = this.S(24, s);
-        int maxVis = 7;
-        if (localX >= px + this.S(6, s) && localX <= px + pw - this.S(14, s) && localY >= listY && localY < listY + maxVis * itemH) {
-            int vi = (localY - listY) / itemH;
-            List<string> vals = this.FilteredPopupValues();
-            int idx = this.filterPopupScroll + vi;
-            this.filterPopupHoverIdx = (idx >= 0 && idx < vals.Count) ? vi : -1;
-        } else {
-            this.filterPopupHoverIdx = -1;
-        }
     }
 
     internal void HandleColumnChooserMouseMove(int localX, int localY, int s) {
@@ -371,160 +339,6 @@ public partial class DataGridWidget {
         }
     }
 
-    // ==================== 3. Excel 风格列值筛选弹窗 ====================
-    internal void PaintFilterPopup(PaintContext ctx, Theme theme, int baseX, int baseY, int fs, int fsSmall, int s) {
-        int px = baseX + this.filterPopupX;
-        int py = baseY + this.filterPopupY;
-        int pw = this.S(248, s);
-        int ph = this.S(324, s);
-        int pad = this.S(10, s);
-
-        ctx.DropShadow(px, py, pw, ph, this.S(8, s), this.S(14, s), this.S(4, s), unchecked((int)0x55000000));
-        ctx.FillRoundRect(px, py, pw, ph, this.S(8, s), theme.Surface);
-        ctx.BorderRoundRect(px, py, pw, ph, this.S(8, s), theme.SurfaceBorder);
-
-        GridColumn? col = this.Model.GetColumn(this.FilterPopupColKey);
-        string title = "筛选：" + (col != null ? col.Title : this.FilterPopupColKey);
-        ctx.DrawText(px + pad, py + this.S(8, s), pw - pad * 2 - this.S(22, s), this.S(20, s), title, theme.Text, fs, true, false);
-        ctx.DrawText(px + pw - pad - this.S(18, s), py + this.S(8, s), this.S(18, s), this.S(20, s), "×", theme.Muted, fs, true, true);
-
-        // 搜索框
-        int sy = py + this.S(34, s);
-        int sh = this.S(26, s);
-        ctx.FillRoundRect(px + pad, sy, pw - pad * 2, sh, this.S(4, s), theme.Bg);
-        ctx.BorderRoundRect(px + pad, sy, pw - pad * 2, sh, this.S(4, s), theme.Accent);
-        string sDisp = this.filterPopupSearch != "" ? (this.filterPopupSearch + "|") : "输入关键字筛选候选值...";
-        ctx.DrawText(px + pad + this.S(6, s), sy + this.S(3, s), pw - pad * 2 - this.S(12, s), sh - this.S(6, s),
-            sDisp, this.filterPopupSearch != "" ? theme.Text : theme.Muted, fsSmall, false, false);
-
-        // 全选 / 清空 + 已选计数
-        int ay = py + this.S(66, s);
-        int ah = this.S(22, s);
-        ctx.DrawText(px + pad, ay, this.S(40, s), ah, "全选", theme.Accent, fsSmall, true, false);
-        ctx.DrawText(px + pad + this.S(44, s), ay, this.S(40, s), ah, "清空", theme.Muted, fsSmall, true, false);
-        string cntLbl = "已选 " + this.filterPopupChecked.Count.ToString() + "/" + this.filterPopupAllValues.Count.ToString();
-        ctx.DrawText(px + pw - pad - this.S(92, s), ay, this.S(92, s), ah, cntLbl, theme.Muted, fsSmall, false, true);
-        ctx.DrawLine(px + 1, py + this.S(90, s), px + pw - 1, py + this.S(90, s), 1, theme.SurfaceBorder);
-
-        // 可滚动候选项列表（带裁剪、悬停高亮与右侧滚动条）
-        List<string> vals = this.FilteredPopupValues();
-        int listY = py + this.S(94, s);
-        int itemH = this.S(24, s);
-        int maxVis = 7;
-        int listH = maxVis * itemH;
-        if (this.filterPopupScroll > vals.Count - maxVis) { this.filterPopupScroll = vals.Count - maxVis; }
-        if (this.filterPopupScroll < 0) { this.filterPopupScroll = 0; }
-        ctx.SetClip(px + 2, listY, pw - 4, listH);
-        if (vals.Count == 0) {
-            ctx.DrawText(px + pad, listY + this.S(48, s), pw - pad * 2, this.S(24, s), "无匹配项", theme.Muted, fsSmall, false, true);
-        } else {
-            int box = this.S(13, s);
-            int sbSpace = vals.Count > maxVis ? this.S(10, s) : 0;
-            for (int vi = 0; vi < maxVis && this.filterPopupScroll + vi < vals.Count; vi = vi + 1) {
-                string v = vals[this.filterPopupScroll + vi];
-                bool chk = this.filterPopupChecked.Contains(v);
-                int iy = listY + vi * itemH;
-                if (vi == this.filterPopupHoverIdx) {
-                    ctx.FillRoundRect(px + this.S(4, s), iy, pw - this.S(8, s) - sbSpace, itemH, this.S(4, s), theme.RowHover);
-                }
-                int bx = px + pad;
-                int by = iy + (itemH - box) / 2;
-                ctx.FillRoundRect(bx, by, box, box, this.S(3, s), chk ? theme.Accent : theme.Bg);
-                ctx.BorderRoundRect(bx, by, box, box, this.S(3, s), chk ? theme.Accent : theme.SurfaceBorder);
-                if (chk) { ctx.DrawText(bx, by - 1, box, box, "✓", theme.Bg, fsSmall, true, true); }
-                string disp = v != "" ? (col != null ? GridRow.FormatCell(v, col) : v) : "(空白)";
-                ctx.DrawText(bx + box + this.S(8, s), iy + this.S(3, s), pw - pad * 2 - box - this.S(10, s) - sbSpace, itemH - this.S(4, s), disp, theme.Text, fsSmall, false, false);
-            }
-            if (vals.Count > maxVis) {
-                int sbW = this.S(5, s);
-                int sbX = px + pw - sbW - this.S(4, s);
-                int thumbH = listH * maxVis / vals.Count;
-                if (thumbH < this.S(18, s)) { thumbH = this.S(18, s); }
-                int maxSc = vals.Count - maxVis;
-                int thumbY = listY + (maxSc > 0 ? (listH - thumbH) * this.filterPopupScroll / maxSc : 0);
-                ctx.FillRoundRect(sbX, thumbY, sbW, thumbH, sbW / 2, theme.Muted);
-            }
-        }
-        ctx.ResetClip();
-
-        // 底部按钮区
-        int fy = py + ph - this.S(44, s);
-        ctx.DrawLine(px + 1, fy, px + pw - 1, fy, 1, theme.SurfaceBorder);
-        int bw = (pw - pad * 3) / 2;
-        int bh = this.S(26, s);
-        int by2 = fy + this.S(9, s);
-        ctx.FillRoundRect(px + pad, by2, bw, bh, this.S(4, s), theme.Accent);
-        ctx.DrawText(px + pad, by2 + this.S(2, s), bw, bh - this.S(4, s), "确定应用", theme.Bg, fsSmall, true, true);
-        ctx.FillRoundRect(px + pad * 2 + bw, by2, bw, bh, this.S(4, s), theme.Bg);
-        ctx.BorderRoundRect(px + pad * 2 + bw, by2, bw, bh, this.S(4, s), theme.SurfaceBorder);
-        ctx.DrawText(px + pad * 2 + bw, by2 + this.S(2, s), bw, bh - this.S(4, s), "清除筛选", theme.Text, fsSmall, false, true);
-    }
-
-    internal bool HandleFilterPopupMouseDown(int localX, int localY, int s) {
-        if (!this.FilterPopupOpen) { return false; }
-        int px = this.filterPopupX;
-        int py = this.filterPopupY;
-        int pw = this.S(248, s);
-        int ph = this.S(324, s);
-        if (localX < px || localX > px + pw || localY < py || localY > py + ph) {
-            this.CloseFilterPopup();
-            return true;
-        }
-        int pad = this.S(10, s);
-        // 右上角 × 关闭按钮
-        if (localY < py + this.S(30, s) && localX >= px + pw - pad - this.S(24, s)) {
-            this.CloseFilterPopup();
-            return true;
-        }
-        int ay = py + this.S(66, s);
-        int ah = this.S(22, s);
-        if (localY >= ay && localY < ay + ah) {
-            List<string> vals = this.FilteredPopupValues();
-            if (localX < px + pad + this.S(44, s)) {
-                for (int i = 0; i < vals.Count; i = i + 1) {
-                    if (!this.filterPopupChecked.Contains(vals[i])) { this.filterPopupChecked.Add(vals[i]); }
-                }
-            } else if (localX < px + pad + this.S(92, s)) {
-                this.filterPopupChecked.Clear();
-            }
-            return true;
-        }
-        int listY = py + this.S(94, s);
-        int itemH = this.S(24, s);
-        int maxVis = 7;
-        if (localY >= listY && localY < listY + maxVis * itemH) {
-            int idx = this.filterPopupScroll + (localY - listY) / itemH;
-            List<string> vals = this.FilteredPopupValues();
-            if (idx >= 0 && idx < vals.Count) {
-                string v = vals[idx];
-                int found = this.filterPopupChecked.IndexOf(v);
-                if (found >= 0) { this.filterPopupChecked.RemoveAt(found); }
-                else { this.filterPopupChecked.Add(v); }
-            }
-            return true;
-        }
-        int fy = py + ph - this.S(44, s);
-        if (localY >= fy) {
-            int bw = (pw - pad * 3) / 2;
-            if (localX < px + pad + bw) {
-                if (this.filterPopupChecked.Count == 0 && this.filterPopupAllValues.Count > 0) {
-                    this.Model.SetColumnValueFilter(this.FilterPopupColKey, this.filterPopupChecked, true);
-                } else if (this.filterPopupChecked.Count >= this.filterPopupAllValues.Count) {
-                    this.Model.ClearColumnValueFilter(this.FilterPopupColKey);
-                } else {
-                    this.Model.SetColumnValueFilter(this.FilterPopupColKey, this.filterPopupChecked, false);
-                }
-                this.ScrollY = 0;
-            } else {
-                this.Model.SetColumnFilter(this.FilterPopupColKey, "");
-                this.Model.ClearColumnValueFilter(this.FilterPopupColKey);
-                this.ScrollY = 0;
-            }
-            this.CloseFilterPopup();
-            return true;
-        }
-        return true;
-    }
 
     // ==================== 4. 列管理器（Column Chooser） ====================
     internal void PaintColumnChooser(PaintContext ctx, Theme theme, int baseX, int baseY, int fs, int fsSmall, int s) {
@@ -534,15 +348,17 @@ public partial class DataGridWidget {
         int ph = this.S(316, s);
         int pad = this.S(8, s);
 
-        ctx.DropShadow(px, py, pw, ph, this.S(8, s), this.S(14, s), this.S(4, s), unchecked((int)0x55000000));
+        int cBorder = theme.ContainerBorder();
+        int ctrlBorder = theme.ControlBorder();
+        ctx.DropShadow(px, py, pw, ph, this.S(8, s), this.S(14, s), this.S(4, s), theme.OverlayShadow);
         ctx.FillRoundRect(px, py, pw, ph, this.S(8, s), theme.Surface);
-        ctx.BorderRoundRect(px, py, pw, ph, this.S(8, s), theme.SurfaceBorder);
+        ctx.BorderRoundRect(px, py, pw, ph, this.S(8, s), cBorder);
 
         ctx.DrawText(px + pad, py + pad, pw - pad * 2, this.S(20, s), "列管理（显隐与排序）", theme.Text, fs, true, false);
 
         int sy = py + this.S(32, s);
         int sh = this.S(26, s);
-        ctx.FillRoundRect(px + pad, sy, pw - pad * 2, sh, this.S(4, s), theme.Bg);
+        ctx.FillRoundRect(px + pad, sy, pw - pad * 2, sh, this.S(4, s), theme.InputBg);
         ctx.BorderRoundRect(px + pad, sy, pw - pad * 2, sh, this.S(4, s), theme.Accent);
         string sDisp = this.chooserSearch != "" ? (this.chooserSearch + "|") : "搜索列名...";
         ctx.DrawText(px + pad + this.S(6, s), sy + this.S(3, s), pw - pad * 2 - this.S(12, s), sh - this.S(6, s),
@@ -552,41 +368,61 @@ public partial class DataGridWidget {
         int listY = py + this.S(66, s);
         int itemH = this.S(26, s);
         int maxVis = 8;
+        int listH = maxVis * itemH;
         if (this.chooserScroll > colIdxs.Count - maxVis) { this.chooserScroll = colIdxs.Count - maxVis; }
         if (this.chooserScroll < 0) { this.chooserScroll = 0; }
         int box = this.S(13, s);
+        int sbSpace = colIdxs.Count > maxVis ? this.S(10, s) : 0;
+        ctx.SetClip(px + 2, listY, pw - 4, listH);
         for (int vi = 0; vi < maxVis && this.chooserScroll + vi < colIdxs.Count; vi = vi + 1) {
             int ci = colIdxs[this.chooserScroll + vi];
             GridColumn col = this.Model.Columns[ci];
             int iy = listY + vi * itemH;
+            if (vi == this.chooserHoverIdx) {
+                ctx.FillRoundRect(px + this.S(4, s), iy, pw - this.S(8, s) - sbSpace, itemH, this.S(4, s), theme.RowHover);
+            }
             int bx = px + pad;
             int by = iy + (itemH - box) / 2;
             ctx.FillRoundRect(bx, by, box, box, this.S(3, s), col.Visible ? theme.Accent : theme.Bg);
-            ctx.BorderRoundRect(bx, by, box, box, this.S(3, s), col.Visible ? theme.Accent : theme.SurfaceBorder);
-            if (col.Visible) { ctx.DrawText(bx, by - 1, box, box, "✓", theme.Bg, fsSmall, true, true); }
-            ctx.DrawText(bx + box + this.S(8, s), iy + this.S(4, s), pw - pad * 2 - box - this.S(58, s), itemH - this.S(6, s), col.Title, theme.Text, fsSmall, false, false);
-            // ↑ / ↓ 排序按钮
-            int upX = px + pw - this.S(46, s);
-            int dnX = px + pw - this.S(24, s);
+            ctx.BorderRoundRect(bx, by, box, box, this.S(3, s), col.Visible ? theme.Accent : ctrlBorder);
+            if (col.Visible) { ctx.DrawText(bx, by - 1, box, box, "✓", theme.AccentText, fsSmall, true, true); }
+            ctx.DrawText(bx + box + this.S(8, s), iy + this.S(4, s), pw - pad * 2 - box - this.S(82, s) - sbSpace, itemH - this.S(6, s), col.Title, theme.Text, fsSmall, false, false);
+            // 快捷冻结切换（左/右/·）+ ↑ / ↓ 排序按钮
+            int pinX = px + pw - this.S(70, s) - sbSpace;
+            int upX = px + pw - this.S(46, s) - sbSpace;
+            int dnX = px + pw - this.S(24, s) - sbSpace;
+            string pinLbl = col.Pinned == PinMode.Left ? "左" : (col.Pinned == PinMode.Right ? "右" : "·");
+            int pinFg = col.Pinned != PinMode.None ? theme.Accent : theme.Muted;
+            ctx.DrawText(pinX, iy + this.S(4, s), this.S(20, s), itemH - this.S(6, s), pinLbl, pinFg, fsSmall, col.Pinned != PinMode.None, true);
             ctx.DrawText(upX, iy + this.S(4, s), this.S(18, s), itemH - this.S(6, s), "↑", theme.Muted, fsSmall, true, true);
             ctx.DrawText(dnX, iy + this.S(4, s), this.S(18, s), itemH - this.S(6, s), "↓", theme.Muted, fsSmall, true, true);
         }
+        if (colIdxs.Count > maxVis) {
+            int sbW = this.S(5, s);
+            int sbX = px + pw - sbW - this.S(4, s);
+            int thumbH = listH * maxVis / colIdxs.Count;
+            if (thumbH < this.S(18, s)) { thumbH = this.S(18, s); }
+            int maxSc = colIdxs.Count - maxVis;
+            int thumbY = listY + (maxSc > 0 ? (listH - thumbH) * this.chooserScroll / maxSc : 0);
+            ctx.FillRoundRect(sbX, thumbY, sbW, thumbH, sbW / 2, theme.Muted);
+        }
+        ctx.ResetClip();
 
         int fy = py + ph - this.S(36, s);
-        ctx.DrawLine(px + 1, fy, px + pw - 1, fy, 1, theme.SurfaceBorder);
+        ctx.DrawLine(px + 1, fy, px + pw - 1, fy, 1, cBorder);
         int bw = (pw - pad * 4) / 3;
         int bh = this.S(24, s);
         int by2 = fy + this.S(6, s);
-        ctx.FillRoundRect(px + pad, by2, bw, bh, this.S(4, s), theme.Bg);
-        ctx.BorderRoundRect(px + pad, by2, bw, bh, this.S(4, s), theme.SurfaceBorder);
+        ctx.FillRoundRect(px + pad, by2, bw, bh, this.S(4, s), theme.BtnBg);
+        ctx.BorderRoundRect(px + pad, by2, bw, bh, this.S(4, s), ctrlBorder);
         ctx.DrawText(px + pad, by2 + this.S(2, s), bw, bh - this.S(4, s), "全部显示", theme.Text, fsSmall, false, true);
 
-        ctx.FillRoundRect(px + pad * 2 + bw, by2, bw, bh, this.S(4, s), theme.Bg);
-        ctx.BorderRoundRect(px + pad * 2 + bw, by2, bw, bh, this.S(4, s), theme.SurfaceBorder);
+        ctx.FillRoundRect(px + pad * 2 + bw, by2, bw, bh, this.S(4, s), theme.BtnBg);
+        ctx.BorderRoundRect(px + pad * 2 + bw, by2, bw, bh, this.S(4, s), ctrlBorder);
         ctx.DrawText(px + pad * 2 + bw, by2 + this.S(2, s), bw, bh - this.S(4, s), "自适应宽", theme.Text, fsSmall, false, true);
 
         ctx.FillRoundRect(px + pad * 3 + bw * 2, by2, bw, bh, this.S(4, s), theme.Accent);
-        ctx.DrawText(px + pad * 3 + bw * 2, by2 + this.S(2, s), bw, bh - this.S(4, s), "完成", theme.Bg, fsSmall, true, true);
+        ctx.DrawText(px + pad * 3 + bw * 2, by2 + this.S(2, s), bw, bh - this.S(4, s), "完成", theme.AccentText, fsSmall, true, true);
     }
 
     internal bool HandleColumnChooserMouseDown(int localX, int localY, int s) {
@@ -608,12 +444,18 @@ public partial class DataGridWidget {
             List<int> colIdxs = this.FilteredChooserCols();
             if (row >= 0 && row < colIdxs.Count) {
                 int ci = colIdxs[row];
-                int upX = px + pw - this.S(46, s);
-                int dnX = px + pw - this.S(24, s);
+                int sbSpace = colIdxs.Count > maxVis ? this.S(10, s) : 0;
+                int pinX = px + pw - this.S(70, s) - sbSpace;
+                int upX = px + pw - this.S(46, s) - sbSpace;
+                int dnX = px + pw - this.S(24, s) - sbSpace;
                 if (localX >= dnX) {
                     if (ci + 1 < this.Model.Columns.Count) { this.Model.MoveColumn(ci, ci + 1); }
                 } else if (localX >= upX) {
                     if (ci > 0) { this.Model.MoveColumn(ci, ci - 1); }
+                } else if (localX >= pinX) {
+                    GridColumn c = this.Model.Columns[ci];
+                    PinMode nextPin = c.Pinned == PinMode.None ? PinMode.Left : (c.Pinned == PinMode.Left ? PinMode.Right : PinMode.None);
+                    this.Model.SetColumnPin(c.Key, nextPin);
                 } else {
                     this.Model.Columns[ci].Visible = !this.Model.Columns[ci].Visible;
                 }
@@ -653,8 +495,8 @@ public partial class DataGridWidget {
             ctx.FillRect(baseX + this.dragColCurX, baseY + hdrTopY, this.S(2, s), hdrH, theme.Accent);
         }
         // 半透明幽灵列头
-        ctx.DropShadow(gx, gy, gw, gh, this.S(5, s), this.S(10, s), this.S(3, s), unchecked((int)0x44000000));
+        ctx.DropShadow(gx, gy, gw, gh, this.S(5, s), this.S(10, s), this.S(3, s), theme.OverlayShadow);
         ctx.FillRoundRect(gx, gy, gw, gh, this.S(5, s), theme.Accent);
-        ctx.DrawText(gx + this.S(6, s), gy + this.S(4, s), gw - this.S(12, s), gh - this.S(8, s), col.Title, theme.Bg, fsSmall, true, true);
+        ctx.DrawText(gx + this.S(6, s), gy + this.S(4, s), gw - this.S(12, s), gh - this.S(8, s), col.Title, theme.AccentText, fsSmall, true, true);
     }
 }
