@@ -45,16 +45,23 @@ public partial class DataGridWidget {
 
 
     public void OpenColumnChooser() {
-        this.ContextMenuOpen = false;
-        this.FilterPopupOpen = false;
-        this.ColumnChooserOpen = !this.ColumnChooserOpen;
+        bool wasOpen = this.ColumnChooserOpen;
+        this.CloseAllPopups();
+        if (wasOpen) { return; }
+        this.ColumnChooserOpen = true;
         this.chooserSearch = "";
         this.chooserScroll = 0;
+        this.chooserHoverIdx = -1;
         int s = this.lastScale > 0 ? this.lastScale : 100;
         int popW = this.S(244, s);
+        int popH = this.S(316, s);
         this.chooserX = this.lastViewportW - popW - this.S(8, s);
         if (this.chooserX < 4) { this.chooserX = 4; }
         this.chooserY = this.GroupPanelHeightPx(s) + this.S(4, s);
+        if (this.chooserY + popH > this.lastViewportH - 4) {
+            this.chooserY = this.lastViewportH - popH - 4;
+        }
+        if (this.chooserY < 4) { this.chooserY = 4; }
     }
 
 
@@ -354,7 +361,8 @@ public partial class DataGridWidget {
         ctx.FillRoundRect(px, py, pw, ph, this.S(8, s), theme.Surface);
         ctx.BorderRoundRect(px, py, pw, ph, this.S(8, s), cBorder);
 
-        ctx.DrawText(px + pad, py + pad, pw - pad * 2, this.S(20, s), "列管理（显隐与排序）", theme.Text, fs, true, false);
+        ctx.DrawText(px + pad, py + pad, pw - pad * 2 - this.S(24, s), this.S(20, s), "列管理（显隐与排序）", theme.Text, fs, true, false);
+        ctx.DrawText(px + pw - pad - this.S(20, s), py + pad - this.S(1, s), this.S(20, s), this.S(20, s), "×", theme.Muted, fs, true, true);
 
         int sy = py + this.S(32, s);
         int sh = this.S(26, s);
@@ -436,6 +444,10 @@ public partial class DataGridWidget {
             return true;
         }
         int pad = this.S(8, s);
+        if (localY >= py + pad && localY < py + this.S(30, s) && localX >= px + pw - pad - this.S(24, s)) {
+            this.ColumnChooserOpen = false;
+            return true;
+        }
         int listY = py + this.S(66, s);
         int itemH = this.S(26, s);
         int maxVis = 8;

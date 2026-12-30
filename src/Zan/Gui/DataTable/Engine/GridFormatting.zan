@@ -89,7 +89,17 @@ public static class GridFormatting {
             if (rule.Kind == CfRuleKind.GreaterThan) { hit = isNum && numVal > rule.Threshold1; }
             else if (rule.Kind == CfRuleKind.LessThan) { hit = isNum && numVal < rule.Threshold1; }
             else if (rule.Kind == CfRuleKind.Between) { hit = isNum && numVal >= rule.Threshold1 && numVal <= rule.Threshold2; }
-            else if (rule.Kind == CfRuleKind.Equals) { hit = raw == rule.TextMatch || (isNum && Math.Abs(numVal - rule.Threshold1) < 1e-6); }
+            else if (rule.Kind == CfRuleKind.Equals) {
+                if (raw.ToLower() == rule.TextMatch.ToLower()) {
+                    hit = true;
+                } else if (isNum) {
+                    double eqNum = 0.0;
+                    if (rule.TextMatch == "" || GridRow.TryParseDouble(rule.TextMatch, out eqNum)) {
+                        double target = rule.TextMatch == "" ? rule.Threshold1 : eqNum;
+                        hit = Math.Abs(numVal - target) < 1e-6;
+                    }
+                }
+            }
             else if (rule.Kind == CfRuleKind.NotEquals) { hit = raw != rule.TextMatch; }
             else if (rule.Kind == CfRuleKind.Contains) { hit = raw.ToLower().Contains(rule.TextMatch.ToLower()); }
             else if (rule.Kind == CfRuleKind.AboveAverage && isNum && ext != null && ext.Count > 0) { hit = numVal > ext.Avg; }

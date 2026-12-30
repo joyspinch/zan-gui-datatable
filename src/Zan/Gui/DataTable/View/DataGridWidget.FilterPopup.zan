@@ -31,12 +31,6 @@ public partial class DataGridWidget {
     private int FilterPopupWidthPx(int s) { return this.S(344, s); }
     private int FilterPopupHeightPx(int s) { return this.S(404, s); }
 
-    private static string BackspaceUtf8(string s) {
-        if (s == null || s.Length == 0) { return ""; }
-        int i = s.Length - 1;
-        while (i > 0 && ((int)s[i] & 0xC0) == 0x80) { i = i - 1; }
-        return s.Substring(0, i);
-    }
 
     private static List<string> ParseBatchTerms(string raw) {
         List<string> res = new List<string>();
@@ -95,8 +89,7 @@ public partial class DataGridWidget {
             this.CloseFilterPopup();
             return;
         }
-        this.ContextMenuOpen = false;
-        this.ColumnChooserOpen = false;
+        this.CloseAllPopups();
         this.FilterPopupOpen = true;
         this.FilterPopupColKey = colKey;
         this.filterPopupSearch = "";
@@ -258,7 +251,7 @@ public partial class DataGridWidget {
         int px = this.filterPopupX;
         int py = this.filterPopupY;
         int pw = this.FilterPopupWidthPx(s);
-        int listY = py + this.S(136, s);
+        int listY = py + this.S(140, s);
         int itemH = this.S(24, s);
         int maxVis = 8;
         if (localX >= px + this.S(8, s) && localX <= px + pw - this.S(14, s) && localY >= listY && localY < listY + maxVis * itemH) {

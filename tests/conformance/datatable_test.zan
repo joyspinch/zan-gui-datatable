@@ -585,7 +585,167 @@ public static class Program {
             Console.WriteLine("FAIL export overlay esc cancel"); return 1;
         }
 
-        Console.WriteLine("PASS datatable_full (22 domains verified, rows=10000, richCmds="
+        // 23) 分组右键上下文菜单（表头/数据区逻辑分组、级联子菜单、键盘导航、ExecuteContextMenuCommand 与浮层互斥）
+        richGrid.OnMouseDown(220, 18, 900, 420, 1, 0); // 表头右键
+        if (!richGrid.ContextMenuOpen) { Console.WriteLine("FAIL grouped header ctx open"); return 1; }
+        List<string> hdrMenuLabels = richGrid.GetContextMenuLabels();
+        if (hdrMenuLabels.Count != 11) {
+            Console.WriteLine("FAIL grouped header ctx count: " + hdrMenuLabels.Count.ToString()); return 1;
+        }
+        // 键盘导航进入“固定列”二级子菜单（第 5 项索引 4，但有分隔线，按键步进跳过分隔线）
+        richGrid.OnKeyDown(40, 0); // Down -> 升序排序
+        richGrid.OnKeyDown(40, 0); // Down -> 降序排序
+        richGrid.OnKeyDown(40, 0); // Down -> 列值筛选
+        richGrid.OnKeyDown(40, 0); // Down -> 高级筛选构建器
+        richGrid.OnKeyDown(40, 0); // Down -> 固定列 (Submenu)
+        richGrid.OnKeyDown(39, 0); // Right -> 打开“固定列”子菜单
+        List<DrawCmd> ctxSubCmds = new List<DrawCmd>();
+        richGrid.Paint(new PaintContext(ctxSubCmds), theme, 0, 0, 900, 420, 100);
+        if (ctxSubCmds.Count < 30) { Console.WriteLine("FAIL ctx submenu paint"); return 1; }
+        richGrid.OnKeyDown(27, 0); // Esc -> 关闭子菜单（主菜单仍开）
+        if (!richGrid.ContextMenuOpen) { Console.WriteLine("FAIL ctx submenu esc"); return 1; }
+        richGrid.OnKeyDown(27, 0); // Esc -> 关闭主菜单
+        if (richGrid.ContextMenuOpen) { Console.WriteLine("FAIL ctx main esc"); return 1; }
+        // 数据区右键菜单分组项数量检查
+        richGrid.OnMouseDown(220, 90, 900, 420, 1, 0);
+        List<string> bodyMenuLabels = richGrid.GetContextMenuLabels();
+        if (!richGrid.ContextMenuOpen || bodyMenuLabels.Count != 9) {
+            Console.WriteLine("FAIL grouped body ctx count: " + bodyMenuLabels.Count.ToString()); return 1;
+        }
+        richGrid.ExecuteContextMenuCommand("cf_editor");
+        if (richGrid.ContextMenuOpen || !richGrid.CfPopupOpen) {
+            Console.WriteLine("FAIL ctx command cf_editor"); return 1;
+        }
+        // 互斥测试：打开 ColumnChooser 自动关闭 CfPopup
+        richGrid.OpenColumnChooser();
+        if (richGrid.CfPopupOpen || !richGrid.ColumnChooserOpen) {
+            Console.WriteLine("FAIL popup mutual exclusion"); return 1;
+        }
+        richGrid.OpenColumnChooser(); // toggle close
+        if (richGrid.ColumnChooserOpen) { Console.WriteLine("FAIL column chooser toggle close"); return 1; }
+
+        // 24) 浮层深度修复回归：CfPopup 校验/文本默认/Equals 零值误匹配、FilterBuilder 滚动与清理、SelectPopup 底部点击对齐与滚动、UTF-8 退格
+        // 24a) CfRuleKind.Equals 文本规则不能误命中数值 0
+        GridModel eqM = new GridModel();
+        GridColumn eqCol = new GridColumn("v", "值", ColumnType.Text, 100);
+        eqM.AddColumn(eqCol);
+        eqM.AddRow(new GridRow("e0").Set("v", "0"));
+        eqM.AddRow(new GridRow("e1").Set("v", "Phone"));
+        CfRule eqRule = new CfRule();
+        eqRule.ColumnKey = "v";
+        eqRule.Kind = CfRuleKind.Equals;
+        eqRule.TextMatch = "Phone";
+        eqRule.HasBg = true;
+        eqRule.BgColor = unchecked((int)0xFFDCFCE7);
+        eqM.AddCfRule(eqRule);
+        eqM.Refresh();
+        Dictionary<string, ColumnExtents> eqExts = GridFormatting.ComputeExtents(eqM);
+        CellVisualStyle stZero = GridFormatting.EvaluateCell(eqM, 0, eqCol, eqExts);
+        CellVisualStyle stPhone = GridFormatting.EvaluateCell(eqM, 1, eqCol, eqExts);
+        if (stZero.HasBg || !stPhone.HasBg) {
+            Console.WriteLine("FAIL CfRuleKind.Equals numeric zero false positive"); return 1;
+        }
+
+        // 24b) CfPopup 数值列非法输入拦截（保持弹窗不关闭）+ 文本列空输入拦截
+        navM.CfRules.Clear();
+        navG.OpenCfPopup("b", 40, 40, 0); // 数值列 b，默认 val1="0"
+        navG.OnTextInput("abc"); // -> "0abc" 非法数字
+        bool badCfOk = navG.ApplyCfPopupRule();
+        if (badCfOk || !navG.CfPopupOpen || navM.CfRules.Count != 0) {
+            Console.WriteLine("FAIL cf invalid number reject"); return 1;
+        }
+        navG.OpenCfPopup("a", 40, 40, 0); // 文本列 a，默认 Contains 且空文本
+        bool emptyCfOk = navG.ApplyCfPopupRule();
+        if (emptyCfOk || !navG.CfPopupOpen || navM.CfRules.Count != 0) {
+            Console.WriteLine("FAIL cf empty text reject"); return 1;
+        }
+        navG.OnTextInput("Alpha");
+        navG.OnKeyDown(13, 0); // Enter -> 校验通过并自动关闭弹窗
+        if (navG.CfPopupOpen || navM.CfRules.Count != 1) {
+            Console.WriteLine("FAIL cf valid text apply"); return 1;
+        }
+        // Tab 1 管理与清除多规则滚动渲染
+        for (int ci = 0; ci < 8; ci = ci + 1) {
+            navM.AddCfRule(CfRule.DataBar("b", unchecked((int)0x443B82F6)));
+        }
+        navG.OpenCfPopup("b", 40, 40, 1);
+        navG.OnWheel(100, 150, 480, 380, 0, -1, 0);
+        List<DrawCmd> cfTab1Cmds = new List<DrawCmd>();
+        navG.Paint(new PaintContext(cfTab1Cmds), theme, 0, 0, 480, 380, 100);
+        navG.CfPopupOpen = false;
+        navM.CfRules.Clear();
+
+        // 24c) FilterBuilder 应用时清理旧 ColumnFilters + 多行滚动
+        navM.SetColumnFilter("a", "NonExistent");
+        navG.OpenFilterBuilder();
+        navG.SetFilterBuilderMatchAll(false);
+        for (int fi = 0; fi < 7; fi = fi + 1) {
+            navG.AddFilterBuilderCondition("a", FilterOp.Contains, "Alpha");
+        }
+        navG.OnWheel(100, 150, 520, 400, 0, -1, 0);
+        navG.ApplyFilterBuilder();
+        if (navM.GetColumnFilter("a") != "" || navM.VisibleIndices.Count != 2) {
+            Console.WriteLine("FAIL filter builder clear stale column filter: vis=" + navM.VisibleIndices.Count.ToString()); return 1;
+        }
+        navM.SetFilter(null);
+
+        // 24d) SelectPopup 底部视口裁剪后点击坐标一致 + >8 选项滚轮滚动
+        GridModel selM = new GridModel();
+        GridColumn selCol = new GridColumn("opt", "选项", ColumnType.Select, 120);
+        selCol.Editable = true;
+        for (int oi = 0; oi < 12; oi = oi + 1) {
+            selCol.SelectOptions.Add("Opt" + oi.ToString());
+        }
+        selM.AddColumn(selCol);
+        selM.AddRow(new GridRow("s0").Set("opt", "Opt0"));
+        selM.Refresh();
+        DataGridWidget selG = new DataGridWidget(selM);
+        List<DrawCmd> selInit = new List<DrawCmd>();
+        selG.Paint(new PaintContext(selInit), theme, 0, 0, 400, 220, 100);
+        // 锚点 Y=200 接近底部（视口高 220，弹窗高 8*24+8=200，将被裁剪到 y=16）
+        selG.OpenSelectPopup(0, "opt", 60, 200, 120);
+        selG.OnWheel(80, 50, 400, 220, 0, -1, 0); // scroll=1 -> 第 0 可见项为 Opt1
+        selG.OnMouseDown(80, 16 + 4 + 10, 400, 220, 0, 0); // 点击裁剪后弹窗的第 0 可见项
+        if (selG.SelectPopupOpen || selM.Rows[0].Get("opt") != "Opt1") {
+            Console.WriteLine("FAIL select popup clamped click/scroll: " + selM.Rows[0].Get("opt")); return 1;
+        }
+
+        // 24e) UTF-8 中文退格安全（不破坏多字节字符）
+        navG.OpenFind();
+        navG.SetFindQuery("");
+        navG.OnTextInput("中文测");
+        navG.OnKeyDown(8, 0);
+        if (navG.FindQuery != "中文") {
+            Console.WriteLine("FAIL utf8 backspace in find bar: " + navG.FindQuery); return 1;
+        }
+        navG.CloseFind();
+
+        // 24f) 浮层打开时拦截双击穿透 + 右键点击菜单内部不误触发命令 + CfPopup 切到 TopN 自动补全默认 N=5 + Tab 1 吞掉文本输入
+        navG.Paint(new PaintContext(new List<DrawCmd>()), theme, 0, 0, 520, 420, 100);
+        navG.OpenCfPopup("b", 40, 10, 0);
+        navG.OnDoubleClick(120, 60, 520, 420, 0);
+        if (navG.IsEditing) {
+            Console.WriteLine("FAIL double-click passthrough while CfPopup open"); return 1;
+        }
+        // 连续点击“规则类型”5 次：GreaterThan -> LessThan -> Between -> Equals -> Contains -> TopN
+        for (int ki = 0; ki < 5; ki = ki + 1) {
+            navG.OnMouseDown(150, 125, 520, 420, 0, 0);
+        }
+        if (!navG.ApplyCfPopupRule() || navM.CfRules.Count != 1 || navM.CfRules[0].Kind != CfRuleKind.TopN || navM.CfRules[0].TopCount != 5) {
+            Console.WriteLine("FAIL CfPopup TopN auto-seed on kind cycle"); return 1;
+        }
+        navG.CfPopupOpen = false;
+        navM.CfRules.Clear();
+        // 右键点击已打开菜单内部不执行动作
+        navG.OnMouseDown(120, 80, 520, 420, 1, 0);
+        int rowsBeforeRClick = navM.Rows.Count;
+        navG.OnMouseDown(140, 95, 520, 420, 1, 0);
+        if (!navG.ContextMenuOpen || navM.Rows.Count != rowsBeforeRClick) {
+            Console.WriteLine("FAIL right-click inside context menu should not execute"); return 1;
+        }
+        navG.OnKeyDown(27, 0);
+
+        Console.WriteLine("PASS datatable_full (24 domains verified, rows=10000, richCmds="
             + richCtx.CommandCount.ToString() + ", virtualDrawCmds=" + ctx.CommandCount.ToString() + ")");
         return 0;
     }

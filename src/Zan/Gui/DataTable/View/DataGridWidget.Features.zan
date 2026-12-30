@@ -231,7 +231,8 @@ public partial class DataGridWidget {
     }
 
     internal void PaintHeaderTooltip(PaintContext ctx, Theme theme, int baseX, int baseY, int viewportW, int fsSmall, int s) {
-        if (this.hoverHeaderColKey == "" || this.ContextMenuOpen || this.FilterPopupOpen || this.ColumnChooserOpen) {
+        if (this.hoverHeaderColKey == "" || this.ContextMenuOpen || this.FilterPopupOpen || this.ColumnChooserOpen
+            || this.CfPopupOpen || this.FilterBuilderOpen || this.SelectPopupOpen || this.ExportOverlayOpen) {
             return;
         }
         int idx = this.FindModelColumnIndex(this.hoverHeaderColKey);

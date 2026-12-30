@@ -32,20 +32,38 @@ public partial class DataGridWidget {
     private int cfActiveInput = 0; // 0=val1, 1=val2
     private int cfColorIdx = 0; // 0=蓝,1=绿,2=红,3=琥珀,4=紫
     private bool cfBold = true;
+    private string cfError = "";
     private List<bool> cfClearChecked = new List<bool>();
+    private int cfClearScroll = 0;
+    private int cfClearHoverIdx = -1;
+
+    private int CfPopupWidthPx(int s) { return this.S(356, s); }
+    private int CfPopupHeightPx(int s) { return this.S(368, s); }
 
     public void OpenCfPopup(string colKey, int anchorX = 40, int anchorY = 60, int startTab = 0) {
-        this.ContextMenuOpen = false;
-        this.FilterPopupOpen = false;
-        this.ColumnChooserOpen = false;
-        this.FilterBuilderOpen = false;
+        this.CloseAllPopups();
         this.CfPopupOpen = true;
-        this.CfPopupColKey = colKey;
-        this.cfPopupTab = startTab;
+        this.CfPopupColKey = colKey != null ? colKey : "";
+        this.cfPopupTab = startTab == 1 ? 1 : 0;
         this.cfActiveInput = 0;
+        this.cfError = "";
+        this.cfClearScroll = 0;
+        this.cfClearHoverIdx = -1;
+
+        GridColumn? col = this.CfPopupColKey != "" ? this.Model.GetColumn(this.CfPopupColKey) : null;
+        if (col != null && !ColumnFilter.IsNumericColumn(col)) {
+            this.cfKind = CfRuleKind.Contains;
+            this.cfVal1 = "";
+            this.cfVal2 = "";
+        } else {
+            this.cfKind = CfRuleKind.GreaterThan;
+            this.cfVal1 = "0";
+            this.cfVal2 = "100";
+        }
+
         int s = this.lastScale > 0 ? this.lastScale : 100;
-        int pw = this.S(340, s);
-        int ph = this.S(332, s);
+        int pw = this.CfPopupWidthPx(s);
+        int ph = this.CfPopupHeightPx(s);
         this.cfPopupX = anchorX + pw > this.lastViewportW - 8 ? (this.lastViewportW - pw - 8) : anchorX;
         if (this.cfPopupX < 8) { this.cfPopupX = 8; }
         this.cfPopupY = anchorY + ph > this.lastViewportH - 8 ? (this.lastViewportH - ph - 8) : anchorY;
@@ -58,6 +76,36 @@ public partial class DataGridWidget {
         for (int i = 0; i < this.Model.CfRules.Count; i = i + 1) {
             this.cfClearChecked.Add(false);
         }
+        int maxVis = 7;
+        int maxSc = this.Model.CfRules.Count - maxVis;
+        if (maxSc < 0) { maxSc = 0; }
+        if (this.cfClearScroll > maxSc) { this.cfClearScroll = maxSc; }
+        if (this.cfClearScroll < 0) { this.cfClearScroll = 0; }
+    }
+
+    private string NextCfTargetColKey(string curKey) {
+        if (this.Model.Columns.Count == 0) { return ""; }
+        if (curKey == "") { return this.Model.Columns[0].Key; }
+        int idx = this.FindModelColumnIndex(curKey);
+        if (idx < 0 || idx + 1 >= this.Model.Columns.Count) { return ""; }
+        return this.Model.Columns[idx + 1].Key;
+    }
+
+    private static bool CfKindNeedsVal1(CfRuleKind k) {
+        return k != CfRuleKind.AboveAverage && k != CfRuleKind.BelowAverage
+            && k != CfRuleKind.DataBar && k != CfRuleKind.ColorScale;
+    }
+
+    private static bool CfKindNeedsVal2(CfRuleKind k) {
+        return k == CfRuleKind.Between;
+    }
+
+    private static bool CfKindNeedsColor(CfRuleKind k) {
+        return k != CfRuleKind.ColorScale;
+    }
+
+    private static bool CfKindNeedsBold(CfRuleKind k) {
+        return k != CfRuleKind.DataBar && k != CfRuleKind.ColorScale;
     }
 
     private static string CfKindLabel(CfRuleKind k) {
@@ -103,14 +151,52 @@ public partial class DataGridWidget {
         return unchecked((int)0x288B5CF6);
     }
 
-    public void ApplyCfPopupRule() {
+    public bool ApplyCfPopupRule() {
+        this.cfError = "";
         string colKey = this.CfPopupColKey;
-        if (colKey == "" && this.Model.Columns.Count > 0) { colKey = this.Model.Columns[0].Key; }
         int fg = DataGridWidget.CfPresetFg(this.cfColorIdx);
         int bg = DataGridWidget.CfPresetBg(this.cfColorIdx);
-        double v1 = 0.0; double v2 = 0.0;
-        GridRow.TryParseDouble(this.cfVal1, out v1);
-        GridRow.TryParseDouble(this.cfVal2, out v2);
+        double v1 = 0.0;
+        double v2 = 0.0;
+        string s1 = this.cfVal1.Trim();
+        string s2 = this.cfVal2.Trim();
+
+        if (this.cfKind == CfRuleKind.GreaterThan || this.cfKind == CfRuleKind.LessThan) {
+            if (!ColumnFilter.TryParseCellNumber(s1, out v1)) {
+                this.cfError = "请输入有效的数字阈值";
+                this.cfActiveInput = 0;
+                return false;
+            }
+        } else if (this.cfKind == CfRuleKind.Between) {
+            if (!ColumnFilter.TryParseCellNumber(s1, out v1)) {
+                this.cfError = "请输入有效的阈值 1";
+                this.cfActiveInput = 0;
+                return false;
+            }
+            if (!ColumnFilter.TryParseCellNumber(s2, out v2)) {
+                this.cfError = "请输入有效的阈值 2";
+                this.cfActiveInput = 1;
+                return false;
+            }
+            if (v1 > v2) {
+                double tmp = v1; v1 = v2; v2 = tmp;
+            }
+        } else if (this.cfKind == CfRuleKind.TopN) {
+            int tnCheck = 0;
+            if (!int.TryParse(s1, out tnCheck) || tnCheck <= 0) {
+                this.cfError = "N 数量需为大于 0 的整数";
+                this.cfActiveInput = 0;
+                return false;
+            }
+            v1 = (double)tnCheck;
+        } else if (this.cfKind == CfRuleKind.Contains || this.cfKind == CfRuleKind.Equals) {
+            if (s1 == "") {
+                this.cfError = "请输入匹配内容";
+                this.cfActiveInput = 0;
+                return false;
+            }
+            ColumnFilter.TryParseCellNumber(s1, out v1);
+        }
 
         CfRule r = new CfRule();
         r.ColumnKey = colKey;
@@ -124,7 +210,7 @@ public partial class DataGridWidget {
         } else {
             r.Threshold1 = v1;
             r.Threshold2 = v2;
-            r.TextMatch = this.cfVal1;
+            r.TextMatch = s1;
             int tn = (int)v1;
             r.TopCount = tn > 0 ? tn : 5;
             r.HasBg = true; r.BgColor = bg;
@@ -134,25 +220,47 @@ public partial class DataGridWidget {
         this.Model.AddCfRule(r);
         this.Model.Version = this.Model.Version + 1;
         this.SyncCfClearChecks();
+        return true;
     }
 
     internal bool HandleCfPopupTextInput(string text) {
-        if (!this.CfPopupOpen || this.cfPopupTab != 0) { return false; }
-        if (this.cfActiveInput == 1) { this.cfVal2 = this.cfVal2 + text; }
-        else { this.cfVal1 = this.cfVal1 + text; }
+        if (!this.CfPopupOpen) { return false; }
+        if (this.cfPopupTab != 0 || !DataGridWidget.CfKindNeedsVal1(this.cfKind)) { return true; }
+        this.cfError = "";
+        if (this.cfActiveInput == 1 && DataGridWidget.CfKindNeedsVal2(this.cfKind)) {
+            this.cfVal2 = this.cfVal2 + text;
+        } else {
+            this.cfActiveInput = 0;
+            this.cfVal1 = this.cfVal1 + text;
+        }
         return true;
     }
 
     internal bool HandleCfPopupKeyDown(int keyCode) {
         if (!this.CfPopupOpen) { return false; }
-        if (keyCode == NativeEvent.KeyEsc || keyCode == 53) { this.CfPopupOpen = false; return true; }
+        if (keyCode == NativeEvent.KeyEsc || keyCode == 53) {
+            this.CfPopupOpen = false;
+            return true;
+        }
         if (this.cfPopupTab == 0) {
-            if (keyCode == NativeEvent.KeyEnter || keyCode == 36) { this.ApplyCfPopupRule(); this.CfPopupOpen = false; return true; }
+            if (keyCode == NativeEvent.KeyEnter || keyCode == 36) {
+                if (this.ApplyCfPopupRule()) { this.CfPopupOpen = false; }
+                return true;
+            }
+            if (keyCode == NativeEvent.KeyTab || keyCode == 48) {
+                if (DataGridWidget.CfKindNeedsVal2(this.cfKind)) {
+                    this.cfActiveInput = this.cfActiveInput == 0 ? 1 : 0;
+                }
+                return true;
+            }
             if (keyCode == NativeEvent.KeyBackspace || keyCode == 51) {
-                if (this.cfActiveInput == 1 && this.cfVal2.Length > 0) {
-                    this.cfVal2 = this.cfVal2.Substring(0, this.cfVal2.Length - 1);
-                } else if (this.cfActiveInput == 0 && this.cfVal1.Length > 0) {
-                    this.cfVal1 = this.cfVal1.Substring(0, this.cfVal1.Length - 1);
+                if (!DataGridWidget.CfKindNeedsVal1(this.cfKind)) { return true; }
+                this.cfError = "";
+                if (this.cfActiveInput == 1 && DataGridWidget.CfKindNeedsVal2(this.cfKind)) {
+                    this.cfVal2 = DataGridWidget.BackspaceUtf8(this.cfVal2);
+                } else {
+                    this.cfActiveInput = 0;
+                    this.cfVal1 = DataGridWidget.BackspaceUtf8(this.cfVal1);
                 }
                 return true;
             }
@@ -160,13 +268,58 @@ public partial class DataGridWidget {
         return true;
     }
 
+    internal void HandleCfPopupMouseMove(int localX, int localY, int s) {
+        if (!this.CfPopupOpen || this.cfPopupTab != 1) {
+            this.cfClearHoverIdx = -1;
+            return;
+        }
+        int px = this.cfPopupX;
+        int py = this.cfPopupY;
+        int pw = this.CfPopupWidthPx(s);
+        int contentY = py + this.S(70, s);
+        int itemH = this.S(28, s);
+        int maxShow = 7;
+        if (localX >= px + this.S(6, s) && localX <= px + pw - this.S(6, s)
+            && localY >= contentY && localY < contentY + maxShow * itemH) {
+            int vi = (localY - contentY) / itemH;
+            int idx = this.cfClearScroll + vi;
+            this.cfClearHoverIdx = (idx >= 0 && idx < this.Model.CfRules.Count) ? vi : -1;
+        } else {
+            this.cfClearHoverIdx = -1;
+        }
+    }
+
+    internal bool HandleCfPopupWheel(int deltaY) {
+        if (!this.CfPopupOpen) { return false; }
+        if (this.cfPopupTab == 1) {
+            int maxVis = 7;
+            int maxSc = this.Model.CfRules.Count - maxVis;
+            if (maxSc < 0) { maxSc = 0; }
+            this.cfClearScroll = this.cfClearScroll + (deltaY < 0 ? 1 : -1);
+            if (this.cfClearScroll < 0) { this.cfClearScroll = 0; }
+            if (this.cfClearScroll > maxSc) { this.cfClearScroll = maxSc; }
+        }
+        return true;
+    }
+
+    private string DescribeCfRule(CfRule r) {
+        GridColumn? c = r.ColumnKey != "" ? this.Model.GetColumn(r.ColumnKey) : null;
+        string colName = c != null ? c.Title : (r.ColumnKey != "" ? r.ColumnKey : "全部列");
+        string desc = colName + " · " + DataGridWidget.CfKindLabel(r.Kind);
+        if (r.Kind == CfRuleKind.Contains || r.Kind == CfRuleKind.Equals) { desc = desc + " \"" + r.TextMatch + "\""; }
+        else if (r.Kind == CfRuleKind.GreaterThan || r.Kind == CfRuleKind.LessThan) { desc = desc + " " + GridFormula.FormatNum(r.Threshold1); }
+        else if (r.Kind == CfRuleKind.Between) { desc = desc + " [" + GridFormula.FormatNum(r.Threshold1) + ", " + GridFormula.FormatNum(r.Threshold2) + "]"; }
+        else if (r.Kind == CfRuleKind.TopN) { desc = desc + " " + r.TopCount.ToString(); }
+        return desc;
+    }
+
     internal void PaintCfPopup(PaintContext ctx, Theme theme, int baseX, int baseY, int fs, int fsSmall, int s) {
         if (!this.CfPopupOpen) { return; }
         int px = baseX + this.cfPopupX;
         int py = baseY + this.cfPopupY;
-        int pw = this.S(340, s);
-        int ph = this.S(332, s);
-        int pad = this.S(10, s);
+        int pw = this.CfPopupWidthPx(s);
+        int ph = this.CfPopupHeightPx(s);
+        int pad = this.S(12, s);
         int cBorder = theme.ContainerBorder();
         int ctrlBorder = theme.ControlBorder();
 
@@ -174,12 +327,13 @@ public partial class DataGridWidget {
         ctx.FillRoundRect(px, py, pw, ph, this.S(8, s), theme.Surface);
         ctx.BorderRoundRect(px, py, pw, ph, this.S(8, s), cBorder);
 
-        GridColumn? c = this.Model.GetColumn(this.CfPopupColKey);
-        string title = "条件格式 · " + (c != null ? c.Title : "全部列");
-        ctx.DrawText(px + pad, py + pad, pw - pad * 2, this.S(20, s), title, theme.Text, fs, true, false);
+        // 顶部标题 + 关闭 ×
+        int closeW = this.S(22, s);
+        ctx.DrawText(px + pad, py + this.S(10, s), pw - pad * 2 - closeW, this.S(20, s), "条件格式", theme.Text, fs, true, false);
+        ctx.DrawText(px + pw - pad - closeW, py + this.S(8, s), closeW, this.S(22, s), "×", theme.Muted, fs, true, true);
 
         // 页签条
-        int tabY = py + this.S(34, s);
+        int tabY = py + this.S(36, s);
         int tabH = this.S(26, s);
         int tabW = (pw - pad * 2 - this.S(6, s)) / 2;
         ctx.FillRoundRect(px + pad, tabY, tabW, tabH, this.S(5, s), this.cfPopupTab == 0 ? theme.Accent : theme.BtnBg);
@@ -188,99 +342,156 @@ public partial class DataGridWidget {
         ctx.FillRoundRect(tab2X, tabY, tabW, tabH, this.S(5, s), this.cfPopupTab == 1 ? theme.Accent : theme.BtnBg);
         ctx.DrawText(tab2X, tabY + this.S(3, s), tabW, tabH - this.S(6, s), "管理与清除 (" + this.Model.CfRules.Count.ToString() + ")", this.cfPopupTab == 1 ? theme.AccentText : theme.Text, fsSmall, true, true);
 
-        int contentY = tabY + tabH + this.S(10, s);
+        int contentY = py + this.S(72, s);
         if (this.cfPopupTab == 0) {
-            ctx.DrawText(px + pad, contentY, this.S(72, s), this.S(24, s), "规则类型", theme.Muted, fsSmall, false, false);
-            int kindX = px + pad + this.S(76, s);
-            int kindW = pw - pad * 2 - this.S(76, s);
-            ctx.FillRoundRect(kindX, contentY, kindW, this.S(26, s), this.S(4, s), theme.BtnBg);
-            ctx.BorderRoundRect(kindX, contentY, kindW, this.S(26, s), this.S(4, s), ctrlBorder);
-            ctx.DrawText(kindX + this.S(8, s), contentY + this.S(3, s), kindW - this.S(16, s), this.S(20, s), DataGridWidget.CfKindLabel(this.cfKind) + "  ▾", theme.Text, fsSmall, true, false);
+            int lblW = this.S(68, s);
+            int fieldX = px + pad + lblW + this.S(6, s);
+            int fieldW = pw - pad * 2 - lblW - this.S(6, s);
+            int rowH = this.S(26, s);
+            int gapY = this.S(8, s);
+            int cy = contentY;
 
-            int row2Y = contentY + this.S(36, s);
-            bool needVal1 = this.cfKind != CfRuleKind.AboveAverage && this.cfKind != CfRuleKind.BelowAverage && this.cfKind != CfRuleKind.DataBar && this.cfKind != CfRuleKind.ColorScale;
-            bool needVal2 = this.cfKind == CfRuleKind.Between;
+            // 1) 目标列选择器
+            GridColumn? col = this.CfPopupColKey != "" ? this.Model.GetColumn(this.CfPopupColKey) : null;
+            string colDisp = col != null ? col.Title : "全部列";
+            ctx.DrawText(px + pad, cy + this.S(3, s), lblW, rowH - this.S(6, s), "目标列", theme.Muted, fsSmall, false, false);
+            ctx.FillRoundRect(fieldX, cy, fieldW, rowH, this.S(4, s), theme.BtnBg);
+            ctx.BorderRoundRect(fieldX, cy, fieldW, rowH, this.S(4, s), ctrlBorder);
+            ctx.DrawText(fieldX + this.S(8, s), cy + this.S(3, s), fieldW - this.S(16, s), rowH - this.S(6, s), colDisp + "  ▾", theme.Text, fsSmall, false, false);
+            cy = cy + rowH + gapY;
+
+            // 2) 规则类型选择器
+            ctx.DrawText(px + pad, cy + this.S(3, s), lblW, rowH - this.S(6, s), "规则类型", theme.Muted, fsSmall, false, false);
+            ctx.FillRoundRect(fieldX, cy, fieldW, rowH, this.S(4, s), theme.BtnBg);
+            ctx.BorderRoundRect(fieldX, cy, fieldW, rowH, this.S(4, s), ctrlBorder);
+            ctx.DrawText(fieldX + this.S(8, s), cy + this.S(3, s), fieldW - this.S(16, s), rowH - this.S(6, s), DataGridWidget.CfKindLabel(this.cfKind) + "  ▾", theme.Text, fsSmall, true, false);
+            cy = cy + rowH + gapY;
+
+            // 3) 阈值 / 匹配内容输入
+            bool needVal1 = DataGridWidget.CfKindNeedsVal1(this.cfKind);
+            bool needVal2 = DataGridWidget.CfKindNeedsVal2(this.cfKind);
             if (needVal1) {
                 string lbl1 = this.cfKind == CfRuleKind.Contains || this.cfKind == CfRuleKind.Equals ? "匹配内容" : (this.cfKind == CfRuleKind.TopN ? "N 数量" : "阈值 1");
-                ctx.DrawText(px + pad, row2Y, this.S(72, s), this.S(24, s), lbl1, theme.Muted, fsSmall, false, false);
-                ctx.FillRoundRect(kindX, row2Y, kindW, this.S(26, s), this.S(4, s), theme.InputBg);
-                ctx.BorderRoundRect(kindX, row2Y, kindW, this.S(26, s), this.S(4, s), this.cfActiveInput == 0 ? theme.Accent : ctrlBorder);
-                ctx.DrawText(kindX + this.S(8, s), row2Y + this.S(3, s), kindW - this.S(16, s), this.S(20, s),
-                    this.cfActiveInput == 0 ? (this.cfVal1 + "|") : this.cfVal1, theme.Text, fsSmall, false, false);
+                string ph1 = this.cfKind == CfRuleKind.Contains || this.cfKind == CfRuleKind.Equals ? "输入匹配文本..." : "输入数字...";
+                ctx.DrawText(px + pad, cy + this.S(3, s), lblW, rowH - this.S(6, s), lbl1, theme.Muted, fsSmall, false, false);
+                ctx.FillRoundRect(fieldX, cy, fieldW, rowH, this.S(4, s), theme.InputBg);
+                ctx.BorderRoundRect(fieldX, cy, fieldW, rowH, this.S(4, s), this.cfActiveInput == 0 ? theme.Accent : ctrlBorder);
+                string d1 = this.cfActiveInput == 0 ? (this.cfVal1 + "|") : (this.cfVal1 != "" ? this.cfVal1 : ph1);
+                int fg1 = (this.cfVal1 == "" && this.cfActiveInput != 0) ? theme.Muted : theme.Text;
+                ctx.DrawText(fieldX + this.S(8, s), cy + this.S(3, s), fieldW - this.S(16, s), rowH - this.S(6, s), d1, fg1, fsSmall, false, false);
+                cy = cy + rowH + gapY;
             }
             if (needVal2) {
-                int row3Y = row2Y + this.S(34, s);
-                ctx.DrawText(px + pad, row3Y, this.S(72, s), this.S(24, s), "阈值 2", theme.Muted, fsSmall, false, false);
-                ctx.FillRoundRect(kindX, row3Y, kindW, this.S(26, s), this.S(4, s), theme.InputBg);
-                ctx.BorderRoundRect(kindX, row3Y, kindW, this.S(26, s), this.S(4, s), this.cfActiveInput == 1 ? theme.Accent : ctrlBorder);
-                ctx.DrawText(kindX + this.S(8, s), row3Y + this.S(3, s), kindW - this.S(16, s), this.S(20, s),
-                    this.cfActiveInput == 1 ? (this.cfVal2 + "|") : this.cfVal2, theme.Text, fsSmall, false, false);
+                ctx.DrawText(px + pad, cy + this.S(3, s), lblW, rowH - this.S(6, s), "阈值 2", theme.Muted, fsSmall, false, false);
+                ctx.FillRoundRect(fieldX, cy, fieldW, rowH, this.S(4, s), theme.InputBg);
+                ctx.BorderRoundRect(fieldX, cy, fieldW, rowH, this.S(4, s), this.cfActiveInput == 1 ? theme.Accent : ctrlBorder);
+                string d2 = this.cfActiveInput == 1 ? (this.cfVal2 + "|") : (this.cfVal2 != "" ? this.cfVal2 : "输入上限数字...");
+                int fg2 = (this.cfVal2 == "" && this.cfActiveInput != 1) ? theme.Muted : theme.Text;
+                ctx.DrawText(fieldX + this.S(8, s), cy + this.S(3, s), fieldW - this.S(16, s), rowH - this.S(6, s), d2, fg2, fsSmall, false, false);
+                cy = cy + rowH + gapY;
             }
 
-            // 配色预设色板
-            int clrRowY = contentY + this.S(112, s);
-            ctx.DrawText(px + pad, clrRowY, this.S(72, s), this.S(24, s), "强调配色", theme.Muted, fsSmall, false, false);
-            for (int i = 0; i < 5; i = i + 1) {
-                int sx = kindX + i * this.S(32, s);
-                int sw = this.S(24, s);
-                ctx.FillRoundRect(sx, clrRowY, sw, sw, this.S(5, s), DataGridWidget.CfPresetFg(i));
-                if (i == this.cfColorIdx) {
-                    ctx.BorderRoundRect(sx - this.S(2, s), clrRowY - this.S(2, s), sw + this.S(4, s), sw + this.S(4, s), this.S(6, s), theme.Text);
+            // 4) 配色预设色板（ColorScale 使用内置红-黄-绿渐变，不显示无用色板）
+            if (DataGridWidget.CfKindNeedsColor(this.cfKind)) {
+                ctx.DrawText(px + pad, cy + this.S(2, s), lblW, this.S(22, s), "强调配色", theme.Muted, fsSmall, false, false);
+                for (int i = 0; i < 5; i = i + 1) {
+                    int sx = fieldX + i * this.S(32, s);
+                    int sw = this.S(24, s);
+                    ctx.FillRoundRect(sx, cy, sw, sw, this.S(5, s), DataGridWidget.CfPresetFg(i));
+                    if (i == this.cfColorIdx) {
+                        ctx.BorderRoundRect(sx - this.S(2, s), cy - this.S(2, s), sw + this.S(4, s), sw + this.S(4, s), this.S(6, s), theme.Text);
+                    }
                 }
+                cy = cy + this.S(32, s);
+            } else {
+                ctx.DrawText(px + pad, cy + this.S(2, s), pw - pad * 2, this.S(22, s), "三色热力自动按列最小值 → 中值 → 最大值着色（红→黄→绿）。", theme.Muted, fsSmall, false, false);
+                cy = cy + this.S(28, s);
             }
 
-            // 粗体开关
-            int boldY = clrRowY + this.S(36, s);
-            int box = this.S(14, s);
-            ctx.FillRoundRect(kindX, boldY + this.S(4, s), box, box, this.S(3, s), this.cfBold ? theme.Accent : theme.Bg);
-            ctx.BorderRoundRect(kindX, boldY + this.S(4, s), box, box, this.S(3, s), this.cfBold ? theme.Accent : ctrlBorder);
-            if (this.cfBold) { ctx.DrawText(kindX, boldY + this.S(3, s), box, box, "✓", theme.AccentText, fsSmall, true, true); }
-            ctx.DrawText(kindX + box + this.S(8, s), boldY + this.S(2, s), this.S(120, s), this.S(20, s), "命中单元格加粗", theme.Text, fsSmall, false, false);
+            // 5) 粗体开关
+            if (DataGridWidget.CfKindNeedsBold(this.cfKind)) {
+                int box = this.S(14, s);
+                ctx.FillRoundRect(fieldX, cy + this.S(4, s), box, box, this.S(3, s), this.cfBold ? theme.Accent : theme.Bg);
+                ctx.BorderRoundRect(fieldX, cy + this.S(4, s), box, box, this.S(3, s), this.cfBold ? theme.Accent : ctrlBorder);
+                if (this.cfBold) { ctx.DrawText(fieldX, cy + this.S(3, s), box, box, "✓", theme.AccentText, fsSmall, true, true); }
+                ctx.DrawText(fieldX + box + this.S(8, s), cy + this.S(2, s), this.S(140, s), this.S(20, s), "命中单元格加粗", theme.Text, fsSmall, false, false);
+            }
+
+            // 6) 内联校验错误提示
+            if (this.cfError != "") {
+                int errY = py + ph - this.S(64, s);
+                ctx.DrawText(px + pad, errY, pw - pad * 2, this.S(18, s), this.cfError, unchecked((int)0xFFDC2626), fsSmall, true, false);
+            }
         } else {
-            // 管理与按条清除列表
+            // 管理与按条清除列表（支持滚动、悬停与规则颜色预览）
             if (this.cfClearChecked.Count != this.Model.CfRules.Count) { this.SyncCfClearChecks(); }
-            int itemH = this.S(26, s);
+            int itemH = this.S(28, s);
             int maxShow = 7;
+            int listH = maxShow * itemH;
+            int listY = py + this.S(70, s);
             if (this.Model.CfRules.Count == 0) {
-                ctx.DrawText(px + pad, contentY + this.S(20, s), pw - pad * 2, this.S(24, s), "当前暂无条件格式规则", theme.Muted, fsSmall, false, true);
+                ctx.DrawText(px + pad, listY + this.S(40, s), pw - pad * 2, this.S(24, s), "当前暂无条件格式规则", theme.Muted, fsSmall, false, true);
             } else {
+                int sbSpace = this.Model.CfRules.Count > maxShow ? this.S(10, s) : 0;
                 int box = this.S(13, s);
-                for (int i = 0; i < this.Model.CfRules.Count && i < maxShow; i = i + 1) {
-                    CfRule r = this.Model.CfRules[i];
-                    int iy = contentY + i * itemH;
-                    bool chk = this.cfClearChecked[i];
+                ctx.SetClip(px + 2, listY, pw - 4, listH);
+                for (int vi = 0; vi < maxShow && this.cfClearScroll + vi < this.Model.CfRules.Count; vi = vi + 1) {
+                    int ri = this.cfClearScroll + vi;
+                    CfRule r = this.Model.CfRules[ri];
+                    int iy = listY + vi * itemH;
+                    if (vi == this.cfClearHoverIdx) {
+                        ctx.FillRoundRect(px + this.S(6, s), iy, pw - this.S(12, s) - sbSpace, itemH, this.S(4, s), theme.RowHover);
+                    }
+                    bool chk = this.cfClearChecked[ri];
                     ctx.FillRoundRect(px + pad, iy + (itemH - box) / 2, box, box, this.S(3, s), chk ? theme.Accent : theme.Bg);
                     ctx.BorderRoundRect(px + pad, iy + (itemH - box) / 2, box, box, this.S(3, s), chk ? theme.Accent : ctrlBorder);
                     if (chk) { ctx.DrawText(px + pad, iy + (itemH - box) / 2 - 1, box, box, "✓", theme.AccentText, fsSmall, true, true); }
-                    string desc = (r.ColumnKey != "" ? r.ColumnKey : "全部") + " · " + DataGridWidget.CfKindLabel(r.Kind);
-                    if (r.Kind == CfRuleKind.Contains || r.Kind == CfRuleKind.Equals) { desc = desc + " \"" + r.TextMatch + "\""; }
-                    else if (r.Kind == CfRuleKind.GreaterThan || r.Kind == CfRuleKind.LessThan) { desc = desc + " " + GridFormula.FormatNum(r.Threshold1); }
-                    else if (r.Kind == CfRuleKind.Between) { desc = desc + " [" + GridFormula.FormatNum(r.Threshold1) + ", " + GridFormula.FormatNum(r.Threshold2) + "]"; }
-                    ctx.DrawText(px + pad + box + this.S(8, s), iy + this.S(4, s), pw - pad * 2 - box - this.S(12, s), itemH - this.S(6, s), desc, theme.Text, fsSmall, false, false);
+                    int dotR = this.S(4, s);
+                    int dotX = px + pad + box + this.S(8, s);
+                    int dotColor = r.Kind == CfRuleKind.DataBar ? r.BarColor : (r.Kind == CfRuleKind.ColorScale ? r.HighColor : (r.HasFg ? r.FgColor : theme.Accent));
+                    ctx.FillCircle(dotX + dotR, iy + itemH / 2, dotR, dotColor);
+                    string desc = this.DescribeCfRule(r);
+                    int textX = dotX + dotR * 2 + this.S(6, s);
+                    ctx.DrawText(textX, iy + this.S(5, s), px + pw - pad - sbSpace - textX, itemH - this.S(8, s), desc, theme.Text, fsSmall, false, false);
                 }
+                if (this.Model.CfRules.Count > maxShow) {
+                    int sbW = this.S(5, s);
+                    int sbX = px + pw - sbW - this.S(4, s);
+                    int thumbH = listH * maxShow / this.Model.CfRules.Count;
+                    if (thumbH < this.S(18, s)) { thumbH = this.S(18, s); }
+                    int maxSc = this.Model.CfRules.Count - maxShow;
+                    int thumbY = listY + (maxSc > 0 ? (listH - thumbH) * this.cfClearScroll / maxSc : 0);
+                    ctx.FillRoundRect(sbX, thumbY, sbW, thumbH, sbW / 2, theme.Muted);
+                }
+                ctx.ResetClip();
             }
         }
 
         // 底部按钮栏
-        int fy = py + ph - this.S(40, s);
+        int fy = py + ph - this.S(42, s);
         ctx.DrawLine(px + 1, fy, px + pw - 1, fy, 1, cBorder);
         int bh = this.S(26, s);
-        int by2 = fy + this.S(7, s);
+        int by2 = fy + this.S(8, s);
         if (this.cfPopupTab == 0) {
             int bw = (pw - pad * 3) / 2;
             ctx.FillRoundRect(px + pad, by2, bw, bh, this.S(5, s), theme.BtnBg);
             ctx.BorderRoundRect(px + pad, by2, bw, bh, this.S(5, s), ctrlBorder);
-            ctx.DrawText(px + pad, by2 + this.S(3, s), bw, bh - this.S(6, s), "关闭", theme.Text, fsSmall, false, true);
+            ctx.DrawText(px + pad, by2 + this.S(3, s), bw, bh - this.S(6, s), "取消", theme.Text, fsSmall, false, true);
             ctx.FillRoundRect(px + pad * 2 + bw, by2, bw, bh, this.S(5, s), theme.Accent);
             ctx.DrawText(px + pad * 2 + bw, by2 + this.S(3, s), bw, bh - this.S(6, s), "添加规则", theme.AccentText, fsSmall, true, true);
         } else {
+            int selCnt = 0;
+            for (int i = 0; i < this.cfClearChecked.Count; i = i + 1) {
+                if (this.cfClearChecked[i]) { selCnt = selCnt + 1; }
+            }
             int bw = (pw - pad * 4) / 3;
+            string delLbl = selCnt > 0 ? ("删除所选 (" + selCnt.ToString() + ")") : "删除所选";
             ctx.FillRoundRect(px + pad, by2, bw, bh, this.S(5, s), theme.BtnBg);
             ctx.BorderRoundRect(px + pad, by2, bw, bh, this.S(5, s), ctrlBorder);
-            ctx.DrawText(px + pad, by2 + this.S(3, s), bw, bh - this.S(6, s), "删除所选", theme.Text, fsSmall, false, true);
+            ctx.DrawText(px + pad, by2 + this.S(3, s), bw, bh - this.S(6, s), delLbl, selCnt > 0 ? theme.Text : theme.Muted, fsSmall, false, true);
             ctx.FillRoundRect(px + pad * 2 + bw, by2, bw, bh, this.S(5, s), theme.BtnBg);
             ctx.BorderRoundRect(px + pad * 2 + bw, by2, bw, bh, this.S(5, s), ctrlBorder);
-            ctx.DrawText(px + pad * 2 + bw, by2 + this.S(3, s), bw, bh - this.S(6, s), "清空全部", theme.Text, fsSmall, false, true);
+            ctx.DrawText(px + pad * 2 + bw, by2 + this.S(3, s), bw, bh - this.S(6, s), "清空全部", this.Model.CfRules.Count > 0 ? theme.Text : theme.Muted, fsSmall, false, true);
             ctx.FillRoundRect(px + pad * 3 + bw * 2, by2, bw, bh, this.S(5, s), theme.Accent);
             ctx.DrawText(px + pad * 3 + bw * 2, by2 + this.S(3, s), bw, bh - this.S(6, s), "完成", theme.AccentText, fsSmall, true, true);
         }
@@ -290,28 +501,40 @@ public partial class DataGridWidget {
         if (!this.CfPopupOpen) { return false; }
         int px = this.cfPopupX;
         int py = this.cfPopupY;
-        int pw = this.S(340, s);
-        int ph = this.S(332, s);
-        int pad = this.S(10, s);
+        int pw = this.CfPopupWidthPx(s);
+        int ph = this.CfPopupHeightPx(s);
+        int pad = this.S(12, s);
         if (localX < px || localX > px + pw || localY < py || localY > py + ph) {
             this.CfPopupOpen = false;
             return true;
         }
-        int tabY = py + this.S(34, s);
+        // 顶部关闭 ×
+        if (localY >= py + this.S(6, s) && localY <= py + this.S(32, s) && localX >= px + pw - pad - this.S(26, s)) {
+            this.CfPopupOpen = false;
+            return true;
+        }
+
+        int tabY = py + this.S(36, s);
         int tabH = this.S(26, s);
         int tabW = (pw - pad * 2 - this.S(6, s)) / 2;
         if (localY >= tabY && localY <= tabY + tabH) {
             this.cfPopupTab = localX < px + pad + tabW ? 0 : 1;
+            this.cfError = "";
             if (this.cfPopupTab == 1) { this.SyncCfClearChecks(); }
             return true;
         }
 
-        int fy = py + ph - this.S(40, s);
+        int fy = py + ph - this.S(42, s);
         if (localY >= fy) {
             if (this.cfPopupTab == 0) {
                 int bw = (pw - pad * 3) / 2;
-                if (localX < px + pad + bw) { this.CfPopupOpen = false; }
-                else { this.ApplyCfPopupRule(); this.CfPopupOpen = false; }
+                if (localX < px + pad + bw) {
+                    this.CfPopupOpen = false;
+                } else if (localX >= px + pad * 2 + bw) {
+                    if (this.ApplyCfPopupRule()) {
+                        this.CfPopupOpen = false;
+                    }
+                }
             } else {
                 int bw = (pw - pad * 4) / 3;
                 if (localX < px + pad + bw) {
@@ -329,35 +552,84 @@ public partial class DataGridWidget {
             return true;
         }
 
-        int contentY = tabY + tabH + this.S(10, s);
+        int contentY = py + this.S(72, s);
         if (this.cfPopupTab == 0) {
-            int kindX = px + pad + this.S(76, s);
-            if (localY >= contentY && localY <= contentY + this.S(28, s)) {
-                this.cfKind = DataGridWidget.NextCfKind(this.cfKind);
+            int lblW = this.S(68, s);
+            int fieldX = px + pad + lblW + this.S(6, s);
+            int rowH = this.S(26, s);
+            int gapY = this.S(8, s);
+            int cy = contentY;
+
+            // 1) 目标列切换
+            if (localY >= cy && localY < cy + rowH) {
+                this.CfPopupColKey = this.NextCfTargetColKey(this.CfPopupColKey);
+                this.cfError = "";
                 return true;
             }
-            int row2Y = contentY + this.S(36, s);
-            if (localY >= row2Y && localY <= row2Y + this.S(28, s)) { this.cfActiveInput = 0; return true; }
-            int row3Y = row2Y + this.S(34, s);
-            if (localY >= row3Y && localY <= row3Y + this.S(28, s)) { this.cfActiveInput = 1; return true; }
-            int clrRowY = contentY + this.S(112, s);
-            if (localY >= clrRowY && localY <= clrRowY + this.S(28, s)) {
-                for (int i = 0; i < 5; i = i + 1) {
-                    int sx = kindX + i * this.S(32, s);
-                    if (localX >= sx && localX <= sx + this.S(26, s)) { this.cfColorIdx = i; break; }
+            cy = cy + rowH + gapY;
+
+            // 2) 规则类型切换
+            if (localY >= cy && localY < cy + rowH) {
+                this.cfKind = DataGridWidget.NextCfKind(this.cfKind);
+                this.cfActiveInput = 0;
+                this.cfError = "";
+                if (this.cfKind == CfRuleKind.TopN) {
+                    int tnCur = 0;
+                    if (!int.TryParse(this.cfVal1.Trim(), out tnCur) || tnCur <= 0) { this.cfVal1 = "5"; }
+                } else if (this.cfKind == CfRuleKind.GreaterThan || this.cfKind == CfRuleKind.LessThan || this.cfKind == CfRuleKind.Between) {
+                    double dCur = 0.0;
+                    if (!ColumnFilter.TryParseCellNumber(this.cfVal1.Trim(), out dCur)) { this.cfVal1 = "0"; }
+                    if (this.cfKind == CfRuleKind.Between && !ColumnFilter.TryParseCellNumber(this.cfVal2.Trim(), out dCur)) { this.cfVal2 = "100"; }
+                } else if (this.cfKind == CfRuleKind.Contains || this.cfKind == CfRuleKind.Equals) {
+                    GridColumn? curCol = this.CfPopupColKey != "" ? this.Model.GetColumn(this.CfPopupColKey) : null;
+                    if (curCol != null && !ColumnFilter.IsNumericColumn(curCol) && this.cfVal1 == "0") {
+                        this.cfVal1 = "";
+                    }
                 }
                 return true;
             }
-            int boldY = clrRowY + this.S(36, s);
-            if (localY >= boldY && localY <= boldY + this.S(26, s)) {
-                this.cfBold = !this.cfBold;
-                return true;
+            cy = cy + rowH + gapY;
+
+            // 3) 阈值 1 / 2
+            if (DataGridWidget.CfKindNeedsVal1(this.cfKind)) {
+                if (localY >= cy && localY < cy + rowH) { this.cfActiveInput = 0; return true; }
+                cy = cy + rowH + gapY;
+            }
+            if (DataGridWidget.CfKindNeedsVal2(this.cfKind)) {
+                if (localY >= cy && localY < cy + rowH) { this.cfActiveInput = 1; return true; }
+                cy = cy + rowH + gapY;
+            }
+
+            // 4) 配色色板
+            if (DataGridWidget.CfKindNeedsColor(this.cfKind)) {
+                if (localY >= cy && localY < cy + this.S(26, s)) {
+                    for (int i = 0; i < 5; i = i + 1) {
+                        int sx = fieldX + i * this.S(32, s);
+                        if (localX >= sx && localX <= sx + this.S(26, s)) { this.cfColorIdx = i; break; }
+                    }
+                    return true;
+                }
+                cy = cy + this.S(32, s);
+            } else {
+                cy = cy + this.S(28, s);
+            }
+
+            // 5) 粗体开关
+            if (DataGridWidget.CfKindNeedsBold(this.cfKind)) {
+                if (localY >= cy && localY < cy + this.S(26, s)) {
+                    this.cfBold = !this.cfBold;
+                    return true;
+                }
             }
         } else {
-            int itemH = this.S(26, s);
-            int idx = (localY - contentY) / itemH;
-            if (idx >= 0 && idx < this.cfClearChecked.Count) {
-                this.cfClearChecked[idx] = !this.cfClearChecked[idx];
+            int listY = py + this.S(70, s);
+            int itemH = this.S(28, s);
+            int maxShow = 7;
+            if (localY >= listY && localY < listY + maxShow * itemH) {
+                int idx = this.cfClearScroll + (localY - listY) / itemH;
+                if (idx >= 0 && idx < this.cfClearChecked.Count) {
+                    this.cfClearChecked[idx] = !this.cfClearChecked[idx];
+                }
             }
         }
         return true;
@@ -370,14 +642,18 @@ public partial class DataGridWidget {
     private bool fbMatchAll = true; // true=AND, false=OR
     private List<FilterBuilderRow> fbRows = new List<FilterBuilderRow>();
     private int fbActiveRow = 0;
+    private int fbScroll = 0;
+    private int fbHoverRow = -1;
+
+    private int FilterBuilderWidthPx(int s) { return this.S(472, s); }
+    private int FilterBuilderHeightPx(int s) { return this.S(348, s); }
 
     public void OpenFilterBuilder() {
-        this.ContextMenuOpen = false;
-        this.FilterPopupOpen = false;
-        this.ColumnChooserOpen = false;
-        this.CfPopupOpen = false;
+        this.CloseAllPopups();
         this.FilterBuilderOpen = true;
         this.fbRows.Clear();
+        this.fbScroll = 0;
+        this.fbHoverRow = -1;
         FilterNode? root = this.Model.FilterRoot;
         if (root != null && root.IsGroup && root.Children.Count > 0) {
             this.fbMatchAll = root.MatchAll;
@@ -394,19 +670,24 @@ public partial class DataGridWidget {
         }
         this.fbActiveRow = 0;
         int s = this.lastScale > 0 ? this.lastScale : 100;
-        int pw = this.S(460, s);
-        int ph = this.S(340, s);
+        int pw = this.FilterBuilderWidthPx(s);
+        int ph = this.FilterBuilderHeightPx(s);
         this.fbX = (this.lastViewportW - pw) / 2;
         if (this.fbX < 8) { this.fbX = 8; }
         this.fbY = this.TopChromeHeightPx(s) + this.S(24, s);
-        if (this.fbY + ph > this.lastViewportH - 8) { this.fbY = 8; }
+        if (this.fbY + ph > this.lastViewportH - 8) { this.fbY = this.lastViewportH - ph - 8; }
+        if (this.fbY < 8) { this.fbY = 8; }
     }
 
     public void AddFilterBuilderCondition(string colKey = "", FilterOp op = FilterOp.Contains, string val = "") {
+        if (this.fbRows.Count >= 20) { return; }
         string ck = colKey;
         if (ck == "" && this.Model.Columns.Count > 0) { ck = this.Model.Columns[0].Key; }
         this.fbRows.Add(new FilterBuilderRow(ck, op, val));
         this.fbActiveRow = this.fbRows.Count - 1;
+        if (this.fbRows.Count > 6) {
+            this.fbScroll = this.fbRows.Count - 6;
+        }
     }
 
     public void SetFilterBuilderMatchAll(bool matchAll) {
@@ -421,6 +702,7 @@ public partial class DataGridWidget {
             if (r.Op != FilterOp.IsEmpty && r.Op != FilterOp.IsNotEmpty && r.Value.Trim() == "") { continue; }
             root.Add(FilterNode.Leaf(r.ColumnKey, r.Op, r.Value.Trim()));
         }
+        this.Model.ColumnFilters.Clear();
         this.Model.SetFilter(root.Children.Count > 0 ? root : null);
         this.ScrollY = 0;
         this.FilterBuilderOpen = false;
@@ -465,7 +747,10 @@ public partial class DataGridWidget {
     internal bool HandleFilterBuilderTextInput(string text) {
         if (!this.FilterBuilderOpen) { return false; }
         if (this.fbActiveRow >= 0 && this.fbActiveRow < this.fbRows.Count) {
-            this.fbRows[this.fbActiveRow].Value = this.fbRows[this.fbActiveRow].Value + text;
+            FilterOp op = this.fbRows[this.fbActiveRow].Op;
+            if (op != FilterOp.IsEmpty && op != FilterOp.IsNotEmpty) {
+                this.fbRows[this.fbActiveRow].Value = this.fbRows[this.fbActiveRow].Value + text;
+            }
         }
         return true;
     }
@@ -474,13 +759,49 @@ public partial class DataGridWidget {
         if (!this.FilterBuilderOpen) { return false; }
         if (keyCode == NativeEvent.KeyEsc || keyCode == 53) { this.FilterBuilderOpen = false; return true; }
         if (keyCode == NativeEvent.KeyEnter || keyCode == 36) { this.ApplyFilterBuilder(); return true; }
-        if (keyCode == NativeEvent.KeyBackspace || keyCode == 51) {
-            if (this.fbActiveRow >= 0 && this.fbActiveRow < this.fbRows.Count) {
-                string v = this.fbRows[this.fbActiveRow].Value;
-                if (v.Length > 0) { this.fbRows[this.fbActiveRow].Value = v.Substring(0, v.Length - 1); }
+        if (keyCode == NativeEvent.KeyTab || keyCode == 48) {
+            if (this.fbRows.Count > 0) {
+                this.fbActiveRow = (this.fbActiveRow + 1) % this.fbRows.Count;
             }
             return true;
         }
+        if (keyCode == NativeEvent.KeyBackspace || keyCode == 51) {
+            if (this.fbActiveRow >= 0 && this.fbActiveRow < this.fbRows.Count) {
+                FilterOp op = this.fbRows[this.fbActiveRow].Op;
+                if (op != FilterOp.IsEmpty && op != FilterOp.IsNotEmpty) {
+                    this.fbRows[this.fbActiveRow].Value = DataGridWidget.BackspaceUtf8(this.fbRows[this.fbActiveRow].Value);
+                }
+            }
+            return true;
+        }
+        return true;
+    }
+
+    internal void HandleFilterBuilderMouseMove(int localX, int localY, int s) {
+        if (!this.FilterBuilderOpen) { this.fbHoverRow = -1; return; }
+        int px = this.fbX;
+        int py = this.fbY;
+        int pw = this.FilterBuilderWidthPx(s);
+        int listY = py + this.S(46, s);
+        int rowH = this.S(32, s);
+        int maxVis = 6;
+        if (localX >= px + this.S(6, s) && localX <= px + pw - this.S(6, s)
+            && localY >= listY && localY < listY + maxVis * rowH) {
+            int vi = (localY - listY) / rowH;
+            int idx = this.fbScroll + vi;
+            this.fbHoverRow = (idx >= 0 && idx < this.fbRows.Count) ? vi : -1;
+        } else {
+            this.fbHoverRow = -1;
+        }
+    }
+
+    internal bool HandleFilterBuilderWheel(int deltaY) {
+        if (!this.FilterBuilderOpen) { return false; }
+        int maxSc = this.fbRows.Count - 6;
+        if (maxSc < 0) { maxSc = 0; }
+        this.fbScroll = this.fbScroll + (deltaY < 0 ? 1 : -1);
+        if (this.fbScroll < 0) { this.fbScroll = 0; }
+        if (this.fbScroll > maxSc) { this.fbScroll = maxSc; }
         return true;
     }
 
@@ -488,9 +809,9 @@ public partial class DataGridWidget {
         if (!this.FilterBuilderOpen) { return; }
         int px = baseX + this.fbX;
         int py = baseY + this.fbY;
-        int pw = this.S(460, s);
-        int ph = this.S(340, s);
-        int pad = this.S(10, s);
+        int pw = this.FilterBuilderWidthPx(s);
+        int ph = this.FilterBuilderHeightPx(s);
+        int pad = this.S(12, s);
         int cBorder = theme.ContainerBorder();
         int ctrlBorder = theme.ControlBorder();
 
@@ -498,64 +819,97 @@ public partial class DataGridWidget {
         ctx.FillRoundRect(px, py, pw, ph, this.S(8, s), theme.Surface);
         ctx.BorderRoundRect(px, py, pw, ph, this.S(8, s), cBorder);
 
-        ctx.DrawText(px + pad, py + pad, this.S(200, s), this.S(22, s), "高级筛选构建器", theme.Text, fs, true, false);
-        // AND / OR 逻辑切换按钮
-        int logicW = this.S(160, s);
-        int logicX = px + pw - pad - logicW;
-        ctx.FillRoundRect(logicX, py + pad - this.S(2, s), logicW, this.S(24, s), this.S(5, s), theme.BtnBg);
-        ctx.BorderRoundRect(logicX, py + pad - this.S(2, s), logicW, this.S(24, s), this.S(5, s), theme.Accent);
-        ctx.DrawText(logicX, py + pad, logicW, this.S(20, s), this.fbMatchAll ? "逻辑: 满足全部 (AND)" : "逻辑: 满足任一 (OR)", theme.Accent, fsSmall, true, true);
+        int closeW = this.S(22, s);
+        int closeX = px + pw - pad - closeW;
+        ctx.DrawText(px + pad, py + this.S(10, s), this.S(180, s), this.S(22, s), "高级筛选构建器", theme.Text, fs, true, false);
+        ctx.DrawText(closeX, py + this.S(9, s), closeW, this.S(22, s), "×", theme.Muted, fs, true, true);
 
-        int listY = py + this.S(44, s);
+        // AND / OR 逻辑切换按钮
+        int logicW = this.S(154, s);
+        int logicX = closeX - this.S(8, s) - logicW;
+        ctx.FillRoundRect(logicX, py + this.S(8, s), logicW, this.S(24, s), this.S(5, s), theme.BtnBg);
+        ctx.BorderRoundRect(logicX, py + this.S(8, s), logicW, this.S(24, s), this.S(5, s), theme.Accent);
+        ctx.DrawText(logicX, py + this.S(10, s), logicW, this.S(20, s), this.fbMatchAll ? "逻辑: 满足全部 (AND)" : "逻辑: 满足任一 (OR)", theme.Accent, fsSmall, true, true);
+
+        int listY = py + this.S(46, s);
         int rowH = this.S(32, s);
+        int maxVis = 6;
+        int maxSc = this.fbRows.Count - maxVis;
+        if (maxSc < 0) { maxSc = 0; }
+        if (this.fbScroll > maxSc) { this.fbScroll = maxSc; }
+        if (this.fbScroll < 0) { this.fbScroll = 0; }
+        int sbSpace = this.fbRows.Count > maxVis ? this.S(10, s) : 0;
+
         int colW = this.S(116, s);
         int opW = this.S(86, s);
         int delW = this.S(24, s);
-        int valW = pw - pad * 2 - colW - opW - delW - this.S(18, s);
+        int valW = pw - pad * 2 - colW - opW - delW - this.S(18, s) - sbSpace;
 
-        for (int i = 0; i < this.fbRows.Count && i < 6; i = i + 1) {
-            FilterBuilderRow r = this.fbRows[i];
-            int ry = listY + i * rowH;
-            int bh = this.S(26, s);
-            GridColumn? gc = this.Model.GetColumn(r.ColumnKey);
-            string cTitle = gc != null ? gc.Title : r.ColumnKey;
+        if (this.fbRows.Count == 0) {
+            ctx.DrawText(px + pad, listY + this.S(40, s), pw - pad * 2, this.S(22, s), "暂无筛选条件，点击下方「+ 添加条件」", theme.Muted, fsSmall, false, true);
+        } else {
+            ctx.SetClip(px + 2, listY, pw - 4, maxVis * rowH);
+            for (int vi = 0; vi < maxVis && this.fbScroll + vi < this.fbRows.Count; vi = vi + 1) {
+                int i = this.fbScroll + vi;
+                FilterBuilderRow r = this.fbRows[i];
+                int ry = listY + vi * rowH;
+                int bh = this.S(26, s);
+                if (vi == this.fbHoverRow) {
+                    ctx.FillRoundRect(px + this.S(6, s), ry - this.S(2, s), pw - this.S(12, s) - sbSpace, bh + this.S(4, s), this.S(4, s), theme.RowHover);
+                }
+                GridColumn? gc = this.Model.GetColumn(r.ColumnKey);
+                string cTitle = gc != null ? gc.Title : r.ColumnKey;
 
-            int x1 = px + pad;
-            ctx.FillRoundRect(x1, ry, colW, bh, this.S(4, s), theme.BtnBg);
-            ctx.BorderRoundRect(x1, ry, colW, bh, this.S(4, s), ctrlBorder);
-            ctx.DrawText(x1 + this.S(6, s), ry + this.S(3, s), colW - this.S(12, s), bh - this.S(6, s), cTitle + " ▾", theme.Text, fsSmall, false, false);
+                int x1 = px + pad;
+                ctx.FillRoundRect(x1, ry, colW, bh, this.S(4, s), theme.BtnBg);
+                ctx.BorderRoundRect(x1, ry, colW, bh, this.S(4, s), ctrlBorder);
+                ctx.DrawText(x1 + this.S(6, s), ry + this.S(3, s), colW - this.S(12, s), bh - this.S(6, s), cTitle + " ▾", theme.Text, fsSmall, false, false);
 
-            int x2 = x1 + colW + this.S(6, s);
-            ctx.FillRoundRect(x2, ry, opW, bh, this.S(4, s), theme.BtnBg);
-            ctx.BorderRoundRect(x2, ry, opW, bh, this.S(4, s), ctrlBorder);
-            ctx.DrawText(x2 + this.S(6, s), ry + this.S(3, s), opW - this.S(12, s), bh - this.S(6, s), DataGridWidget.FilterOpLabel(r.Op) + " ▾", theme.Text, fsSmall, false, false);
+                int x2 = x1 + colW + this.S(6, s);
+                ctx.FillRoundRect(x2, ry, opW, bh, this.S(4, s), theme.BtnBg);
+                ctx.BorderRoundRect(x2, ry, opW, bh, this.S(4, s), ctrlBorder);
+                ctx.DrawText(x2 + this.S(6, s), ry + this.S(3, s), opW - this.S(12, s), bh - this.S(6, s), DataGridWidget.FilterOpLabel(r.Op) + " ▾", theme.Text, fsSmall, false, false);
 
-            int x3 = x2 + opW + this.S(6, s);
-            bool active = i == this.fbActiveRow;
-            ctx.FillRoundRect(x3, ry, valW, bh, this.S(4, s), theme.InputBg);
-            ctx.BorderRoundRect(x3, ry, valW, bh, this.S(4, s), active ? theme.Accent : ctrlBorder);
-            string vDisp = (r.Op == FilterOp.IsEmpty || r.Op == FilterOp.IsNotEmpty) ? "(无需输入值)" : (active ? (r.Value + "|") : (r.Value != "" ? r.Value : "输入值..."));
-            int vFg = (r.Op == FilterOp.IsEmpty || r.Op == FilterOp.IsNotEmpty || (r.Value == "" && !active)) ? theme.Muted : theme.Text;
-            ctx.DrawText(x3 + this.S(6, s), ry + this.S(3, s), valW - this.S(12, s), bh - this.S(6, s), vDisp, vFg, fsSmall, false, false);
+                int x3 = x2 + opW + this.S(6, s);
+                bool noVal = r.Op == FilterOp.IsEmpty || r.Op == FilterOp.IsNotEmpty;
+                bool active = i == this.fbActiveRow && !noVal;
+                ctx.FillRoundRect(x3, ry, valW, bh, this.S(4, s), theme.InputBg);
+                ctx.BorderRoundRect(x3, ry, valW, bh, this.S(4, s), active ? theme.Accent : ctrlBorder);
+                string vDisp = noVal ? "(无需输入值)" : (active ? (r.Value + "|") : (r.Value != "" ? r.Value : "输入值..."));
+                int vFg = (noVal || (r.Value == "" && !active)) ? theme.Muted : theme.Text;
+                ctx.DrawText(x3 + this.S(6, s), ry + this.S(3, s), valW - this.S(12, s), bh - this.S(6, s), vDisp, vFg, fsSmall, false, false);
 
-            int x4 = x3 + valW + this.S(6, s);
-            ctx.FillRoundRect(x4, ry, delW, bh, this.S(4, s), theme.BtnBg);
-            ctx.DrawText(x4, ry + this.S(2, s), delW, bh - this.S(4, s), "×", theme.Muted, fsSmall, true, true);
+                int x4 = x3 + valW + this.S(6, s);
+                ctx.FillRoundRect(x4, ry, delW, bh, this.S(4, s), theme.BtnBg);
+                ctx.DrawText(x4, ry + this.S(2, s), delW, bh - this.S(4, s), "×", theme.Muted, fsSmall, true, true);
+            }
+            if (this.fbRows.Count > maxVis) {
+                int listH = maxVis * rowH;
+                int sbW = this.S(5, s);
+                int sbX = px + pw - sbW - this.S(4, s);
+                int thumbH = listH * maxVis / this.fbRows.Count;
+                if (thumbH < this.S(18, s)) { thumbH = this.S(18, s); }
+                int thumbY = listY + (maxSc > 0 ? (listH - thumbH) * this.fbScroll / maxSc : 0);
+                ctx.FillRoundRect(sbX, thumbY, sbW, thumbH, sbW / 2, theme.Muted);
+            }
+            ctx.ResetClip();
         }
 
-        // 添加条件按钮
-        int addY = listY + (this.fbRows.Count < 6 ? this.fbRows.Count : 6) * rowH + this.S(4, s);
-        if (this.fbRows.Count < 6) {
+        // 添加条件按钮 + 条件计数
+        int shown = this.fbRows.Count < maxVis ? this.fbRows.Count : maxVis;
+        int addY = listY + shown * rowH + this.S(6, s);
+        if (this.fbRows.Count < 20) {
             ctx.FillRoundRect(px + pad, addY, this.S(104, s), this.S(24, s), this.S(4, s), theme.BtnBg);
             ctx.BorderRoundRect(px + pad, addY, this.S(104, s), this.S(24, s), this.S(4, s), ctrlBorder);
             ctx.DrawText(px + pad, addY + this.S(2, s), this.S(104, s), this.S(20, s), "+ 添加条件", theme.Accent, fsSmall, true, true);
         }
+        ctx.DrawText(px + pw - pad - this.S(100, s), addY + this.S(2, s), this.S(100, s), this.S(20, s), "共 " + this.fbRows.Count.ToString() + " 条条件", theme.Muted, fsSmall, false, true);
 
         // 底部按钮栏
-        int fy = py + ph - this.S(40, s);
+        int fy = py + ph - this.S(42, s);
         ctx.DrawLine(px + 1, fy, px + pw - 1, fy, 1, cBorder);
         int fbh = this.S(26, s);
-        int fby = fy + this.S(7, s);
+        int fby = fy + this.S(8, s);
         int fbw = this.S(84, s);
         ctx.FillRoundRect(px + pad, fby, fbw, fbh, this.S(5, s), theme.BtnBg);
         ctx.BorderRoundRect(px + pad, fby, fbw, fbh, this.S(5, s), ctrlBorder);
@@ -574,29 +928,36 @@ public partial class DataGridWidget {
         if (!this.FilterBuilderOpen) { return false; }
         int px = this.fbX;
         int py = this.fbY;
-        int pw = this.S(460, s);
-        int ph = this.S(340, s);
-        int pad = this.S(10, s);
+        int pw = this.FilterBuilderWidthPx(s);
+        int ph = this.FilterBuilderHeightPx(s);
+        int pad = this.S(12, s);
         if (localX < px || localX > px + pw || localY < py || localY > py + ph) {
             this.FilterBuilderOpen = false;
             return true;
         }
+        int closeW = this.S(22, s);
+        int closeX = px + pw - pad - closeW;
+        if (localY >= py + this.S(6, s) && localY <= py + this.S(34, s) && localX >= closeX) {
+            this.FilterBuilderOpen = false;
+            return true;
+        }
         // 顶部 AND/OR 切换
-        int logicW = this.S(160, s);
-        int logicX = px + pw - pad - logicW;
-        if (localY >= py + pad - this.S(4, s) && localY <= py + pad + this.S(26, s) && localX >= logicX) {
+        int logicW = this.S(154, s);
+        int logicX = closeX - this.S(8, s) - logicW;
+        if (localY >= py + this.S(6, s) && localY <= py + this.S(34, s) && localX >= logicX && localX < closeX) {
             this.fbMatchAll = !this.fbMatchAll;
             return true;
         }
 
         // 底部按钮
-        int fy = py + ph - this.S(40, s);
+        int fy = py + ph - this.S(42, s);
         if (localY >= fy) {
             int fbw = this.S(84, s);
             int cancelX = px + pw - pad - fbw * 2 - this.S(8, s);
             int applyX = px + pw - pad - fbw;
             if (localX <= px + pad + fbw) {
                 this.fbRows.Clear();
+                this.Model.ColumnFilters.Clear();
                 this.Model.SetFilter(null);
                 this.FilterBuilderOpen = false;
             } else if (localX >= applyX) {
@@ -607,16 +968,18 @@ public partial class DataGridWidget {
             return true;
         }
 
-        int listY = py + this.S(44, s);
+        int listY = py + this.S(46, s);
         int rowH = this.S(32, s);
+        int maxVis = 6;
+        int sbSpace = this.fbRows.Count > maxVis ? this.S(10, s) : 0;
         int colW = this.S(116, s);
         int opW = this.S(86, s);
         int delW = this.S(24, s);
-        int valW = pw - pad * 2 - colW - opW - delW - this.S(18, s);
+        int valW = pw - pad * 2 - colW - opW - delW - this.S(18, s) - sbSpace;
 
-        int shown = this.fbRows.Count < 6 ? this.fbRows.Count : 6;
+        int shown = this.fbRows.Count < maxVis ? this.fbRows.Count : maxVis;
         if (localY >= listY && localY < listY + shown * rowH) {
-            int i = (localY - listY) / rowH;
+            int i = this.fbScroll + (localY - listY) / rowH;
             if (i >= 0 && i < this.fbRows.Count) {
                 int x1 = px + pad;
                 int x2 = x1 + colW + this.S(6, s);
@@ -625,6 +988,10 @@ public partial class DataGridWidget {
                 if (localX >= x4) {
                     this.fbRows.RemoveAt(i);
                     if (this.fbActiveRow >= this.fbRows.Count) { this.fbActiveRow = this.fbRows.Count - 1; }
+                    if (this.fbScroll > 0 && this.fbScroll + maxVis > this.fbRows.Count) {
+                        this.fbScroll = this.fbRows.Count - maxVis;
+                        if (this.fbScroll < 0) { this.fbScroll = 0; }
+                    }
                 } else if (localX >= x3) {
                     this.fbActiveRow = i;
                 } else if (localX >= x2) {
@@ -636,8 +1003,8 @@ public partial class DataGridWidget {
             return true;
         }
 
-        int addY = listY + shown * rowH + this.S(4, s);
-        if (this.fbRows.Count < 6 && localY >= addY && localY <= addY + this.S(26, s) && localX >= px + pad && localX <= px + pad + this.S(104, s)) {
+        int addY = listY + shown * rowH + this.S(6, s);
+        if (this.fbRows.Count < 20 && localY >= addY && localY <= addY + this.S(26, s) && localX >= px + pad && localX <= px + pad + this.S(104, s)) {
             this.AddFilterBuilderCondition();
             return true;
         }

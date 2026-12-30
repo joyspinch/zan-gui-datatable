@@ -14,6 +14,7 @@ public partial class DataGridWidget {
     private int selectPopupY = 0;
     private int selectPopupW = 140;
     private int selectPopupHoverIdx = -1;
+    private int selectPopupScroll = 0;
     private List<string> selectPopupOptions = new List<string>();
 
     private GridColumn? FindColumnByKey(string colKey) {
@@ -27,6 +28,7 @@ public partial class DataGridWidget {
         GridColumn? col = this.FindColumnByKey(colKey);
         if (col == null || !col.Editable || col.SelectOptions.Count == 0) { return false; }
         if (rowIndex < 0 || rowIndex >= this.Model.Rows.Count) { return false; }
+        this.CloseAllPopups();
         this.selectPopupOptions.Clear();
         string cur = this.Model.Rows[rowIndex].Get(colKey);
         int curIdx = 0;
@@ -35,18 +37,27 @@ public partial class DataGridWidget {
             this.selectPopupOptions.Add(opt);
             if (opt == cur) { curIdx = i; }
         }
+        int s = this.lastScale > 0 ? this.lastScale : 100;
+        int itemH = this.S(24, s);
+        int pad = this.S(4, s);
+        int maxShow = this.selectPopupOptions.Count < 8 ? this.selectPopupOptions.Count : 8;
+        int popH = maxShow * itemH + pad * 2;
         this.SelectPopupRow = rowIndex;
         this.SelectPopupColKey = colKey;
-        this.selectPopupW = colWidthPx > 100 ? colWidthPx : 120;
+        this.selectPopupW = colWidthPx > this.S(100, s) ? colWidthPx : this.S(120, s);
         this.selectPopupX = anchorX;
         if (this.selectPopupX + this.selectPopupW > this.lastViewportW - 4) {
             this.selectPopupX = this.lastViewportW - this.selectPopupW - 4;
         }
         if (this.selectPopupX < 4) { this.selectPopupX = 4; }
         this.selectPopupY = anchorY;
+        if (this.selectPopupY + popH > this.lastViewportH - 4) {
+            this.selectPopupY = this.lastViewportH - popH - 4;
+        }
+        if (this.selectPopupY < 4) { this.selectPopupY = 4; }
         this.selectPopupHoverIdx = curIdx;
+        this.selectPopupScroll = curIdx >= 8 ? (curIdx - 7) : 0;
         this.SelectPopupOpen = true;
-        this.ContextMenuOpen = false;
         return true;
     }
 
@@ -55,6 +66,7 @@ public partial class DataGridWidget {
         this.SelectPopupRow = -1;
         this.SelectPopupColKey = "";
         this.selectPopupHoverIdx = -1;
+        this.selectPopupScroll = 0;
     }
 
     public void CycleSelectOption(int rowIndex, string colKey) {
@@ -70,6 +82,16 @@ public partial class DataGridWidget {
         this.Model.EditCell(rowIndex, colKey, next);
     }
 
+    internal bool HandleSelectPopupWheel(int deltaY) {
+        if (!this.SelectPopupOpen) { return false; }
+        int maxSc = this.selectPopupOptions.Count - 8;
+        if (maxSc < 0) { maxSc = 0; }
+        this.selectPopupScroll = this.selectPopupScroll + (deltaY < 0 ? 1 : -1);
+        if (this.selectPopupScroll < 0) { this.selectPopupScroll = 0; }
+        if (this.selectPopupScroll > maxSc) { this.selectPopupScroll = maxSc; }
+        return true;
+    }
+
     private bool HandleSelectPopupMouseMove(int localX, int localY, int s) {
         if (!this.SelectPopupOpen) { return false; }
         int itemH = this.S(24, s);
@@ -77,8 +99,9 @@ public partial class DataGridWidget {
         int maxShow = this.selectPopupOptions.Count < 8 ? this.selectPopupOptions.Count : 8;
         int popH = maxShow * itemH + pad * 2;
         if (localX >= this.selectPopupX && localX <= this.selectPopupX + this.selectPopupW
-            && localY >= this.selectPopupY + pad && localY <= this.selectPopupY + popH - pad) {
-            int idx = (localY - this.selectPopupY - pad) / itemH;
+            && localY >= this.selectPopupY + pad && localY < this.selectPopupY + popH - pad) {
+            int vi = (localY - this.selectPopupY - pad) / itemH;
+            int idx = this.selectPopupScroll + vi;
             this.selectPopupHoverIdx = (idx >= 0 && idx < this.selectPopupOptions.Count) ? idx : -1;
         } else {
             this.selectPopupHoverIdx = -1;
@@ -94,9 +117,11 @@ public partial class DataGridWidget {
         int popH = maxShow * itemH + pad * 2;
         if (localX >= this.selectPopupX && localX <= this.selectPopupX + this.selectPopupW
             && localY >= this.selectPopupY && localY <= this.selectPopupY + popH) {
-            int idx = (localY - this.selectPopupY - pad) / itemH;
-            if (idx >= 0 && idx < this.selectPopupOptions.Count) {
-                this.Model.EditCell(this.SelectPopupRow, this.SelectPopupColKey, this.selectPopupOptions[idx]);
+            if (localY >= this.selectPopupY + pad && localY < this.selectPopupY + popH - pad) {
+                int idx = this.selectPopupScroll + (localY - this.selectPopupY - pad) / itemH;
+                if (idx >= 0 && idx < this.selectPopupOptions.Count) {
+                    this.Model.EditCell(this.SelectPopupRow, this.SelectPopupColKey, this.selectPopupOptions[idx]);
+                }
             }
             this.CloseSelectPopup();
             return true;
@@ -115,12 +140,16 @@ public partial class DataGridWidget {
             if (this.selectPopupOptions.Count > 0) {
                 this.selectPopupHoverIdx = this.selectPopupHoverIdx - 1;
                 if (this.selectPopupHoverIdx < 0) { this.selectPopupHoverIdx = this.selectPopupOptions.Count - 1; }
+                if (this.selectPopupHoverIdx < this.selectPopupScroll) { this.selectPopupScroll = this.selectPopupHoverIdx; }
+                if (this.selectPopupHoverIdx >= this.selectPopupScroll + 8) { this.selectPopupScroll = this.selectPopupHoverIdx - 7; }
             }
             return true;
         }
         if (keyCode == 40 || keyCode == 125) {
             if (this.selectPopupOptions.Count > 0) {
                 this.selectPopupHoverIdx = (this.selectPopupHoverIdx + 1) % this.selectPopupOptions.Count;
+                if (this.selectPopupHoverIdx < this.selectPopupScroll) { this.selectPopupScroll = this.selectPopupHoverIdx; }
+                if (this.selectPopupHoverIdx >= this.selectPopupScroll + 8) { this.selectPopupScroll = this.selectPopupHoverIdx - 7; }
             }
             return true;
         }
@@ -143,27 +172,39 @@ public partial class DataGridWidget {
         int pad = this.S(4, s);
         int maxShow = this.selectPopupOptions.Count < 8 ? this.selectPopupOptions.Count : 8;
         int mh = maxShow * itemH + pad * 2;
-        if (my + mh > baseY + this.lastViewportH - 4) {
-            my = baseY + this.lastViewportH - mh - 4;
-            if (my < baseY + 4) { my = baseY + 4; }
-        }
+        int maxSc = this.selectPopupOptions.Count - maxShow;
+        if (maxSc < 0) { maxSc = 0; }
+        if (this.selectPopupScroll > maxSc) { this.selectPopupScroll = maxSc; }
+        if (this.selectPopupScroll < 0) { this.selectPopupScroll = 0; }
+
         string curVal = (this.SelectPopupRow >= 0 && this.SelectPopupRow < this.Model.Rows.Count)
             ? this.Model.Rows[this.SelectPopupRow].Get(this.SelectPopupColKey) : "";
         ctx.DropShadow(mx, my, mw, mh, this.S(6, s), this.S(10, s), this.S(3, s), theme.OverlayShadow);
         ctx.FillRoundRect(mx, my, mw, mh, this.S(6, s), theme.Surface);
         ctx.BorderRoundRect(mx, my, mw, mh, this.S(6, s), theme.ControlBorder());
-        for (int i = 0; i < maxShow; i = i + 1) {
-            int iy = my + pad + i * itemH;
-            string opt = this.selectPopupOptions[i];
+        int sbSpace = this.selectPopupOptions.Count > maxShow ? this.S(8, s) : 0;
+        for (int vi = 0; vi < maxShow && this.selectPopupScroll + vi < this.selectPopupOptions.Count; vi = vi + 1) {
+            int idx = this.selectPopupScroll + vi;
+            int iy = my + pad + vi * itemH;
+            string opt = this.selectPopupOptions[idx];
             bool isSel = opt == curVal;
-            if (i == this.selectPopupHoverIdx) {
-                ctx.FillRoundRect(mx + pad, iy, mw - pad * 2, itemH, this.S(4, s), theme.RowHover);
+            if (idx == this.selectPopupHoverIdx) {
+                ctx.FillRoundRect(mx + pad, iy, mw - pad * 2 - sbSpace, itemH, this.S(4, s), theme.RowHover);
             } else if (isSel) {
-                ctx.FillRoundRect(mx + pad, iy, mw - pad * 2, itemH, this.S(4, s), theme.RowSelected);
+                ctx.FillRoundRect(mx + pad, iy, mw - pad * 2 - sbSpace, itemH, this.S(4, s), theme.RowSelected);
             }
             string lbl = isSel ? ("✓ " + opt) : ("  " + opt);
-            ctx.DrawText(mx + this.S(8, s), iy + this.S(3, s), mw - this.S(16, s), itemH - this.S(6, s), lbl,
+            ctx.DrawText(mx + this.S(8, s), iy + this.S(3, s), mw - this.S(16, s) - sbSpace, itemH - this.S(6, s), lbl,
                 isSel ? theme.Accent : theme.Text, fs, isSel, false);
+        }
+        if (this.selectPopupOptions.Count > maxShow) {
+            int sbW = this.S(4, s);
+            int sbX = mx + mw - sbW - this.S(3, s);
+            int trackH = maxShow * itemH;
+            int thumbH = trackH * maxShow / this.selectPopupOptions.Count;
+            if (thumbH < this.S(16, s)) { thumbH = this.S(16, s); }
+            int thumbY = my + pad + (maxSc > 0 ? (trackH - thumbH) * this.selectPopupScroll / maxSc : 0);
+            ctx.FillRoundRect(sbX, thumbY, sbW, thumbH, sbW / 2, theme.Muted);
         }
     }
 

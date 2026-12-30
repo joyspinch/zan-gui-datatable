@@ -33,13 +33,8 @@ public partial class DataGridWidget {
         this.activeExportJob = new GridExportJob(this.Model, format, cs);
         this.LastExportOutput = "";
         this.LastExportProgress = new GridExportProgress(0, this.Model.VisibleIndices.Count, false, false);
+        this.CloseAllPopups();
         this.ExportOverlayOpen = true;
-        this.ContextMenuOpen = false;
-        this.FilterPopupOpen = false;
-        this.ColumnChooserOpen = false;
-        this.CfPopupOpen = false;
-        this.FilterBuilderOpen = false;
-        this.SelectPopupOpen = false;
         this.WantsTick = true;
     }
 
