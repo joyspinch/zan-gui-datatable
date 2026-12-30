@@ -251,9 +251,12 @@ public partial class DataGridWidget {
         int px = this.filterPopupX;
         int py = this.filterPopupY;
         int pw = this.FilterPopupWidthPx(s);
+        int ph = this.FilterPopupHeightPx(s);
+        int footerY = py + ph - this.S(44, s);
         int listY = py + this.S(140, s);
         int itemH = this.S(24, s);
-        int maxVis = 8;
+        int maxVis = (footerY - listY - this.S(6, s)) / itemH;
+        if (maxVis < 1) { maxVis = 1; }
         if (localX >= px + this.S(8, s) && localX <= px + pw - this.S(14, s) && localY >= listY && localY < listY + maxVis * itemH) {
             int vi = (localY - listY) / itemH;
             List<string> vals = this.FilteredPopupValues();
@@ -274,9 +277,15 @@ public partial class DataGridWidget {
         } else if (this.filterPopupTab == 2) {
             this.filterBatchText = this.filterBatchText + text;
         } else if (this.filterPopupTab == 3) {
-            if (this.filterRuleFocus == 0) { this.filterDraft.CmpA = this.filterDraft.CmpA + text; }
-            else if (this.filterRuleFocus == 1) { this.filterDraft.CmpB = this.filterDraft.CmpB + text; }
-            else if (this.filterRuleFocus == 2) { this.filterTopNText = this.filterTopNText + text; }
+            GridColumn? col = this.Model.GetColumn(this.FilterPopupColKey);
+            bool isDatePresetPage = col != null && col.Type == ColumnType.Date && this.filterRulesSubPage == 0;
+            if (!isDatePresetPage) {
+                bool hasCmpA = this.filterDraft.CmpMode >= 1 && this.filterDraft.CmpMode <= 8;
+                bool hasCmpB = this.filterDraft.CmpMode == 7 || this.filterDraft.CmpMode == 8;
+                if (this.filterRuleFocus == 0 && hasCmpA) { this.filterDraft.CmpA = this.filterDraft.CmpA + text; }
+                else if (this.filterRuleFocus == 1 && hasCmpB) { this.filterDraft.CmpB = this.filterDraft.CmpB + text; }
+                else if (this.filterRuleFocus == 2) { this.filterTopNText = this.filterTopNText + text; }
+            }
         }
         return true;
     }
@@ -298,9 +307,23 @@ public partial class DataGridWidget {
         }
         if (keyCode == 9 || keyCode == 48) {
             if (this.filterPopupTab == 3) {
-                this.filterRuleFocus = (this.filterRuleFocus + 1) % 3;
+                GridColumn? col = this.Model.GetColumn(this.FilterPopupColKey);
+                bool isDatePresetPage = col != null && col.Type == ColumnType.Date && this.filterRulesSubPage == 0;
+                bool hasCmpB = !isDatePresetPage && (this.filterDraft.CmpMode == 7 || this.filterDraft.CmpMode == 8);
+                bool hasTopN = !isDatePresetPage && this.filterDraft.TopMode >= 1 && this.filterDraft.TopMode <= 4;
+                if (this.filterRuleFocus == 0 && hasCmpB) {
+                    this.filterRuleFocus = 1;
+                } else if (this.filterRuleFocus < 2 && hasTopN) {
+                    this.filterRuleFocus = 2;
+                } else {
+                    this.filterPopupTab = 0;
+                    this.filterRuleFocus = 0;
+                }
             } else {
                 this.filterPopupTab = (this.filterPopupTab + 1) % 4;
+                if (this.filterPopupTab == 3) {
+                    this.filterRuleFocus = (this.filterDraft.CmpMode >= 1 && this.filterDraft.CmpMode <= 8) ? 0 : 2;
+                }
             }
             return true;
         }
@@ -313,9 +336,15 @@ public partial class DataGridWidget {
             } else if (this.filterPopupTab == 2) {
                 this.filterBatchText = DataGridWidget.BackspaceUtf8(this.filterBatchText);
             } else if (this.filterPopupTab == 3) {
-                if (this.filterRuleFocus == 0) { this.filterDraft.CmpA = DataGridWidget.BackspaceUtf8(this.filterDraft.CmpA); }
-                else if (this.filterRuleFocus == 1) { this.filterDraft.CmpB = DataGridWidget.BackspaceUtf8(this.filterDraft.CmpB); }
-                else if (this.filterRuleFocus == 2) { this.filterTopNText = DataGridWidget.BackspaceUtf8(this.filterTopNText); }
+                GridColumn? col = this.Model.GetColumn(this.FilterPopupColKey);
+                bool isDatePresetPage = col != null && col.Type == ColumnType.Date && this.filterRulesSubPage == 0;
+                if (!isDatePresetPage) {
+                    bool hasCmpA = this.filterDraft.CmpMode >= 1 && this.filterDraft.CmpMode <= 8;
+                    bool hasCmpB = this.filterDraft.CmpMode == 7 || this.filterDraft.CmpMode == 8;
+                    if (this.filterRuleFocus == 0 && hasCmpA) { this.filterDraft.CmpA = DataGridWidget.BackspaceUtf8(this.filterDraft.CmpA); }
+                    else if (this.filterRuleFocus == 1 && hasCmpB) { this.filterDraft.CmpB = DataGridWidget.BackspaceUtf8(this.filterDraft.CmpB); }
+                    else if (this.filterRuleFocus == 2) { this.filterTopNText = DataGridWidget.BackspaceUtf8(this.filterTopNText); }
+                }
             }
             return true;
         }
@@ -544,7 +573,7 @@ public partial class DataGridWidget {
         int chkY = ay + ah + this.S(8, s);
         int box = this.S(13, s);
         this.DrawFilterCheckBox(ctx, theme, px + pad, chkY + this.S(3, s), box, this.filterDraft.BatchExact, false, s);
-        ctx.DrawText(px + pad + box + this.S(6, s), chkY + this.S(1, s), this.S(120, s), this.S(20, s), "精确匹配（取消则为包含）", theme.Text, fsSmall, false, false);
+        ctx.DrawText(px + pad + box + this.S(6, s), chkY + this.S(1, s), inner - box - this.S(10, s), this.S(20, s), "精确匹配（取消则为包含）", theme.Text, fsSmall, false, false);
 
         int btnY = chkY + this.S(26, s);
         int bw = (inner - this.S(6, s)) / 2;

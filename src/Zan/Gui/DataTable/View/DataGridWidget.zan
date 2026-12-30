@@ -872,11 +872,12 @@ public partial class DataGridWidget : CustomWidget {
     }
 
     public override void OnDoubleClick(int localX, int localY, int widthPx, int heightPx, int modifiers) {
+        int s = this.lastScale > 0 ? this.lastScale : 100;
         if (this.ExportOverlayOpen || this.ContextMenuOpen || this.CfPopupOpen || this.FilterBuilderOpen
-            || this.FilterPopupOpen || this.ColumnChooserOpen || this.SelectPopupOpen) {
+            || this.FilterPopupOpen || this.ColumnChooserOpen || this.SelectPopupOpen
+            || this.IsPointInFindBar(localX, localY, widthPx, s)) {
             return;
         }
-        int s = this.lastScale > 0 ? this.lastScale : 100;
         int totalHdrH = this.EffectiveHeaderHeight(s);
         int rowH = this.S(this.RowHeight, s);
         int detH = this.S(this.DetailHeight, s);

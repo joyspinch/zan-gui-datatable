@@ -346,11 +346,24 @@ public partial class DataGridWidget {
             }
             return true;
         }
+        if (keyCode == 46) {
+            return true;
+        }
         if (ctrlOrCmd && (keyCode == 70 || keyCode == 3)) {
             this.FindNext();
             return true;
         }
         return false;
+    }
+
+    internal bool IsPointInFindBar(int localX, int localY, int widthPx, int s) {
+        if (!this.FindBarOpen) { return false; }
+        int bw = this.S(304, s);
+        int bh = this.S(34, s);
+        int bx = widthPx - bw - this.S(16, s);
+        int by = this.TopChromeHeightPx(s) + this.S(6, s);
+        if (bx < 4) { bx = 4; }
+        return localX >= bx && localX <= bx + bw && localY >= by && localY <= by + bh;
     }
 
     internal void PaintFindBar(PaintContext ctx, Theme theme, int baseX, int baseY, int w, int fsSmall, int s) {

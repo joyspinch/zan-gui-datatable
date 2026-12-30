@@ -197,7 +197,7 @@ public partial class DataGridWidget {
         if (this.Model.QuickSearch.Trim() != "") {
             string lbl = "搜索: " + this.Model.QuickSearch.Trim();
             int cw = this.MeasureFilterChipW(lbl, fsSmall, 200, s);
-            if (cx + cw < clrX - 4) {
+            if (cx + cw < bldX - 4) {
                 ctx.FillRoundRect(cx, chipY, cw, chipH, this.S(4, s), theme.Surface);
                 ctx.BorderRoundRect(cx, chipY, cw, chipH, this.S(4, s), theme.Accent);
                 ctx.DrawText(cx + this.S(8, s), chipY + this.S(1, s), cw - this.S(24, s), chipH - this.S(2, s), lbl, theme.Text, fsSmall, false, false);
@@ -211,7 +211,7 @@ public partial class DataGridWidget {
             if (tf != "") {
                 string lbl = col.Title + ": " + tf;
                 int cw = this.MeasureFilterChipW(lbl, fsSmall, 190, s);
-                if (cx + cw < clrX - 4) {
+                if (cx + cw < bldX - 4) {
                     ctx.FillRoundRect(cx, chipY, cw, chipH, this.S(4, s), theme.Surface);
                     ctx.BorderRoundRect(cx, chipY, cw, chipH, this.S(4, s), theme.Accent);
                     ctx.DrawText(cx + this.S(8, s), chipY + this.S(1, s), cw - this.S(24, s), chipH - this.S(2, s), lbl, theme.Text, fsSmall, false, false);
@@ -224,7 +224,7 @@ public partial class DataGridWidget {
             if (vf.Count > 0 || isNone) {
                 string lbl = col.Title + ": 已选" + (isNone ? "0" : vf.Count.ToString()) + "项";
                 int cw = this.MeasureFilterChipW(lbl, fsSmall, 190, s);
-                if (cx + cw < clrX - 4) {
+                if (cx + cw < bldX - 4) {
                     ctx.FillRoundRect(cx, chipY, cw, chipH, this.S(4, s), theme.Surface);
                     ctx.BorderRoundRect(cx, chipY, cw, chipH, this.S(4, s), theme.Accent);
                     ctx.DrawText(cx + this.S(8, s), chipY + this.S(1, s), cw - this.S(24, s), chipH - this.S(2, s), lbl, theme.Text, fsSmall, false, false);
@@ -236,7 +236,7 @@ public partial class DataGridWidget {
             if (rf != null && rf.IsActive()) {
                 string lbl = col.Title + ": " + rf.Describe();
                 int cw = this.MeasureFilterChipW(lbl, fsSmall, 240, s);
-                if (cx + cw < clrX - 4) {
+                if (cx + cw < bldX - 4) {
                     ctx.FillRoundRect(cx, chipY, cw, chipH, this.S(4, s), theme.Surface);
                     ctx.BorderRoundRect(cx, chipY, cw, chipH, this.S(4, s), theme.Accent);
                     ctx.DrawText(cx + this.S(8, s), chipY + this.S(1, s), cw - this.S(24, s), chipH - this.S(2, s), lbl, theme.Text, fsSmall, false, false);
@@ -272,22 +272,26 @@ public partial class DataGridWidget {
         if (fr != null && this.Model.ColumnFilters.Count == 0) {
             string fLbl = "高级条件(" + (fr.MatchAll ? "AND" : "OR") + ")";
             int cw = this.MeasureFilterChipW(fLbl, fsSmall, 180, s);
-            if (localX >= cx && localX <= cx + cw) {
-                this.Model.SetFilter(null);
-                this.ScrollY = 0;
-                return true;
+            if (cx + cw < bldX - 4) {
+                if (localX >= cx && localX <= cx + cw) {
+                    this.Model.SetFilter(null);
+                    this.ScrollY = 0;
+                    return true;
+                }
+                cx = cx + cw + this.S(6, s);
             }
-            cx = cx + cw + this.S(6, s);
         }
         if (this.Model.QuickSearch.Trim() != "") {
             string lbl = "搜索: " + this.Model.QuickSearch.Trim();
             int cw = this.MeasureFilterChipW(lbl, fsSmall, 200, s);
-            if (localX >= cx && localX <= cx + cw) {
-                this.Model.SetQuickSearch("");
-                this.ScrollY = 0;
-                return true;
+            if (cx + cw < bldX - 4) {
+                if (localX >= cx && localX <= cx + cw) {
+                    this.Model.SetQuickSearch("");
+                    this.ScrollY = 0;
+                    return true;
+                }
+                cx = cx + cw + this.S(6, s);
             }
-            cx = cx + cw + this.S(6, s);
         }
         for (int i = 0; i < this.Model.Columns.Count; i = i + 1) {
             GridColumn col = this.Model.Columns[i];
@@ -295,35 +299,41 @@ public partial class DataGridWidget {
             if (tf != "") {
                 string lbl = col.Title + ": " + tf;
                 int cw = this.MeasureFilterChipW(lbl, fsSmall, 190, s);
-                if (localX >= cx && localX <= cx + cw) {
-                    this.Model.SetColumnFilter(col.Key, "");
-                    this.ScrollY = 0;
-                    return true;
+                if (cx + cw < bldX - 4) {
+                    if (localX >= cx && localX <= cx + cw) {
+                        this.Model.SetColumnFilter(col.Key, "");
+                        this.ScrollY = 0;
+                        return true;
+                    }
+                    cx = cx + cw + this.S(6, s);
                 }
-                cx = cx + cw + this.S(6, s);
             }
             List<string> vf = this.Model.GetColumnValueFilter(col.Key);
             bool isNone = this.Model.IsColumnValueFilterMatchNone(col.Key);
             if (vf.Count > 0 || isNone) {
                 string lbl = col.Title + ": 已选" + (isNone ? "0" : vf.Count.ToString()) + "项";
                 int cw = this.MeasureFilterChipW(lbl, fsSmall, 190, s);
-                if (localX >= cx && localX <= cx + cw) {
-                    this.Model.ClearColumnValueFilter(col.Key);
-                    this.ScrollY = 0;
-                    return true;
+                if (cx + cw < bldX - 4) {
+                    if (localX >= cx && localX <= cx + cw) {
+                        this.Model.ClearColumnValueFilter(col.Key);
+                        this.ScrollY = 0;
+                        return true;
+                    }
+                    cx = cx + cw + this.S(6, s);
                 }
-                cx = cx + cw + this.S(6, s);
             }
             ColumnFilter? rf = this.Model.GetRichColumnFilter(col.Key);
             if (rf != null && rf.IsActive()) {
                 string lbl = col.Title + ": " + rf.Describe();
                 int cw = this.MeasureFilterChipW(lbl, fsSmall, 240, s);
-                if (localX >= cx && localX <= cx + cw) {
-                    this.Model.ClearRichColumnFilter(col.Key);
-                    this.ScrollY = 0;
-                    return true;
+                if (cx + cw < bldX - 4) {
+                    if (localX >= cx && localX <= cx + cw) {
+                        this.Model.ClearRichColumnFilter(col.Key);
+                        this.ScrollY = 0;
+                        return true;
+                    }
+                    cx = cx + cw + this.S(6, s);
                 }
-                cx = cx + cw + this.S(6, s);
             }
         }
         return true;
@@ -382,6 +392,9 @@ public partial class DataGridWidget {
         int box = this.S(13, s);
         int sbSpace = colIdxs.Count > maxVis ? this.S(10, s) : 0;
         ctx.SetClip(px + 2, listY, pw - 4, listH);
+        if (colIdxs.Count == 0) {
+            ctx.DrawText(px + pad, listY + this.S(48, s), pw - pad * 2, this.S(24, s), "没有匹配的列", theme.Muted, fsSmall, false, true);
+        }
         for (int vi = 0; vi < maxVis && this.chooserScroll + vi < colIdxs.Count; vi = vi + 1) {
             int ci = colIdxs[this.chooserScroll + vi];
             GridColumn col = this.Model.Columns[ci];
@@ -401,9 +414,10 @@ public partial class DataGridWidget {
             int dnX = px + pw - this.S(24, s) - sbSpace;
             string pinLbl = col.Pinned == PinMode.Left ? "左" : (col.Pinned == PinMode.Right ? "右" : "·");
             int pinFg = col.Pinned != PinMode.None ? theme.Accent : theme.Muted;
+            int dimCol = DataGridWidget.WithAlpha(theme.Muted, 85);
             ctx.DrawText(pinX, iy + this.S(4, s), this.S(20, s), itemH - this.S(6, s), pinLbl, pinFg, fsSmall, col.Pinned != PinMode.None, true);
-            ctx.DrawText(upX, iy + this.S(4, s), this.S(18, s), itemH - this.S(6, s), "↑", theme.Muted, fsSmall, true, true);
-            ctx.DrawText(dnX, iy + this.S(4, s), this.S(18, s), itemH - this.S(6, s), "↓", theme.Muted, fsSmall, true, true);
+            ctx.DrawText(upX, iy + this.S(4, s), this.S(18, s), itemH - this.S(6, s), "↑", ci > 0 ? theme.Muted : dimCol, fsSmall, true, true);
+            ctx.DrawText(dnX, iy + this.S(4, s), this.S(18, s), itemH - this.S(6, s), "↓", ci + 1 < this.Model.Columns.Count ? theme.Muted : dimCol, fsSmall, true, true);
         }
         if (colIdxs.Count > maxVis) {
             int sbW = this.S(5, s);

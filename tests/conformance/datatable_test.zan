@@ -745,6 +745,23 @@ public static class Program {
         }
         navG.OnKeyDown(27, 0);
 
+        // 24g) FilterPopup Tab 3 按 Tab 正常循环回 Tab 0 + FindBar 打开时按 Delete 不误删聚焦单元格且栏内双击不穿透编辑
+        fg.OpenFilterPopup("score", 40, 36);
+        fg.OnKeyDown(9, 0); // 0 -> 1
+        fg.OnKeyDown(9, 0); // 1 -> 2
+        fg.OnKeyDown(9, 0); // 2 -> 3
+        fg.OnKeyDown(9, 0); // 3 -> 0 (不再死循环卡在 Tab 3)
+        fg.OnTextInput("250"); // 应写入 Tab 0 搜索框而非隐藏 CmpA
+        fg.CloseFilterPopup();
+        navM.SetCellRange(0, 0, 0, 0);
+        navG.OpenFind();
+        navG.OnKeyDown(46, 0); // Delete 在 FindBar 中应被拦截
+        navG.OnDoubleClick(520 - 30, 18, 520, 420, 0); // FindBar 区域内双击不触发编辑
+        if (navM.Rows[0].Get("a") != "Alpha" || navG.IsEditing) {
+            Console.WriteLine("FAIL FindBar delete/dblclick guard"); return 1;
+        }
+        navG.CloseFind();
+
         Console.WriteLine("PASS datatable_full (24 domains verified, rows=10000, richCmds="
             + richCtx.CommandCount.ToString() + ", virtualDrawCmds=" + ctx.CommandCount.ToString() + ")");
         return 0;
