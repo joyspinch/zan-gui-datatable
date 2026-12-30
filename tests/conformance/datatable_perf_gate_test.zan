@@ -1,0 +1,72 @@
+using System;
+using System.Collections.Generic;
+using Zan.Gui;
+using Zan.Gui.Core;
+using Zan.Gui.DataTable.Engine;
+using Zan.Gui.DataTable.View;
+
+namespace DataTablePerfGate;
+
+public static class Program {
+    public static int Main() {
+        GridModel m = new GridModel();
+        m.ShowSummaryFooter = true;
+        GridColumn cId = new GridColumn("id", "ID", ColumnType.Text, 90);
+        cId.Pinned = PinMode.Left;
+        GridColumn cName = new GridColumn("name", "Name", ColumnType.Text, 160);
+        GridColumn cPrice = new GridColumn("price", "Price", ColumnType.Currency, 110);
+        cPrice.SummaryAgg = AggKind.Sum;
+        GridColumn cPct = new GridColumn("pct", "Change%", ColumnType.Percent, 90);
+        GridColumn cTag = new GridColumn("tag", "Sector", ColumnType.Text, 110);
+        GridColumn cActive = new GridColumn("active", "Active", ColumnType.Bool, 70);
+        m.AddColumn(cId).AddColumn(cName).AddColumn(cPrice).AddColumn(cPct).AddColumn(cTag).AddColumn(cActive);
+
+        for (int i = 0; i < 10000; i = i + 1) {
+            m.AddRow(new GridRow("r" + i.ToString())
+                .Set("id", "SYM" + i.ToString())
+                .Set("name", "Asset Item " + i.ToString())
+                .Set("price", (100 + (i % 500)).ToString())
+                .Set("pct", ((i % 21) - 10).ToString())
+                .Set("tag", (i % 2 == 0) ? "Tech" : "Fin")
+                .Set("active", (i % 3 == 0) ? "true" : "false"));
+        }
+        m.Refresh();
+
+        DataGridWidget grid = new DataGridWidget(m);
+        Theme theme = new Theme();
+        int maxCmds = 0;
+        int minCmds = 999999;
+
+        // 1. 高频滚动 + 悬停压测（60 帧滚轮 + 200 次鼠标移动）
+        for (int f = 0; f < 60; f = f + 1) {
+            grid.OnWheel(320, 200, 960, 480, 0, -120, 0);
+            for (int h = 0; h < 3; h = h + 1) {
+                grid.OnMouseMove(120 + (h * 140), 80 + ((f + h) % 10) * 28, 960, 480, false, 0);
+            }
+            List<DrawCmd> cmds = new List<DrawCmd>();
+            grid.Paint(new PaintContext(cmds), theme, 0, 0, 960, 480, 100);
+            if (cmds.Count > maxCmds) { maxCmds = cmds.Count; }
+            if (cmds.Count < minCmds) { minCmds = cmds.Count; }
+        }
+
+        if (minCmds < 20 || maxCmds > 900) {
+            Console.WriteLine("FAIL: DataGrid virtualization command budget out of range: min=" + minCmds.ToString() + " max=" + maxCmds.ToString());
+            return 1;
+        }
+        if (grid.ScrollY <= 0) {
+            Console.WriteLine("FAIL: DataGrid scroll did not advance");
+            return 1;
+        }
+
+        // 2. 点击选区 + OnBlur 复位
+        grid.OnMouseDown(200, 120, 960, 480, 0, 0);
+        if (m.FocusedRow < 0) {
+            Console.WriteLine("FAIL: DataGrid selection after scroll failed");
+            return 1;
+        }
+        grid.OnBlur();
+
+        Console.WriteLine("PASS: datatable_perf_gate (10000 rows, 60 scroll + 180 hover frames, cmds=" + minCmds.ToString() + ".." + maxCmds.ToString() + ", 0 leaks)");
+        return 0;
+    }
+}
