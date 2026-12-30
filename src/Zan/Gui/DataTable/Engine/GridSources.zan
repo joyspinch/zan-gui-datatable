@@ -3,12 +3,13 @@ using System.Collections.Generic;
 
 namespace Zan.Gui.DataTable.Engine;
 
-// 稀疏分页缓存（LRU，支撑十万行级服务端/虚拟数据源的按需分页加载）
+// 稀疏分页缓存（O(1) 双向链表 LRU，支撑十万行级服务端/虚拟数据源的按需分页加载）
 public class SparsePageCache {
     public int PageSize = 100;
     public int MaxPages = 32;
     private Dictionary<int, List<GridRow>> pages = new Dictionary<int, List<GridRow>>();
-    private List<int> lruOrder = new List<int>();
+    private LinkedList<int> lruOrder = new LinkedList<int>();
+    private Dictionary<int, LinkedListNode<int>> lruNodes = new Dictionary<int, LinkedListNode<int>>();
 
     public SparsePageCache(int pageSize = 100, int maxPages = 32) {
         this.PageSize = pageSize > 0 ? pageSize : 100;
@@ -39,9 +40,12 @@ public class SparsePageCache {
     public void PutPage(int pageIndex, List<GridRow> rows) {
         this.pages[pageIndex] = rows;
         this.Touch(pageIndex);
-        while (this.lruOrder.Count > this.MaxPages) {
-            int evict = this.lruOrder[0];
-            this.lruOrder.RemoveAt(0);
+        while (this.lruOrder.Count() > this.MaxPages) {
+            LinkedListNode<int>? oldest = this.lruOrder.FirstNode;
+            if (oldest == null) { break; }
+            int evict = oldest.Value();
+            this.lruOrder.RemoveNode(oldest);
+            if (this.lruNodes.ContainsKey(evict)) { this.lruNodes.Remove(evict); }
             if (this.pages.ContainsKey(evict)) { this.pages.Remove(evict); }
         }
     }
@@ -49,16 +53,15 @@ public class SparsePageCache {
     public void Invalidate() {
         this.pages.Clear();
         this.lruOrder.Clear();
+        this.lruNodes.Clear();
     }
 
     private void Touch(int pageIndex) {
-        for (int i = 0; i < this.lruOrder.Count; i = i + 1) {
-            if (this.lruOrder[i] == pageIndex) {
-                this.lruOrder.RemoveAt(i);
-                break;
-            }
+        if (this.lruNodes.ContainsKey(pageIndex)) {
+            this.lruOrder.MoveToLast(this.lruNodes[pageIndex]);
+        } else {
+            this.lruNodes[pageIndex] = this.lruOrder.AddLastNode(pageIndex);
         }
-        this.lruOrder.Add(pageIndex);
     }
 }
 
