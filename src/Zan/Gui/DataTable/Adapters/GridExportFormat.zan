@@ -1,0 +1,9 @@
+
+namespace Zan.Gui.DataTable.Adapters;
+
+public enum GridExportFormat {
+    Csv = 0,
+    Json = 1,
+    Html = 2,
+    ExcelXml = 3
+}

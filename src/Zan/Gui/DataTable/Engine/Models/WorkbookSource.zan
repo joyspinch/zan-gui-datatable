@@ -1,0 +1,51 @@
+using System;
+using System.Collections.Generic;
+
+namespace Zan.Gui.DataTable.Engine;
+
+// 多工作表工作簿数据源（吸收原 zan-gui-datatable-office 的 WorkbookSource 能力）
+public class WorkbookSource {
+    public List<string> SheetNames = new List<string>();
+    public Dictionary<string, GridModel> Sheets = new Dictionary<string, GridModel>();
+    public string ActiveSheetName = "";
+
+    public GridModel AddSheet(string name, GridModel model) {
+        string n = (name != null && name != "") ? name : ("Sheet" + (this.SheetNames.Count + 1).ToString());
+        if (!this.Sheets.ContainsKey(n)) {
+            this.SheetNames.Add(n);
+        }
+        this.Sheets[n] = model;
+        if (this.ActiveSheetName == "") { this.ActiveSheetName = n; }
+        return model;
+    }
+
+    public GridModel? GetSheet(string name) {
+        if (this.Sheets.ContainsKey(name)) { return this.Sheets[name]; }
+        return null;
+    }
+
+    public GridModel? ActiveSheet() {
+        if (this.ActiveSheetName != "" && this.Sheets.ContainsKey(this.ActiveSheetName)) {
+            return this.Sheets[this.ActiveSheetName];
+        }
+        return null;
+    }
+
+    public bool SwitchSheet(string name) {
+        if (!this.Sheets.ContainsKey(name)) { return false; }
+        this.ActiveSheetName = name;
+        return true;
+    }
+
+    public bool RemoveSheet(string name) {
+        if (!this.Sheets.ContainsKey(name)) { return false; }
+        this.Sheets.Remove(name);
+        for (int i = 0; i < this.SheetNames.Count; i = i + 1) {
+            if (this.SheetNames[i] == name) { this.SheetNames.RemoveAt(i); break; }
+        }
+        if (this.ActiveSheetName == name) {
+            this.ActiveSheetName = this.SheetNames.Count > 0 ? this.SheetNames[0] : "";
+        }
+        return true;
+    }
+}

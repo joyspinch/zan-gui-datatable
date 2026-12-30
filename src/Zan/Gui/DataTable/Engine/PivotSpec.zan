@@ -1,0 +1,16 @@
+
+namespace Zan.Gui.DataTable.Engine;
+
+public class PivotSpec {
+    public string RowField = "";
+    public string ColField = "";
+    public string ValueField = "";
+    public AggKind Agg = AggKind.Sum;
+
+    public PivotSpec(string rowField, string colField, string valueField, AggKind agg = AggKind.Sum) {
+        this.RowField = rowField != null ? rowField : "";
+        this.ColField = colField != null ? colField : "";
+        this.ValueField = valueField != null ? valueField : "";
+        this.Agg = agg;
+    }
+}

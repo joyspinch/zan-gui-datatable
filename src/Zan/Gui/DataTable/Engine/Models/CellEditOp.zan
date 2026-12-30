@@ -1,0 +1,16 @@
+
+namespace Zan.Gui.DataTable.Engine;
+
+public class CellEditOp {
+    public int RowIndex;
+    public string ColumnKey = "";
+    public string OldValue = "";
+    public string NewValue = "";
+
+    public CellEditOp(int rowIndex, string columnKey, string oldValue, string newValue) {
+        this.RowIndex = rowIndex;
+        this.ColumnKey = columnKey;
+        this.OldValue = oldValue;
+        this.NewValue = newValue;
+    }
+}

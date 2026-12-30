@@ -1,0 +1,44 @@
+using System.Collections.Generic;
+
+namespace Zan.Gui.DataTable.Engine;
+
+public class GridColumn {
+    public string Key = "";
+    public string Title = "";
+    public ColumnType Type = ColumnType.Text;
+    public int Width = 120;
+    public int MinWidth = 48;
+    public int MaxWidth = 600;
+    public bool Visible = true;
+    public bool Sortable = true;
+    public bool Filterable = true;
+    public bool Editable = false;
+    public bool Resizable = true;
+    public PinMode Pinned = PinMode.None;
+    public ColumnAlign Align = ColumnAlign.Left;
+    public ColumnAlign HeaderAlignment = ColumnAlign.Left;
+    public bool HeaderWrap = false;
+    public string HeaderTooltip = "";
+    public string HeaderBadge = "";
+    public int HeaderBg = 0;
+    public int HeaderFg = 0;
+    public string Format = "";
+    public AggKind SummaryAgg = AggKind.None;
+    public string SummaryFormat = "";
+    public List<string> SelectOptions = new List<string>();
+    public Func<GridRow, string>? ComputeFn = null;
+    public Func<List<GridRow>, List<int>, GridColumn, double>? CustomSummaryFn = null;
+
+    public GridColumn(string key, string title = "", ColumnType type = ColumnType.Text, int width = 120) {
+        this.Key = key != null ? key : "";
+        this.Title = (title != null && title != "") ? title : this.Key;
+        this.Type = type;
+        this.Width = width > 24 ? width : 120;
+        if (type == ColumnType.Number || type == ColumnType.Currency || type == ColumnType.Percent) {
+            this.Align = ColumnAlign.Right;
+        } else if (type == ColumnType.Bool || type == ColumnType.Badge || type == ColumnType.Image) {
+            this.Align = ColumnAlign.Center;
+        }
+        this.HeaderAlignment = this.Align;
+    }
+}

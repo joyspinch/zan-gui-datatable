@@ -1,0 +1,35 @@
+using System.Collections.Generic;
+
+namespace Zan.Gui.DataTable.Engine;
+
+public class SlicerSpec {
+    public string ColumnKey = "";
+    public List<string> SelectedValues = new List<string>();
+    public bool MatchNone = false;
+
+    public SlicerSpec(string columnKey) {
+        this.ColumnKey = columnKey != null ? columnKey : "";
+    }
+
+    public SlicerSpec Select(string val) {
+        this.MatchNone = false;
+        if (!this.SelectedValues.Contains(val)) { this.SelectedValues.Add(val); }
+        return this;
+    }
+
+    public void Clear() {
+        this.SelectedValues.Clear();
+        this.MatchNone = false;
+    }
+
+    public bool Matches(GridRow row, Dictionary<string, GridColumn> colMap) {
+        return this.MatchesWithModel(null, -1, row, colMap);
+    }
+
+    public bool MatchesWithModel(GridModel? model, int rowIndex, GridRow row, Dictionary<string, GridColumn> colMap) {
+        if (this.MatchNone) { return false; }
+        if (this.SelectedValues.Count == 0) { return true; }
+        string v = GridQueryEngine.ResolveValue(model, rowIndex, row, colMap, this.ColumnKey);
+        return this.SelectedValues.Contains(v);
+    }
+}

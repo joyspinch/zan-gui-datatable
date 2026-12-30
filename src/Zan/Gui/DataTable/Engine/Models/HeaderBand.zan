@@ -1,0 +1,19 @@
+
+namespace Zan.Gui.DataTable.Engine;
+
+// 多级分组表头（Header Band），位于列头上方，跨若干连续可见列。
+public class HeaderBand {
+    public string Title = "";
+    public int StartCol = 0;
+    public int ColSpan = 1;
+    public int BgColor = 0;
+    public int FgColor = 0;
+
+    public HeaderBand(string title, int startCol, int colSpan, int bgColor = 0, int fgColor = 0) {
+        this.Title = title != null ? title : "";
+        this.StartCol = startCol >= 0 ? startCol : 0;
+        this.ColSpan = colSpan > 0 ? colSpan : 1;
+        this.BgColor = bgColor;
+        this.FgColor = fgColor;
+    }
+}

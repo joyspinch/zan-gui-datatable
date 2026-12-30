@@ -1,0 +1,12 @@
+
+namespace Zan.Gui.DataTable.Engine;
+
+public class SortSpec {
+    public string ColumnKey = "";
+    public SortDir Dir = SortDir.Asc;
+
+    public SortSpec(string columnKey, SortDir dir) {
+        this.ColumnKey = columnKey != null ? columnKey : "";
+        this.Dir = dir;
+    }
+}

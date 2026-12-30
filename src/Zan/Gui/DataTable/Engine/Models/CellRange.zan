@@ -1,0 +1,27 @@
+
+namespace Zan.Gui.DataTable.Engine;
+
+public class CellRange {
+    public int StartRow = -1;
+    public int StartCol = -1;
+    public int EndRow = -1;
+    public int EndCol = -1;
+
+    public bool IsValid() {
+        return this.StartRow >= 0 && this.StartCol >= 0 && this.EndRow >= 0 && this.EndCol >= 0;
+    }
+
+    public void Clear() {
+        this.StartRow = -1; this.StartCol = -1; this.EndRow = -1; this.EndCol = -1;
+    }
+
+    public int MinRow() { return this.StartRow < this.EndRow ? this.StartRow : this.EndRow; }
+    public int MaxRow() { return this.StartRow > this.EndRow ? this.StartRow : this.EndRow; }
+    public int MinCol() { return this.StartCol < this.EndCol ? this.StartCol : this.EndCol; }
+    public int MaxCol() { return this.StartCol > this.EndCol ? this.StartCol : this.EndCol; }
+
+    public bool Contains(int row, int col) {
+        if (!this.IsValid()) { return false; }
+        return row >= this.MinRow() && row <= this.MaxRow() && col >= this.MinCol() && col <= this.MaxCol();
+    }
+}

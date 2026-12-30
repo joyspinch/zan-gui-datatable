@@ -1,0 +1,93 @@
+using System;
+using System.Collections.Generic;
+
+namespace Zan.Gui.DataTable.Engine;
+
+// 可组合 AND/OR 过滤树节点（完整支持 FilterBuilder 与 FilterTree）。
+public class FilterNode {
+    public bool IsGroup = false;
+    public bool MatchAll = true; // true = AND, false = OR
+    public string ColumnKey = "";
+    public FilterOp Op = FilterOp.Contains;
+    public string Value = "";
+    public List<FilterNode> Children = new List<FilterNode>();
+
+    public static FilterNode Leaf(string colKey, FilterOp op, string val = "") {
+        FilterNode n = new FilterNode();
+        n.IsGroup = false;
+        n.ColumnKey = colKey != null ? colKey : "";
+        n.Op = op;
+        n.Value = val != null ? val : "";
+        return n;
+    }
+
+    public static FilterNode And() {
+        FilterNode n = new FilterNode();
+        n.IsGroup = true;
+        n.MatchAll = true;
+        return n;
+    }
+
+    public static FilterNode Or() {
+        FilterNode n = new FilterNode();
+        n.IsGroup = true;
+        n.MatchAll = false;
+        return n;
+    }
+
+    public FilterNode Add(FilterNode child) {
+        this.Children.Add(child);
+        return this;
+    }
+
+    public bool Evaluate(GridRow row, Dictionary<string, GridColumn> colMap) {
+        return this.EvaluateWithModel(null, -1, row, colMap);
+    }
+
+    public bool EvaluateWithModel(GridModel? model, int rowIndex, GridRow row, Dictionary<string, GridColumn> colMap) {
+        if (this.IsGroup) {
+            if (this.Children.Count == 0) { return true; }
+            if (this.MatchAll) {
+                for (int i = 0; i < this.Children.Count; i = i + 1) {
+                    if (!this.Children[i].EvaluateWithModel(model, rowIndex, row, colMap)) { return false; }
+                }
+                return true;
+            }
+            for (int i = 0; i < this.Children.Count; i = i + 1) {
+                if (this.Children[i].EvaluateWithModel(model, rowIndex, row, colMap)) { return true; }
+            }
+            return false;
+        }
+        string cell = GridQueryEngine.ResolveValue(model, rowIndex, row, colMap, this.ColumnKey);
+        string lowCell = cell.ToLower();
+        string lowVal = this.Value.ToLower();
+
+        if (this.Op == FilterOp.IsEmpty) { return cell.Trim() == ""; }
+        if (this.Op == FilterOp.IsNotEmpty) { return cell.Trim() != ""; }
+        if (this.Op == FilterOp.Contains) { return lowCell.Contains(lowVal); }
+        if (this.Op == FilterOp.Equals) { return lowCell == lowVal; }
+        if (this.Op == FilterOp.NotEquals) { return lowCell != lowVal; }
+        if (this.Op == FilterOp.StartsWith) { return lowCell.StartsWith(lowVal); }
+        if (this.Op == FilterOp.EndsWith) { return lowCell.EndsWith(lowVal); }
+        if (this.Op == FilterOp.InList) {
+            List<string> parts = lowVal.Split(",");
+            for (int i = 0; i < parts.Count; i = i + 1) {
+                if (lowCell == parts[i].Trim()) { return true; }
+            }
+            return false;
+        }
+        double a = 0.0; double b = 0.0;
+        if (GridRow.TryParseDouble(cell, out a) && GridRow.TryParseDouble(this.Value, out b)) {
+            if (this.Op == FilterOp.GreaterThan) { return a > b; }
+            if (this.Op == FilterOp.LessThan) { return a < b; }
+            if (this.Op == FilterOp.GreaterOrEqual) { return a >= b; }
+            if (this.Op == FilterOp.LessOrEqual) { return a <= b; }
+        }
+        int cmp = lowCell.CompareTo(lowVal);
+        if (this.Op == FilterOp.GreaterThan) { return cmp > 0; }
+        if (this.Op == FilterOp.LessThan) { return cmp < 0; }
+        if (this.Op == FilterOp.GreaterOrEqual) { return cmp >= 0; }
+        if (this.Op == FilterOp.LessOrEqual) { return cmp <= 0; }
+        return true;
+    }
+}

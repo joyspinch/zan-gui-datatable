@@ -1,0 +1,15 @@
+
+namespace Zan.Gui.DataTable.Engine;
+
+public enum AggKind {
+    None = 0,
+    Sum = 1,
+    Avg = 2,
+    Min = 3,
+    Max = 4,
+    Count = 5,
+    DistinctCount = 6,
+    First = 7,
+    Last = 8,
+    SelectedCount = 9
+}

@@ -1,0 +1,8 @@
+
+namespace Zan.Gui.DataTable.Engine;
+
+public enum ColumnAlign {
+    Left = 0,
+    Center = 1,
+    Right = 2
+}

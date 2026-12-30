@@ -1,0 +1,15 @@
+
+namespace Zan.Gui.DataTable.Engine;
+
+// 主从明细（Master-Detail）：卡片项、子表格明细、多页签明细模型。
+public class DetailCardItem {
+    public string Label = "";
+    public string Value = "";
+    public int AccentColor = 0;
+
+    public DetailCardItem(string label, string value, int accentColor = 0) {
+        this.Label = label != null ? label : "";
+        this.Value = value != null ? value : "";
+        this.AccentColor = accentColor;
+    }
+}

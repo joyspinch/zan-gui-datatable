@@ -1,42 +1,7 @@
-using System;
 using System.Collections.Generic;
 
 namespace Zan.Gui.DataTable.Engine;
 
-// 主从明细（Master-Detail）：卡片项、子表格明细、多页签明细模型。
-public class DetailCardItem {
-    public string Label = "";
-    public string Value = "";
-    public int AccentColor = 0;
-
-    public DetailCardItem(string label, string value, int accentColor = 0) {
-        this.Label = label != null ? label : "";
-        this.Value = value != null ? value : "";
-        this.AccentColor = accentColor;
-    }
-}
-
-public class RowDetailModel {
-    public int Mode = 0; // 0=Text, 1=Card, 2=ChildGrid, 3=Tabbed
-    public string Title = "";
-    public string SummaryText = "";
-    public List<DetailCardItem> Cards = new List<DetailCardItem>();
-    public GridModel? ChildGrid = null;
-    public List<string> TabNames = new List<string>();
-    public int ActiveTab = 0;
-
-    public static RowDetailModel FromCards(string title, List<DetailCardItem> cards) {
-        RowDetailModel m = new RowDetailModel();
-        m.Mode = 1; m.Title = title; m.Cards = cards;
-        return m;
-    }
-
-    public static RowDetailModel FromChildGrid(string title, GridModel child) {
-        RowDetailModel m = new RowDetailModel();
-        m.Mode = 2; m.Title = title; m.ChildGrid = child;
-        return m;
-    }
-}
 
 // 树形表格（TreeGrid）适配器：根据 Id / ParentId 自动构建层级缩进、父子标记并按折叠态过滤可见行。
 public static class GridHierarchy {

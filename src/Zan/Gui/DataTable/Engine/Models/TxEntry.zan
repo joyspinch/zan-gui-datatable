@@ -1,0 +1,10 @@
+using System.Collections.Generic;
+
+namespace Zan.Gui.DataTable.Engine;
+
+public class TxEntry {
+    public int Kind = 0; // 0=BatchCellEdit, 1=InsertRow, 2=DeleteRow
+    public List<CellEditOp> Edits = new List<CellEditOp>();
+    public int RowIndex = -1;
+    public GridRow? RowSnapshot = null;
+}

@@ -1,0 +1,12 @@
+using System.Collections.Generic;
+
+namespace Zan.Gui.DataTable.Engine;
+
+public class GroupBucket {
+    public string GroupKey = "";
+    public string DisplayTitle = "";
+    public int Depth = 0;
+    public List<int> RowIndices = new List<int>();
+    public bool Collapsed = false;
+    public Dictionary<string, double> Aggregates = new Dictionary<string, double>();
+}

@@ -1,0 +1,8 @@
+using System.Collections.Generic;
+
+namespace Zan.Gui.DataTable.Engine;
+
+// 服务端/异步虚拟数据源接口（按页/条件拉取）
+public interface IDataSource {
+    List<GridRow> FetchRows(int offset, int limit, List<SortSpec> sorts, string quickSearch, out int totalCount);
+}

@@ -1,0 +1,25 @@
+
+namespace Zan.Gui.DataTable.Adapters;
+
+public class GridExportProgress {
+    public int DoneRows = 0;
+    public int TotalRows = 0;
+    public int Percent = 0;
+    public bool Completed = false;
+    public bool Cancelled = false;
+
+    public GridExportProgress(int doneRows, int totalRows, bool completed, bool cancelled) {
+        this.DoneRows = doneRows;
+        this.TotalRows = totalRows;
+        this.Completed = completed;
+        this.Cancelled = cancelled;
+        if (totalRows <= 0) {
+            this.Percent = completed ? 100 : 0;
+        } else {
+            int p = doneRows * 100 / totalRows;
+            if (p > 100) { p = 100; }
+            if (p < 0) { p = 0; }
+            this.Percent = p;
+        }
+    }
+}

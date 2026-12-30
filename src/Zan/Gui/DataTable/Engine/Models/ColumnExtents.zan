@@ -1,0 +1,11 @@
+using System.Collections.Generic;
+
+namespace Zan.Gui.DataTable.Engine;
+
+public class ColumnExtents {
+    public double Min = 0.0;
+    public double Max = 0.0;
+    public double Avg = 0.0;
+    public int Count = 0;
+    public List<double> SortedDesc = new List<double>();
+}

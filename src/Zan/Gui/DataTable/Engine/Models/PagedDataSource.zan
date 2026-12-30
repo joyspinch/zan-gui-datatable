@@ -1,0 +1,37 @@
+using System;
+using System.Collections.Generic;
+
+namespace Zan.Gui.DataTable.Engine;
+
+// 带 LRU 缓存的分页数据源适配器（可对接 HTTP / 数据库 / 后台查询）
+public class PagedDataSource : IDataSource {
+    public SparsePageCache Cache;
+    public int KnownTotal = 0;
+    private Func<int, int, List<SortSpec>, string, List<GridRow>> loader;
+    private string lastQuerySig = "";
+
+    public PagedDataSource(int totalCount, int pageSize, Func<int, int, List<SortSpec>, string, List<GridRow>> loader) {
+        this.KnownTotal = totalCount >= 0 ? totalCount : 0;
+        this.Cache = new SparsePageCache(pageSize, 32);
+        this.loader = loader;
+    }
+
+    public List<GridRow> FetchRows(int offset, int limit, List<SortSpec> sorts, string quickSearch, out int totalCount) {
+        totalCount = this.KnownTotal;
+        string sig = quickSearch;
+        for (int i = 0; i < sorts.Count; i = i + 1) {
+            sig = sig + "|" + sorts[i].ColumnKey + ":" + ((int)sorts[i].Dir).ToString();
+        }
+        if (sig != this.lastQuerySig) {
+            this.Cache.Invalidate();
+            this.lastQuerySig = sig;
+        }
+        int ps = limit > 0 ? limit : this.Cache.PageSize;
+        int pageIdx = offset / (ps > 0 ? ps : 1);
+        List<GridRow>? cached = this.Cache.GetPage(pageIdx);
+        if (cached != null) { return cached; }
+        List<GridRow> fresh = this.loader(offset, ps, sorts, quickSearch);
+        this.Cache.PutPage(pageIdx, fresh);
+        return fresh;
+    }
+}

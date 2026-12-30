@@ -1,0 +1,16 @@
+
+namespace Zan.Gui.DataTable.Engine;
+
+public class CellSpan {
+    public int Row;
+    public int Col;
+    public int RowSpan = 1;
+    public int ColSpan = 1;
+
+    public CellSpan(int row, int col, int rowSpan, int colSpan) {
+        this.Row = row;
+        this.Col = col;
+        this.RowSpan = rowSpan > 1 ? rowSpan : 1;
+        this.ColSpan = colSpan > 1 ? colSpan : 1;
+    }
+}

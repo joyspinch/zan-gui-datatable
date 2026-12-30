@@ -3,26 +3,6 @@ using System.Collections.Generic;
 
 namespace Zan.Gui.DataTable.Engine;
 
-public class CellEditOp {
-    public int RowIndex;
-    public string ColumnKey = "";
-    public string OldValue = "";
-    public string NewValue = "";
-
-    public CellEditOp(int rowIndex, string columnKey, string oldValue, string newValue) {
-        this.RowIndex = rowIndex;
-        this.ColumnKey = columnKey;
-        this.OldValue = oldValue;
-        this.NewValue = newValue;
-    }
-}
-
-public class TxEntry {
-    public int Kind = 0; // 0=BatchCellEdit, 1=InsertRow, 2=DeleteRow
-    public List<CellEditOp> Edits = new List<CellEditOp>();
-    public int RowIndex = -1;
-    public GridRow? RowSnapshot = null;
-}
 
 // 行内编辑、批量粘贴/填充、增删行原子事务管理器（脏标记、Undo/Redo、Commit/Rollback、校验钩子）。
 public class GridTransaction {

@@ -1,0 +1,9 @@
+
+namespace Zan.Gui.DataTable.Engine;
+
+public enum SelectionMode {
+    SingleRow = 0,
+    MultiRow = 1,
+    SingleCell = 2,
+    CellRange = 3
+}

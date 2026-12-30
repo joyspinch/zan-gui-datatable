@@ -3,10 +3,6 @@ using System.Collections.Generic;
 
 namespace Zan.Gui.DataTable.Engine;
 
-// 服务端/异步虚拟数据源接口（按页/条件拉取）
-public interface IDataSource {
-    List<GridRow> FetchRows(int offset, int limit, List<SortSpec> sorts, string quickSearch, out int totalCount);
-}
 
 // 数据表格核心统一模型（零 UI 依赖，完整涵盖公式、条件格式、多级表头、校验、树形、主从明细、选区统计/填充/剪贴板、分页、分组/透视/转置与事务）
 public class GridModel {

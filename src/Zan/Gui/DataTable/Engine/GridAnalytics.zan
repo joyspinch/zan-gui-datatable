@@ -3,28 +3,6 @@ using System.Collections.Generic;
 
 namespace Zan.Gui.DataTable.Engine;
 
-public class GroupBucket {
-    public string GroupKey = "";
-    public string DisplayTitle = "";
-    public int Depth = 0;
-    public List<int> RowIndices = new List<int>();
-    public bool Collapsed = false;
-    public Dictionary<string, double> Aggregates = new Dictionary<string, double>();
-}
-
-public class PivotSpec {
-    public string RowField = "";
-    public string ColField = "";
-    public string ValueField = "";
-    public AggKind Agg = AggKind.Sum;
-
-    public PivotSpec(string rowField, string colField, string valueField, AggKind agg = AggKind.Sum) {
-        this.RowField = rowField != null ? rowField : "";
-        this.ColField = colField != null ? colField : "";
-        this.ValueField = valueField != null ? valueField : "";
-        this.Agg = agg;
-    }
-}
 
 // 分组聚合（单级/多级分组、DistinctCount/First/Last/自定义聚合）、数据透视表（Pivot）与行列转置引擎。
 public static class GridAnalytics {

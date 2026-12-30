@@ -1,0 +1,24 @@
+using System;
+
+namespace Zan.Gui.DataTable.Engine;
+
+public class SelectionStatistics {
+    public int CellCount = 0;
+    public int NumericCount = 0;
+    public double Sum = 0.0;
+    public double Avg = 0.0;
+    public double Min = 0.0;
+    public double Max = 0.0;
+
+    public string FormatSummary() {
+        if (this.CellCount <= 0) { return ""; }
+        string s = "计数 " + this.CellCount.ToString();
+        if (this.NumericCount > 0) {
+            s = s + " | 求和 " + GridRow.FormatFixed2(this.Sum)
+                  + " | 均值 " + GridRow.FormatFixed2(this.Avg)
+                  + " | 最小 " + GridRow.FormatFixed2(this.Min)
+                  + " | 最大 " + GridRow.FormatFixed2(this.Max);
+        }
+        return s;
+    }
+}

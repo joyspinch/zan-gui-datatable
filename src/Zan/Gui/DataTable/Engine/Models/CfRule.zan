@@ -1,0 +1,72 @@
+
+namespace Zan.Gui.DataTable.Engine;
+
+// 条件格式规则（高亮、数据条 DataBar、热力色阶 ColorScale、状态色点 ColorDot、TopN/均值比较）
+public class CfRule {
+    public string ColumnKey = "";
+    public CfRuleKind Kind = CfRuleKind.GreaterThan;
+    public double Threshold1 = 0.0;
+    public double Threshold2 = 0.0;
+    public string TextMatch = "";
+    public int TopCount = 5;
+
+    public bool HasBg = false;
+    public int BgColor = 0;
+    public bool HasFg = false;
+    public int FgColor = 0;
+    public bool Bold = false;
+
+    public int BarColor = unchecked((int)0xFF3B82F6);
+    public int LowColor = unchecked((int)0xFFEF4444);
+    public int MidColor = unchecked((int)0xFFF59E0B);
+    public int HighColor = unchecked((int)0xFF10B981);
+    public int DotColor = unchecked((int)0xFF10B981);
+
+    public static CfRule HighlightGt(string colKey, double val, int bg, int fg, bool bold = false) {
+        CfRule r = new CfRule();
+        r.ColumnKey = colKey; r.Kind = CfRuleKind.GreaterThan; r.Threshold1 = val;
+        r.HasBg = bg != 0; r.BgColor = bg; r.HasFg = fg != 0; r.FgColor = fg; r.Bold = bold;
+        return r;
+    }
+
+    public static CfRule HighlightLt(string colKey, double val, int bg, int fg, bool bold = false) {
+        CfRule r = new CfRule();
+        r.ColumnKey = colKey; r.Kind = CfRuleKind.LessThan; r.Threshold1 = val;
+        r.HasBg = bg != 0; r.BgColor = bg; r.HasFg = fg != 0; r.FgColor = fg; r.Bold = bold;
+        return r;
+    }
+
+    public static CfRule HighlightBetween(string colKey, double lo, double hi, int bg, int fg) {
+        CfRule r = new CfRule();
+        r.ColumnKey = colKey; r.Kind = CfRuleKind.Between; r.Threshold1 = lo; r.Threshold2 = hi;
+        r.HasBg = bg != 0; r.BgColor = bg; r.HasFg = fg != 0; r.FgColor = fg;
+        return r;
+    }
+
+    public static CfRule HighlightContains(string colKey, string text, int bg, int fg) {
+        CfRule r = new CfRule();
+        r.ColumnKey = colKey; r.Kind = CfRuleKind.Contains; r.TextMatch = text;
+        r.HasBg = bg != 0; r.BgColor = bg; r.HasFg = fg != 0; r.FgColor = fg;
+        return r;
+    }
+
+    public static CfRule DataBar(string colKey, int barColor) {
+        CfRule r = new CfRule();
+        r.ColumnKey = colKey; r.Kind = CfRuleKind.DataBar; r.BarColor = barColor;
+        return r;
+    }
+
+    public static CfRule ColorScale(string colKey, int lowColor, int midColor, int highColor) {
+        CfRule r = new CfRule();
+        r.ColumnKey = colKey; r.Kind = CfRuleKind.ColorScale;
+        r.LowColor = lowColor; r.MidColor = midColor; r.HighColor = highColor;
+        return r;
+    }
+
+    public static CfRule ColorDot(string colKey, string matchText, int dotColor) {
+        CfRule r = new CfRule();
+        r.ColumnKey = colKey; r.Kind = CfRuleKind.ColorDot;
+        r.TextMatch = matchText; r.DotColor = dotColor;
+        return r;
+    }
+}

@@ -1,0 +1,18 @@
+
+namespace Zan.Gui.DataTable.Engine;
+
+public enum CfRuleKind {
+    GreaterThan = 0,
+    LessThan = 1,
+    Between = 2,
+    Equals = 3,
+    NotEquals = 4,
+    Contains = 5,
+    TopN = 6,
+    BottomN = 7,
+    AboveAverage = 8,
+    BelowAverage = 9,
+    DataBar = 10,
+    ColorScale = 11,
+    ColorDot = 12
+}

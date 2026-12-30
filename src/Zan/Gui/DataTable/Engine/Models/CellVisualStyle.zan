@@ -1,0 +1,16 @@
+
+namespace Zan.Gui.DataTable.Engine;
+
+// 单元格计算后的视觉样式快照。
+public class CellVisualStyle {
+    public bool HasBg = false;
+    public int BgColor = 0;
+    public bool HasFg = false;
+    public int FgColor = 0;
+    public bool Bold = false;
+    public bool HasDataBar = false;
+    public double DataBarRatio = 0.0;
+    public int DataBarColor = 0;
+    public bool HasDot = false;
+    public int DotColor = 0;
+}

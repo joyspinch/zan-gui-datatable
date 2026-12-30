@@ -1,0 +1,25 @@
+using System.Collections.Generic;
+
+namespace Zan.Gui.DataTable.Engine;
+
+public class RowDetailModel {
+    public int Mode = 0; // 0=Text, 1=Card, 2=ChildGrid, 3=Tabbed
+    public string Title = "";
+    public string SummaryText = "";
+    public List<DetailCardItem> Cards = new List<DetailCardItem>();
+    public GridModel? ChildGrid = null;
+    public List<string> TabNames = new List<string>();
+    public int ActiveTab = 0;
+
+    public static RowDetailModel FromCards(string title, List<DetailCardItem> cards) {
+        RowDetailModel m = new RowDetailModel();
+        m.Mode = 1; m.Title = title; m.Cards = cards;
+        return m;
+    }
+
+    public static RowDetailModel FromChildGrid(string title, GridModel child) {
+        RowDetailModel m = new RowDetailModel();
+        m.Mode = 2; m.Title = title; m.ChildGrid = child;
+        return m;
+    }
+}

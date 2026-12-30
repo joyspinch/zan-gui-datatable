@@ -3,46 +3,6 @@ using System.Collections.Generic;
 
 namespace Zan.Gui.DataTable.Engine;
 
-// 单元格校验规则（必填、数值上下限、最大长度、枚举白名单、自定义校验回调）
-public class CellValidationRule {
-    public string ColumnKey = "";
-    public bool Required = false;
-    public bool HasMin = false;
-    public double MinValue = 0.0;
-    public bool HasMax = false;
-    public double MaxValue = 0.0;
-    public int MaxLength = 0;
-    public List<string> AllowedValues = new List<string>();
-    public Func<string, string?>? CustomFn = null;
-
-    public CellValidationRule(string colKey) {
-        this.ColumnKey = colKey != null ? colKey : "";
-    }
-
-    public string Validate(string value) {
-        string v = value != null ? value.Trim() : "";
-        if (this.Required && v == "") { return "不能为空"; }
-        if (v == "") { return ""; }
-        if (this.MaxLength > 0 && v.Length > this.MaxLength) {
-            return "长度不能超过 " + this.MaxLength.ToString();
-        }
-        if (this.HasMin || this.HasMax) {
-            double d;
-            if (!GridRow.TryParseDouble(v, out d)) { return "必须为有效数字"; }
-            if (this.HasMin && d < this.MinValue) { return "不能小于 " + GridRow.FormatFixed2(this.MinValue); }
-            if (this.HasMax && d > this.MaxValue) { return "不能大于 " + GridRow.FormatFixed2(this.MaxValue); }
-        }
-        if (this.AllowedValues.Count > 0 && !this.AllowedValues.Contains(v)) {
-            return "值不在允许列表中";
-        }
-        Func<string, string?>? fn = this.CustomFn;
-        if (fn != null) {
-            string? err = fn(v);
-            if (err != null && err != "") { return err; }
-        }
-        return "";
-    }
-}
 
 // 表格级校验器（维护单元格错误表，供行内编辑与红框高亮读取）
 public class GridValidation {
