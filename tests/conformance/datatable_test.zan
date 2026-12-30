@@ -267,7 +267,20 @@ public static class Program {
         bizM.AddRow(new GridRow("b1").Set("img", "thumb1.png").Set("title", "爆款计划A"));
         bizM.AddRow(new GridRow("b2").Set("img", "thumb2.png").Set("title", "爆款计划B"));
         bizM.Refresh();
-        DataGridWidget bizGrid = new DataGridWidget(bizM);
+        DataGrid table = new DataGrid(bizM);
+        Node host = table;
+        host.X = 30; host.Y = 20; host.W = 400; host.H = 240;
+        DataGridWidget bizGrid = table.View;
+        int hitRow = -1; string hitKey = "";
+        if (host.Widget != bizGrid || table.Model != bizM
+            || !table.HitTestCell(190, 70, out hitRow, out hitKey) || hitRow != 0 || hitKey != "title"
+            || table.HitTestCell(190, 25, out hitRow, out hitKey) || hitKey != "title"
+            || table.HitTestCell(20, 60, out hitRow, out hitKey)) {
+            Console.WriteLine("FAIL DataGrid node hit test"); return 1;
+        }
+        bizGrid.FilterPopupOpen = true;
+        if (table.HitTestCell(190, 70, out hitRow, out hitKey)) { Console.WriteLine("FAIL popup click-through"); return 1; }
+        bizGrid.OnBlur();
         int clickRow = -1;
         string clickCol = "";
         int dblRow = -1;

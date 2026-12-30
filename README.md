@@ -1,6 +1,6 @@
 # Zan.Gui.DataTable
 
-高性能企业级数据表格控件包，基于 `Zan.Gui` `CustomWidget` 构建，采用 `O(viewport)` 虚拟化渲染，支持十万级数据流畅滚动、多类型行内编辑、公式求值、透视表与分片可取消导出。
+高性能企业级数据表格控件包，通过 `DataGrid : Node` 加入 Zan.Gui 布局树，采用 `O(viewport)` 虚拟化渲染，支持十万级数据流畅滚动、多类型行内编辑、公式求值、透视表与分片可取消导出。
 
 ## 核心能力
 
@@ -11,7 +11,8 @@
   - 树形与主从明细：`TreeMode` 父子展开折叠、`DetailProvider` 卡片/子表主从展开。
   - 公式与校验：`GridFormula`（算术、`ROUND`/`IF`/`SUM`、除零与循环引用保护）、`GridFormatting`（高亮/DataBar/热力色阶/色点）、`GridValidation` 规则拦截与红框提示、事务级 `Undo`/`Redo` 与 Excel 填充柄/TSV 剪贴板粘贴。
 - **交互视图 (`Zan.Gui.DataTable.View`)**
-  - `DataGridWidget`：左右冻结列、多级分组表头、列宽拖拽/双击自适应/拖拽换序、独立汇总行与分页状态栏、右键菜单、列管理器。
+  - `DataGrid` 继承 `Node`，支持布局、主题与 `OnContextMenu`。用 `HitTestCell` 将窗口坐标转换为模型行号和列键。
+  - `DataGridWidget` 是 `DataGrid.View` 使用的虚拟化视图，支持左右冻结列、多级分组表头、列宽拖拽/双击自适应/拖拽换序、独立汇总行与分页状态栏、右键菜单、列管理器。
   - 多类型行内编辑器 (`DataGridWidget.Editors.zan`)：
     - `ColumnType.Bool`：单击或聚焦按 `Space` 切换布尔值。
     - `ColumnType.Select`：双击或 `Enter`/`Space`/`F2` 打开下拉选择弹窗，支持鼠标与 `Up`/`Down`/`Enter`/`Esc` 键盘选择。
@@ -23,6 +24,7 @@
 ## 快速示例
 
 ```csharp
+using Zan.Gui.Core;
 using Zan.Gui.DataTable.Engine;
 using Zan.Gui.DataTable.View;
 using Zan.Gui.DataTable.Adapters;
@@ -40,7 +42,26 @@ model.AddColumn(colStatus).AddColumn(colDate);
 model.AddRow(new GridRow("r1").Set("status", "待处理").Set("due", "2026-05-01"));
 model.Refresh();
 
-DataGridWidget grid = new DataGridWidget(model);
+Node root = new Node(NodeKind.Column);
+DataGrid grid = new DataGrid(model);
+Node popup = new Node(NodeKind.ContextMenu);
+popup.Visible = false;
+grid.Flex = 1;
+grid.OnContextMenu = (ContextMenuEvent e) => {
+    int row = -1;
+    string key = "";
+    if (!grid.HitTestCell(e.X, e.Y, out row, out key)) { return; }
+    popup.ClearMenuItems();
+    popup.AddMenuItem(new MenuItem("按此值筛选", "filter", "", () => {
+        model.SetColumnFilter(key, model.Rows[row].Get(key));
+    }));
+    popup.PopupX = e.X;
+    popup.PopupY = e.Y;
+    popup.Visible = true;
+    e.Handled = true;
+};
+root.Add(grid);
+root.Add(popup);
 
 // 分片可取消导出
 GridExportJob job = new GridExportJob(model, GridExportFormat.Csv, 500);

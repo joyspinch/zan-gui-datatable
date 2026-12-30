@@ -632,6 +632,28 @@ public partial class DataGridWidget : CustomWidget {
         this.isSelectingRange = false;
     }
 
+    internal bool OverlayBlocksCell(int x, int y, int widthPx) {
+        return this.ExportOverlayOpen || this.ContextMenuOpen || this.CfPopupOpen || this.FilterBuilderOpen
+            || this.FilterPopupOpen || this.ColumnChooserOpen || this.SelectPopupOpen
+            || this.IsPointInFindBar(x, y, widthPx, this.lastScale);
+    }
+
+    // 表头仍返回列键，行号区仍返回模型行号，只有实际数据单元格返回 true。
+    internal bool HitTestCell(int localX, int localY, int widthPx, int heightPx, out int row, out string key) {
+        int s = this.lastScale > 0 ? this.lastScale : 100;
+        int colX; bool onEdge;
+        GridColumn? col = this.HitTestColumn(localX, widthPx, s, out colX, out onEdge);
+        key = col != null ? col.Key : "";
+        row = -1;
+        int header = this.EffectiveHeaderHeight(s);
+        if (localY < header || localY >= heightPx - this.TotalFooterHeightPx(s)) { return false; }
+        this.RebuildDisplayItems(this.S(this.RowHeight, s), this.S(this.DetailHeight, s));
+        int di = this.FindDisplayItemAtY(localY - header + this.ScrollY);
+        if (di < 0 || di >= this.displayItems.Count || this.displayItems[di].Kind != 0) { return false; }
+        row = this.displayItems[di].RowIndex;
+        return col != null;
+    }
+
     public override void OnMouseDown(int localX, int localY, int widthPx, int heightPx, int button, int modifiers) {
         int s = this.lastScale > 0 ? this.lastScale : 100;
         this.lastViewportW = widthPx;
@@ -668,21 +690,14 @@ public partial class DataGridWidget : CustomWidget {
 
         // 右键菜单触发（Zan.Gui 派发右键为 button=1，同时兼容 button=2）
         if (button == 1 || button == 2) {
-            int colX; bool onEdge;
-            GridColumn? col = this.HitTestColumn(localX, widthPx, s, out colX, out onEdge);
+            int row;
+            string key;
+            this.HitTestCell(localX, localY, widthPx, heightPx, out row, out key);
             this.ctxIsHeader = localY >= topChrome && localY < totalHdrH;
-            this.ctxColKey = col != null ? col.Key : "";
-            this.ctxColIdx = col != null ? this.FindModelColumnIndex(col.Key) : -1;
-            this.ctxRowIndex = -1;
-            this.ctxVisRow = -1;
-            if (localY >= totalHdrH && localY < heightPx - ftrH) {
-                this.RebuildDisplayItems(rowH, detH);
-                int di = this.FindDisplayItemAtY(localY - totalHdrH + this.ScrollY);
-                if (di >= 0 && di < this.displayItems.Count && this.displayItems[di].Kind == 0) {
-                    this.ctxRowIndex = this.displayItems[di].RowIndex;
-                    this.ctxVisRow = this.FindVisibleRowIndex(this.ctxRowIndex);
-                }
-            }
+            this.ctxColKey = key;
+            this.ctxColIdx = key == "" ? -1 : this.FindModelColumnIndex(key);
+            this.ctxRowIndex = row;
+            this.ctxVisRow = row < 0 ? -1 : this.FindVisibleRowIndex(row);
             Func<int, string, int, int, bool>? rowCtxCb = this.OnRowContextMenu;
             if (rowCtxCb != null && rowCtxCb(this.ctxRowIndex, this.ctxColKey, localX, localY)) {
                 this.ContextMenuOpen = false;
@@ -883,11 +898,7 @@ public partial class DataGridWidget : CustomWidget {
 
     public override void OnDoubleClick(int localX, int localY, int widthPx, int heightPx, int modifiers) {
         int s = this.lastScale > 0 ? this.lastScale : 100;
-        if (this.ExportOverlayOpen || this.ContextMenuOpen || this.CfPopupOpen || this.FilterBuilderOpen
-            || this.FilterPopupOpen || this.ColumnChooserOpen || this.SelectPopupOpen
-            || this.IsPointInFindBar(localX, localY, widthPx, s)) {
-            return;
-        }
+        if (this.OverlayBlocksCell(localX, localY, widthPx)) { return; }
         int totalHdrH = this.EffectiveHeaderHeight(s);
         int rowH = this.S(this.RowHeight, s);
         int detH = this.S(this.DetailHeight, s);

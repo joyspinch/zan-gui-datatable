@@ -1,0 +1,32 @@
+using Zan.Gui.Core;
+using Zan.Gui.DataTable.Engine;
+
+namespace Zan.Gui.DataTable.View;
+
+// 可直接加入布局树的虚拟表格。Widget 是唯一视图来源，替换视图不会留下旧模型或选择状态。
+public class DataGrid : Node {
+    public DataGrid() : base(NodeKind.Custom) {
+        this.Widget = new DataGridWidget();
+    }
+
+    public DataGrid(GridModel model) : base(NodeKind.Custom) {
+        this.Widget = new DataGridWidget(model);
+    }
+
+    public DataGrid(DataGridWidget view) : base(NodeKind.Custom) {
+        this.Widget = view;
+    }
+
+    public DataGridWidget View { get { return (DataGridWidget)this.Widget!; } }
+    public GridModel Model { get { return this.View.Model; } }
+
+    // 窗口物理像素坐标，可直接传入 ContextMenuEvent.X/Y。返回模型行号和列键。
+    public bool HitTestCell(int x, int y, out int row, out string key) {
+        row = -1;
+        key = "";
+        if (!this.Visible || this.Disabled || this.Widget == null || x < this.X || y < this.Y
+            || x >= this.X + this.W || y >= this.Y + this.H) { return false; }
+        if (this.View.OverlayBlocksCell(x - this.X, y - this.Y, this.W)) { return false; }
+        return this.View.HitTestCell(x - this.X, y - this.Y, this.W, this.H, out row, out key);
+    }
+}

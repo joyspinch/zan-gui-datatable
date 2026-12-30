@@ -1,0 +1,45 @@
+using System;
+using Zan.Gui;
+using Zan.Gui.Core;
+using Zan.Gui.DataTable.Engine;
+using Zan.Gui.DataTable.View;
+namespace Zan.Gui.Tests;
+// 使用 GUI 的逻辑线程入口，覆盖从宿主节点到表格默认菜单的完整分发。
+class DataGridContextTest {
+    static void Main() {
+        GridModel model = new GridModel();
+        model.AddColumn(new GridColumn("title", "标题", ColumnType.Text, 240));
+        model.AddRow(new GridRow("1").Set("title","node"));
+        model.Refresh();
+        DataGrid table = new DataGrid(model);
+        DataGridWidget bizGrid = table.View;
+        Node host = table;
+        Window win = new Window();
+        win.Show = false;
+        win.SetRoot(host);
+        int nodeMenus = 0;
+        table.OnContextMenu = (ContextMenuEvent e) => {
+            int r = -1;
+            string k = "";
+            DataGrid? owner = e.CurrentTarget as DataGrid;
+            if (owner != null && owner.HitTestCell(e.X, e.Y, out r, out k) && r == 0 && k == "title") {
+                nodeMenus++;
+                e.Handled = true;
+            }
+        };
+        int[] scales = new int[] { 100, 125, 150, 200 };
+        foreach (int scale in scales) {
+            win.Scale = scale;
+            nodeMenus = 0;
+            win.SyncAndPublish();
+            host.X = 30; host.Y = 20; host.W = 400 * scale / 100; host.H = 240 * scale / 100;
+            win.HandleRightClick(30 + 160 * scale / 100, 20 + 50 * scale / 100, host.SlotId);
+            if (nodeMenus != 1 || bizGrid.ContextMenuOpen) { Console.WriteLine("FAIL duplicate context menu"); Environment.Exit(1); }
+            host.X = 30; host.Y = 20; host.W = 400 * scale / 100; host.H = 240 * scale / 100;
+            win.HandleRightClick(30 + 160 * scale / 100, 20 + 5 * scale / 100, host.SlotId);
+            if (nodeMenus != 1 || !bizGrid.ContextMenuOpen) { Console.WriteLine("FAIL default header context menu"); Environment.Exit(1); }
+            bizGrid.OnBlur();
+        }
+        Console.WriteLine("PASS DataGrid node and fallback");
+    }
+}
