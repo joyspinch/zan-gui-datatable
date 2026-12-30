@@ -66,7 +66,36 @@ public static class Program {
         }
         grid.OnBlur();
 
-        Console.WriteLine("PASS: datatable_perf_gate (10000 rows, 60 scroll + 180 hover frames, cmds=" + minCmds.ToString() + ".." + maxCmds.ToString() + ", 0 leaks)");
+        // 3. Wave 2 PaintOverlay Z-order 门禁：表头 Tooltip 与右键菜单必须在 PaintOverlay 全局顶层绘制
+        cName.HeaderTooltip = "Full Asset Name";
+        grid.OnMouseMove(220, 18, 960, 480, false, 0);
+        List<DrawCmd> tipOverlayCmds = new List<DrawCmd>();
+        grid.PaintOverlay(new PaintContext(tipOverlayCmds), theme, 0, 0, 960, 480, 100);
+        if (tipOverlayCmds.Count == 0) {
+            Console.WriteLine("FAIL: DataGrid HeaderTooltip did not render in PaintOverlay");
+            return 1;
+        }
+
+        grid.OnMouseDown(220, 120, 960, 480, 1, 0);
+        if (!grid.ContextMenuOpen) {
+            Console.WriteLine("FAIL: DataGrid ContextMenu did not open on right click");
+            return 1;
+        }
+        List<DrawCmd> ctxOverlayCmds = new List<DrawCmd>();
+        grid.PaintOverlay(new PaintContext(ctxOverlayCmds), theme, 0, 0, 960, 480, 100);
+        if (ctxOverlayCmds.Count == 0) {
+            Console.WriteLine("FAIL: DataGrid ContextMenu did not render in PaintOverlay");
+            return 1;
+        }
+        grid.OnBlur();
+        List<DrawCmd> clearedOverlayCmds = new List<DrawCmd>();
+        grid.PaintOverlay(new PaintContext(clearedOverlayCmds), theme, 0, 0, 960, 480, 100);
+        if (clearedOverlayCmds.Count != 0) {
+            Console.WriteLine("FAIL: DataGrid PaintOverlay not empty after OnBlur");
+            return 1;
+        }
+
+        Console.WriteLine("PASS: datatable_perf_gate (10000 rows, 60 scroll + 180 hover frames, cmds=" + minCmds.ToString() + ".." + maxCmds.ToString() + ", PaintOverlay Z-order, 0 leaks)");
         return 0;
     }
 }

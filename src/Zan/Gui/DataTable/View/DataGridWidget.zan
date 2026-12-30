@@ -1326,7 +1326,19 @@ public partial class DataGridWidget : CustomWidget {
             }
         }
 
-        // 10) 拖拽列头反馈 + 表头悬停提示 + 查找条 + 列值筛选弹窗 + 条件格式/高级筛选构建器 + 列管理器 + 右键上下文菜单浮层
+        // 10) 浮层（表头提示 / 查找条 / 列值筛选 / 条件格式 / 筛选构建器 / 列管理器 / 下拉框 / 右键菜单 / 导出遮罩）
+        //     统一在 PaintOverlay 全局无裁剪顶层绘制，彻底避免被相邻组件或滚动容器遮挡。
+    }
+
+    public override void PaintOverlay(PaintContext ctx, Theme theme, int x, int y, int w, int h, int scale) {
+        if (w <= 16 || h <= 16) { return; }
+        int s = scale > 0 ? scale : 100;
+        int fs = this.S(12, s);
+        int fsSmall = this.S(11, s);
+        int topChrome = this.TopChromeHeightPx(s);
+        int bandH = this.BandHeightPx(s);
+        int colHdrH = this.S(this.HeaderHeight, s);
+
         this.PaintColumnDragFeedback(ctx, theme, x, y, topChrome, bandH + colHdrH, fsSmall, s);
         this.PaintHeaderTooltip(ctx, theme, x, y, w, fsSmall, s);
         if (this.FindBarOpen) {
