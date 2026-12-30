@@ -500,9 +500,10 @@ public partial class DataGridWidget {
         if (keyCode == NativeEvent.KeyEnter || keyCode == 36) {
             if (this.ctxHoverIdx >= 0 && this.ctxHoverIdx < this.ctxItems.Count) {
                 CtxMenuItem it = this.ctxItems[this.ctxHoverIdx];
-                if (it.SubItems != null) {
+                List<CtxMenuItem>? sub = it.SubItems;
+                if (sub != null) {
                     this.OpenCtxSubmenu(this.ctxHoverIdx, s);
-                    this.ctxSubHoverIdx = this.StepCtxIdx(it.SubItems, -1, 1);
+                    this.ctxSubHoverIdx = this.StepCtxIdx(sub, -1, 1);
                 } else if (!it.Disabled && it.Command != "") {
                     this.ExecuteContextMenuCommand(it.Command);
                 }

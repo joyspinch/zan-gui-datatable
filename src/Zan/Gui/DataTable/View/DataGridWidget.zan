@@ -401,6 +401,16 @@ public partial class DataGridWidget : CustomWidget {
         this.SelectPopupOpen = false;
     }
 
+    public override void OnBlur() {
+        if (this.IsEditing) { this.CommitInlineEdit(); }
+        if (this.IsEditingFilter) { this.CommitFilterEdit(); }
+        this.CloseAllPopups();
+        this.HoverDisplayRow = -1;
+        this.hoverHeaderColKey = "";
+        this.hoverHeaderFunnel = false;
+        this.hoverHeaderResizeEdge = false;
+    }
+
     internal static string BackspaceUtf8(string s) {
         if (s == null || s.Length == 0) { return ""; }
         int i = s.Length - 1;
@@ -1225,6 +1235,7 @@ public partial class DataGridWidget : CustomWidget {
             ctx.ResetClip();
             ctx.DrawLine(x + gutterW, hdrTopY, x + gutterW, y + h - statusH, 1, containerBorder);
         }
+        ctx.DrawLine(x, bodyY, x + w, bodyY, 1, containerBorder);
 
         // 5) 分组标题与主从详情展开面板（横跨数据区整行）
         ctx.SetClip(x + 1, bodyY, usableW - 1, bodyH);
@@ -1354,71 +1365,82 @@ public partial class DataGridWidget : CustomWidget {
         int containerBorder = theme.ContainerBorder();
         int ctrlBorder = theme.ControlBorder();
         int gridLine = DataGridWidget.GridLineColor(theme);
-        // 顶部表头区域
-        ctx.FillRect(x + 1, y + 1, gutterW - 1, bandH + colHdrH + filterH - 1, theme.Bg);
-        if (this.ShowRowCheckbox) {
-            bool allSel = this.Model.AreAllVisibleSelected();
-            bool partialSel = !allSel && this.Model.SelectedRowCount() > 0;
-            bool activeChk = allSel || partialSel;
-            int box = this.S(14, s);
-            int bx = x + (checkW - box) / 2;
-            int by = y + bandH + (colHdrH - box) / 2;
-            ctx.FillRoundRect(bx, by, box, box, this.S(3, s), activeChk ? theme.Accent : theme.Surface);
-            ctx.BorderRoundRect(bx, by, box, box, this.S(3, s), activeChk ? theme.Accent : ctrlBorder);
-            if (allSel) {
-                ctx.DrawText(bx, by - 1, box, box, "✓", theme.AccentText, fsSmall, true, true);
-            } else if (partialSel) {
-                ctx.DrawText(bx, by - 1, box, box, "−", theme.AccentText, fsSmall, true, true);
-            }
-            if (this.ShowGridLines) {
-                ctx.DrawLine(x + checkW, y + bandH, x + checkW, bodyY + bodyH + sumH, 1, gridLine);
-            }
-        }
-        if (this.ShowRowNumbers) {
-            ctx.DrawText(x + checkW + this.S(4, s), y + bandH + this.S(6, s), rowNumW - this.S(8, s), colHdrH - this.S(12, s), "#", theme.Muted, fsSmall, true, true);
-        }
-        if (filterH > 0) {
-            ctx.DrawLine(x, y + bandH + colHdrH, x + gutterW, y + bandH + colHdrH, 1, containerBorder);
-        }
-        ctx.DrawLine(x, bodyY, x + gutterW, bodyY, 1, containerBorder);
-
-        // 数据行勾选框与行号
-        int boxSz = this.S(14, s);
-        for (int di = firstRow; di < lastRow; di = di + 1) {
-            DisplayRowItem item = this.displayItems[di];
-            if (item.Kind != 0) { continue; }
-            int rIdx = item.RowIndex;
-            if (rIdx < 0 || rIdx >= this.Model.Rows.Count) { continue; }
-            GridRow row = this.Model.Rows[rIdx];
-            int ry = bodyY + item.TopY - this.ScrollY;
-
-            if (row.Selected) { ctx.FillRect(x + 1, ry, gutterW - 1, item.Height, theme.RowSelected); }
-            else if (di == this.HoverDisplayRow) { ctx.FillRect(x + 1, ry, gutterW - 1, item.Height, theme.RowHover); }
-            else if (this.Striped && (di % 2 == 1)) { ctx.FillRect(x + 1, ry, gutterW - 1, item.Height, theme.Bg); }
-
+        // 顶部表头区域（严格裁剪在表头带内）
+        int gutterHdrH = bandH + colHdrH + filterH;
+        if (gutterHdrH > 0) {
+            ctx.SetClip(x + 1, y + 1, gutterW - 1, gutterHdrH);
+            ctx.FillRect(x + 1, y + 1, gutterW - 1, gutterHdrH - 1, theme.Bg);
             if (this.ShowRowCheckbox) {
-                int bx = x + (checkW - boxSz) / 2;
-                int by = ry + (item.Height - boxSz) / 2;
-                ctx.FillRoundRect(bx, by, boxSz, boxSz, this.S(3, s), row.Selected ? theme.Accent : theme.Surface);
-                ctx.BorderRoundRect(bx, by, boxSz, boxSz, this.S(3, s), row.Selected ? theme.Accent : ctrlBorder);
-                if (row.Selected) {
-                    ctx.DrawText(bx, by - 1, boxSz, boxSz, "✓", theme.AccentText, fsSmall, true, true);
+                bool allSel = this.Model.AreAllVisibleSelected();
+                bool partialSel = !allSel && this.Model.SelectedRowCount() > 0;
+                bool activeChk = allSel || partialSel;
+                int box = this.S(14, s);
+                int bx = x + (checkW - box) / 2;
+                int by = y + bandH + (colHdrH - box) / 2;
+                ctx.FillRoundRect(bx, by, box, box, this.S(3, s), activeChk ? theme.Accent : theme.Surface);
+                ctx.BorderRoundRect(bx, by, box, box, this.S(3, s), activeChk ? theme.Accent : ctrlBorder);
+                if (allSel) {
+                    ctx.DrawText(bx, by - 1, box, box, "✓", theme.AccentText, fsSmall, true, true);
+                } else if (partialSel) {
+                    ctx.DrawText(bx, by - 1, box, box, "−", theme.AccentText, fsSmall, true, true);
                 }
             }
             if (this.ShowRowNumbers) {
-                int rowNum = this.Model.PageSize > 0 ? (this.Model.PageIndex * this.Model.PageSize + di + 1) : (di + 1);
-                ctx.DrawText(x + checkW + this.S(4, s), ry + this.S(6, s), rowNumW - this.S(8, s), item.Height - this.S(10, s), rowNum.ToString(), theme.Muted, fsSmall, false, true);
+                ctx.DrawText(x + checkW + this.S(4, s), y + bandH + this.S(6, s), rowNumW - this.S(8, s), colHdrH - this.S(12, s), "#", theme.Muted, fsSmall, true, true);
             }
-            if (this.ShowGridLines) {
-                ctx.DrawLine(x, ry + item.Height, x + gutterW, ry + item.Height, 1, gridLine);
+            if (filterH > 0) {
+                ctx.DrawLine(x, y + bandH + colHdrH, x + gutterW, y + bandH + colHdrH, 1, containerBorder);
             }
+            ctx.ResetClip();
+        }
+
+        // 数据行勾选框与行号（严格裁剪在 bodyY..bodyY+bodyH 内，防止滚动时覆盖表头或汇总行）
+        if (bodyH > 0) {
+            ctx.SetClip(x + 1, bodyY, gutterW - 1, bodyH);
+            int boxSz = this.S(14, s);
+            for (int di = firstRow; di < lastRow; di = di + 1) {
+                DisplayRowItem item = this.displayItems[di];
+                if (item.Kind != 0) { continue; }
+                int rIdx = item.RowIndex;
+                if (rIdx < 0 || rIdx >= this.Model.Rows.Count) { continue; }
+                GridRow row = this.Model.Rows[rIdx];
+                int ry = bodyY + item.TopY - this.ScrollY;
+
+                if (row.Selected) { ctx.FillRect(x + 1, ry, gutterW - 1, item.Height, theme.RowSelected); }
+                else if (di == this.HoverDisplayRow) { ctx.FillRect(x + 1, ry, gutterW - 1, item.Height, theme.RowHover); }
+                else if (this.Striped && (di % 2 == 1)) { ctx.FillRect(x + 1, ry, gutterW - 1, item.Height, theme.Bg); }
+
+                if (this.ShowRowCheckbox) {
+                    int bx = x + (checkW - boxSz) / 2;
+                    int by = ry + (item.Height - boxSz) / 2;
+                    ctx.FillRoundRect(bx, by, boxSz, boxSz, this.S(3, s), row.Selected ? theme.Accent : theme.Surface);
+                    ctx.BorderRoundRect(bx, by, boxSz, boxSz, this.S(3, s), row.Selected ? theme.Accent : ctrlBorder);
+                    if (row.Selected) {
+                        ctx.DrawText(bx, by - 1, boxSz, boxSz, "✓", theme.AccentText, fsSmall, true, true);
+                    }
+                }
+                if (this.ShowRowNumbers) {
+                    int rowNum = this.Model.PageSize > 0 ? (this.Model.PageIndex * this.Model.PageSize + di + 1) : (di + 1);
+                    ctx.DrawText(x + checkW + this.S(4, s), ry + this.S(6, s), rowNumW - this.S(8, s), item.Height - this.S(10, s), rowNum.ToString(), theme.Muted, fsSmall, false, true);
+                }
+                if (this.ShowGridLines) {
+                    ctx.DrawLine(x, ry + item.Height, x + gutterW, ry + item.Height, 1, gridLine);
+                }
+            }
+            ctx.ResetClip();
         }
 
         // 汇总行“合计”标签
         if (sumH > 0) {
+            ctx.SetClip(x + 1, bodyY + bodyH, gutterW - 1, sumH);
             ctx.FillRect(x + 1, bodyY + bodyH, gutterW - 1, sumH, theme.Bg);
             ctx.DrawText(x + this.S(4, s), bodyY + bodyH + this.S(6, s), gutterW - this.S(8, s), sumH - this.S(10, s), "合计", theme.Accent, fsSmall, true, true);
+            ctx.ResetClip();
         }
+        if (this.ShowRowCheckbox && this.ShowGridLines) {
+            ctx.DrawLine(x + checkW, y + bandH, x + checkW, bodyY + bodyH + sumH, 1, gridLine);
+        }
+        ctx.DrawLine(x, bodyY, x + gutterW, bodyY, 1, containerBorder);
     }
 
     private void PaintHeaderBands(PaintContext ctx, Theme theme, List<GridColumn> cols,
@@ -1565,8 +1587,13 @@ public partial class DataGridWidget : CustomWidget {
                 continue;
             }
             int modelColIdx = this.FindModelColumnIndex(col.Key);
+            bool centered = col.Align == ColumnAlign.Center;
+            bool rightAligned = col.Align == ColumnAlign.Right;
 
-            // 表头独立底色/悬停高亮/冻结列顶条/前景色/徽章/对齐/换行 + 多列排序优先级序号(▲1/▼2) + 右侧值筛选漏斗 + 列宽拖拽高亮线
+            // 表头独立底色/悬停高亮/冻结列顶条/前景色/徽章/对齐/换行 + 多列排序优先级序号(▲1/▼2) + 右侧值筛选漏斗 + 列宽拖拽高亮线（按列严格裁剪）
+            int colHdrTotalH = hdrH + filterH;
+            if (colHdrTotalH > 0 && cw > 0) {
+                ctx.SetClip(cx, y, cw, colHdrTotalH);
             bool isHdrHover = this.hoverHeaderColKey == col.Key;
             if (col.HeaderBg != 0) {
                 ctx.FillRect(cx + 1, y + 1, cw - 2, hdrH - 2, col.HeaderBg);
@@ -1593,8 +1620,6 @@ public partial class DataGridWidget : CustomWidget {
                 && (hasF || isHdrHover || funnelPopupActive || (estTitleW + colPadL + sortW + this.S(28, s) <= cw));
             int funnelW = showFunnel ? this.S(20, s) : 0;
             int colPadR = showFunnel ? (funnelW + this.S(4, s)) : colPadL;
-            bool centered = col.Align == ColumnAlign.Center;
-            bool rightAligned = col.Align == ColumnAlign.Right;
             bool hdrCentered = col.HeaderAlignment == ColumnAlign.Center;
             bool hdrRight = col.HeaderAlignment == ColumnAlign.Right;
             int hdrFg = col.HeaderFg != 0 ? col.HeaderFg : theme.Text;
@@ -1665,13 +1690,13 @@ public partial class DataGridWidget : CustomWidget {
                 int dispCol = fVal != "" ? theme.Text : theme.Muted;
                 ctx.DrawText(cx + fp + this.S(6, s), fy + fp + this.S(2, s), cw - fp * 2 - this.S(10, s), filterH - fp * 2 - this.S(4, s), disp, dispCol, fsSmall, false, false);
             }
-
-            if (this.ShowGridLines) {
-                ctx.DrawLine(cx + cw, y, cx + cw, bodyY + bodyH + sumH, 1, gridLine);
+                ctx.ResetClip();
             }
 
-            // 视口内数据单元格
-            for (int di = firstRow; di < lastRow; di = di + 1) {
+            // 视口内数据单元格（严格裁剪在 [cx..cx+cw, bodyY..bodyY+bodyH] 内，防止垂直滚过表头/汇总行及水平溢出邻列）
+            if (bodyH > 0 && cw > 0) {
+                ctx.SetClip(cx, bodyY, cw, bodyH);
+                for (int di = firstRow; di < lastRow; di = di + 1) {
                 DisplayRowItem item = this.displayItems[di];
                 if (item.Kind != 0) { continue; }
                 int rIdx = item.RowIndex;
@@ -1815,11 +1840,15 @@ public partial class DataGridWidget : CustomWidget {
                 }
             }
 
-            // 独立汇总行（与状态栏完全分离，零重叠）
-            if (sumH > 0 && col.SummaryAgg != AggKind.None) {
+                ctx.ResetClip();
+            }
+
+            // 独立汇总行（与状态栏完全分离，按列严格裁剪零重叠）
+            if (sumH > 0 && col.SummaryAgg != AggKind.None && cw > 0) {
                 double agg = this.cachedSummaries.ContainsKey(col.Key) ? this.cachedSummaries[col.Key] : this.Model.ComputeColumnSummary(col);
                 string sVal = GridRow.FormatSummary(agg, col);
                 int fy = bodyY + bodyH;
+                ctx.SetClip(cx, fy, cw, sumH);
                 int sumAvailW = cw - padX * 2;
                 int sumX = cx + padX;
                 if (rightAligned && sumAvailW > 0) {
@@ -1827,6 +1856,10 @@ public partial class DataGridWidget : CustomWidget {
                     if (estW < sumAvailW) { sumX = cx + padX + (sumAvailW - estW); }
                 }
                 ctx.DrawText(sumX, fy + this.S(6, s), cx + cw - padX - sumX, sumH - this.S(10, s), sVal, theme.Accent, fs, true, centered);
+                ctx.ResetClip();
+            }
+            if (this.ShowGridLines && cw > 0) {
+                ctx.DrawLine(cx + cw - 1, y, cx + cw - 1, bodyY + bodyH + sumH, 1, gridLine);
             }
             cx = cx + cw;
         }

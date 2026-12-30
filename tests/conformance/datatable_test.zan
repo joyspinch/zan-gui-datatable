@@ -762,7 +762,70 @@ public static class Program {
         }
         navG.CloseFind();
 
-        Console.WriteLine("PASS datatable_full (24 domains verified, rows=10000, richCmds="
+        // 25) 滚动表头/汇总严格裁剪回归（ScrollY > 0 时所有数据行指令均在 bodyY..bodyY+bodyH 裁剪栈内，SetClip/ResetClip 完全配对）+ OnBlur 失焦收起全部浮层与编辑态
+        GridModel clipM = new GridModel();
+        clipM.ShowSummaryFooter = true;
+        GridColumn clipC1 = new GridColumn("name", "仓库名称", ColumnType.Text, 140);
+        clipC1.SummaryAgg = AggKind.Count;
+        GridColumn clipC2 = new GridColumn("path", "本地路径", ColumnType.Text, 160);
+        clipM.AddColumn(clipC1).AddColumn(clipC2);
+        for (int ci = 0; ci < 20; ci = ci + 1) {
+            clipM.AddRow(new GridRow("cr" + ci.ToString()).Set("name", ci == 0 ? "bwapi" : ("repo-" + ci.ToString())).Set("path", "D:\\project\\OpenBW\\bwapi_" + ci.ToString()));
+        }
+        clipM.Refresh();
+        clipM.SelectRow(0, false);
+        DataGridWidget clipG = new DataGridWidget(clipM);
+        clipG.ScrollY = 16; // 半行滚动，复现首行 ry < bodyY 的表头穿透场景
+        List<DrawCmd> clipCmds = new List<DrawCmd>();
+        clipG.Paint(new PaintContext(clipCmds), theme, 0, 0, 600, 260, 100);
+        int expectedBodyY = clipG.HeaderHeight;
+        int expectedBodyBot = 260 - clipG.SummaryHeight - clipG.StatusBarHeight;
+        int clipDepth = 0;
+        int[] clipYStack = new int[32];
+        int[] clipBotStack = new int[32];
+        bool sawBwapi = false;
+        for (int k = 0; k < clipCmds.Count; k = k + 1) {
+            DrawCmd cmd = clipCmds[k];
+            if (cmd.Kind == DrawCmdKind.SetClip) {
+                int cy = cmd.Y;
+                int cb = cmd.Y + cmd.H;
+                if (clipDepth > 0) {
+                    if (cy < clipYStack[clipDepth - 1]) { cy = clipYStack[clipDepth - 1]; }
+                    if (cb > clipBotStack[clipDepth - 1]) { cb = clipBotStack[clipDepth - 1]; }
+                }
+                clipYStack[clipDepth] = cy;
+                clipBotStack[clipDepth] = cb;
+                clipDepth = clipDepth + 1;
+            } else if (cmd.Kind == DrawCmdKind.ResetClip) {
+                clipDepth = clipDepth - 1;
+                if (clipDepth < 0) { Console.WriteLine("FAIL negative clip depth"); return 1; }
+            } else if (cmd.Kind == DrawCmdKind.DrawText && cmd.Text == "bwapi") {
+                sawBwapi = true;
+                if (clipDepth <= 0 || clipYStack[clipDepth - 1] < expectedBodyY || clipBotStack[clipDepth - 1] > expectedBodyBot) {
+                    Console.WriteLine("FAIL header overlap clip: top=" + (clipDepth > 0 ? clipYStack[clipDepth - 1].ToString() : "-1")
+                        + " bot=" + (clipDepth > 0 ? clipBotStack[clipDepth - 1].ToString() : "-1")
+                        + " expected=" + expectedBodyY.ToString() + ".." + expectedBodyBot.ToString());
+                    return 1;
+                }
+            }
+        }
+        if (clipDepth != 0 || !sawBwapi) {
+            Console.WriteLine("FAIL clip balance or bwapi missing: depth=" + clipDepth.ToString() + " saw=" + sawBwapi.ToString());
+            return 1;
+        }
+        // OnBlur 收起已打开弹窗与编辑态
+        clipG.OpenFilterPopup("name", 80, 36);
+        clipG.IsEditing = true;
+        clipG.EditRowIndex = 0;
+        clipG.EditColKey = "name";
+        clipG.EditBuffer = "bwapi";
+        clipG.OnBlur();
+        if (clipG.FilterPopupOpen || clipG.ContextMenuOpen || clipG.IsEditing || clipG.IsEditingFilter) {
+            Console.WriteLine("FAIL OnBlur did not close popups/edit");
+            return 1;
+        }
+
+        Console.WriteLine("PASS datatable_full (25 domains verified, rows=10000, richCmds="
             + richCtx.CommandCount.ToString() + ", virtualDrawCmds=" + ctx.CommandCount.ToString() + ")");
         return 0;
     }
