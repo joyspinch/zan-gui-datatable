@@ -168,6 +168,14 @@ public partial class DataGridWidget {
         else if (this.filterDraft.HasTextStage()) { this.filterPopupTab = 1; }
         else { this.filterPopupTab = 0; }
         this.filterRulesSubPage = (col != null && col.Type == ColumnType.Date && this.filterDraft.CmpMode == 0 && this.filterDraft.TopMode == 0) ? 0 : 1;
+        this.SyncFilterRuleFocus();
+    }
+
+    private void SyncFilterRuleFocus() {
+        bool hasCmpA = this.filterDraft.CmpMode >= 1 && this.filterDraft.CmpMode <= 8;
+        bool hasCmpB = this.filterDraft.CmpMode == 7 || this.filterDraft.CmpMode == 8;
+        if (this.filterRuleFocus == 1 && !hasCmpB) { this.filterRuleFocus = hasCmpA ? 0 : 2; }
+        else if (this.filterRuleFocus == 0 && !hasCmpA) { this.filterRuleFocus = 2; }
     }
 
     public void CloseFilterPopup() {
@@ -763,6 +771,7 @@ public partial class DataGridWidget {
             if (ti < 0) { ti = 0; }
             if (ti > 3) { ti = 3; }
             this.filterPopupTab = ti;
+            if (ti == 3) { this.SyncFilterRuleFocus(); }
             return true;
         }
 
@@ -911,6 +920,7 @@ public partial class DataGridWidget {
             if (i > 5) { i = 5; }
             this.filterDraft.CmpMode = i;
             if (i >= 1) { this.filterDraft.DatePreset = 0; this.filterRuleFocus = 0; }
+            else { this.SyncFilterRuleFocus(); }
             return true;
         }
         cy = cy + oh + rgap;
@@ -923,7 +933,8 @@ public partial class DataGridWidget {
             this.filterDraft.CmpMode = code;
             if (code == 7 || code == 8) { this.SeedColumnRangeIfEmpty(col); }
             this.filterDraft.DatePreset = 0;
-            this.filterRuleFocus = 0;
+            if (code <= 8) { this.filterRuleFocus = 0; }
+            else { this.SyncFilterRuleFocus(); }
             return true;
         }
         cy = cy + oh + this.S(8, s);

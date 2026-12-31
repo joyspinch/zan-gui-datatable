@@ -838,7 +838,72 @@ public static class Program {
             return 1;
         }
 
-        Console.WriteLine("PASS datatable_full (25 domains verified, rows=10000, richCmds="
+        // 26) 焦点状态收口回归：FindBar 外部点击失焦不抢单元格编辑、FilterPopup 鼠标切 Tab3 焦点同步、FilterBuilder Tab 跳过无值行、OnBlur 复位拖拽态
+        navG.OpenFind();
+        navG.SetFindQuery("al");
+        if (!navG.FindBarOpen || !navG.FindBarFocused) {
+            Console.WriteLine("FAIL findbar initial focus"); return 1;
+        }
+        // 点击 FindBar 外部单元格 -> FindBar 保持打开但释放输入焦点
+        navG.OnMouseDown(100, 50, 520, 420, 0, 0);
+        if (!navG.FindBarOpen || navG.FindBarFocused) {
+            Console.WriteLine("FAIL findbar blur on outside click"); return 1;
+        }
+        // 进入单元格行内编辑并输入，字符应写入单元格而非 FindQuery
+        navG.IsEditing = true;
+        navG.EditRowIndex = 0;
+        navG.EditColKey = "a";
+        navG.EditBuffer = "Alpha";
+        navG.OnTextInput("!");
+        navG.OnKeyDown(13, 0); // Enter 提交单元格编辑
+        if (navG.IsEditing || navG.FindQuery != "al" || navM.Rows[0].Get("a") != "Alpha!") {
+            Console.WriteLine("FAIL findbar stole cell edit: q=" + navG.FindQuery + " cell=" + navM.Rows[0].Get("a")); return 1;
+        }
+        navM.EditCell(0, "a", "Alpha");
+        // Ctrl+F 重新聚焦 FindBar，OnBlur 再次释放焦点
+        navG.OnKeyDown(70, 1);
+        if (!navG.FindBarFocused) { Console.WriteLine("FAIL Ctrl+F refocus findbar"); return 1; }
+        navG.OnBlur();
+        if (navG.FindBarFocused) { Console.WriteLine("FAIL OnBlur did not clear FindBarFocused"); return 1; }
+        navG.CloseFind();
+
+        // FilterPopup 鼠标点击 Tab 3（CmpMode=0）自动将焦点同步到 TopN 输入框
+        fm.ClearAllFilters();
+        fg.OpenFilterPopup("score", 40, 36);
+        fg.OnMouseDown(40 + 300, 36 + 52, 640, 480, 0, 0); // 点击第 4 个页签（数值/规则）
+        fg.OnKeyDown(8, 0); fg.OnKeyDown(8, 0); // 清空默认 "10"
+        fg.OnTextInput("1"); // 写入 TopN = 1
+        fg.OnMouseDown(40 + 115, 36 + 240, 640, 480, 0, 0); // 点击排行第一行 "前 N"
+        fg.ApplyFilterPopup();
+        if (fm.VisibleIndices.Count != 1) {
+            Console.WriteLine("FAIL filterpopup tab3 click focus sync: vis=" + fm.VisibleIndices.Count.ToString()); return 1;
+        }
+        fm.ClearAllFilters();
+
+        // FilterBuilder 按 Tab 跳过 IsEmpty/IsNotEmpty 行并把输入写入下一个可编辑行
+        navG.OpenFilterBuilder();
+        navG.SetFilterBuilderMatchAll(false);
+        navG.AddFilterBuilderCondition("a", FilterOp.IsEmpty, "");
+        navG.AddFilterBuilderCondition("a", FilterOp.Equals, "");
+        navG.OnKeyDown(9, 0); // row 2 -> wrap to row 0 (Contains, editable)
+        navG.OnKeyDown(9, 0); // row 0 -> skip row 1 (IsEmpty) -> land on row 2 (Equals)
+        navG.OnTextInput("Beta");
+        navG.ApplyFilterBuilder();
+        if (navM.VisibleIndices.Count != 1 || navM.Rows[navM.VisibleIndices[0]].Get("a") != "Beta") {
+            Console.WriteLine("FAIL filterbuilder tab skip empty op: vis=" + navM.VisibleIndices.Count.ToString()); return 1;
+        }
+        navM.SetFilter(null);
+
+        // OnBlur 复位列宽拖拽状态，防止切回窗口后粘滞拖拽
+        int colAWBefore = navM.Columns[0].Width;
+        navG.OnMouseDown(36 + 44 + colAWBefore - 2, 18, 520, 420, 0, 0); // 按下第 0 列右边缘进入列宽拖拽
+        navG.OnBlur();
+        navG.OnMouseMove(36 + 44 + colAWBefore + 60, 18, 520, 420, true, 0);
+        if (navM.Columns[0].Width != colAWBefore) {
+            Console.WriteLine("FAIL OnBlur did not cancel col resize drag: w=" + navM.Columns[0].Width.ToString()); return 1;
+        }
+
+        Console.WriteLine("PASS datatable_full (26 domains verified, rows=10000, richCmds="
             + richCtx.CommandCount.ToString() + ", virtualDrawCmds=" + ctx.CommandCount.ToString() + ")");
         return 0;
     }

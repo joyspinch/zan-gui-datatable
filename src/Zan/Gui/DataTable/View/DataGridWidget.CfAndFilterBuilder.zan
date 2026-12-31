@@ -760,8 +760,20 @@ public partial class DataGridWidget {
         if (keyCode == NativeEvent.KeyEsc || keyCode == 53) { this.FilterBuilderOpen = false; return true; }
         if (keyCode == NativeEvent.KeyEnter || keyCode == 36) { this.ApplyFilterBuilder(); return true; }
         if (keyCode == NativeEvent.KeyTab || keyCode == 48) {
-            if (this.fbRows.Count > 0) {
-                this.fbActiveRow = (this.fbActiveRow + 1) % this.fbRows.Count;
+            int n = this.fbRows.Count;
+            if (n > 0) {
+                int start = this.fbActiveRow >= 0 && this.fbActiveRow < n ? this.fbActiveRow : -1;
+                for (int step = 1; step <= n; step = step + 1) {
+                    int cand = (start + step) % n;
+                    FilterOp op = this.fbRows[cand].Op;
+                    if (op != FilterOp.IsEmpty && op != FilterOp.IsNotEmpty) {
+                        this.fbActiveRow = cand;
+                        int maxVis = 6;
+                        if (this.fbActiveRow < this.fbScroll) { this.fbScroll = this.fbActiveRow; }
+                        else if (this.fbActiveRow >= this.fbScroll + maxVis) { this.fbScroll = this.fbActiveRow - maxVis + 1; }
+                        break;
+                    }
+                }
             }
             return true;
         }

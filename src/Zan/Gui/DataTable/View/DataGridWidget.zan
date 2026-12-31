@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using Zan.Gui;
 using Zan.Gui.DataTable.Engine;
-using Zan.Gui.DataTable.Adapters;
 
 namespace Zan.Gui.DataTable.View;
 
@@ -146,7 +145,7 @@ public partial class DataGridWidget : CustomWidget {
     }
 
     private int S(int dp, int scale) {
-        return dp * scale / 100;
+        return PixelGrid.Scale(dp, scale);
     }
 
     public override int MeasureHeight(int maxWidthPx, int scale) {
@@ -405,6 +404,16 @@ public partial class DataGridWidget : CustomWidget {
         if (this.IsEditing) { this.CommitInlineEdit(); }
         if (this.IsEditingFilter) { this.CommitFilterEdit(); }
         this.CloseAllPopups();
+        this.FindBarFocused = false;
+        this.isResizingCol = false;
+        this.resizeColKey = "";
+        this.isDraggingCol = false;
+        this.dragColFromIdx = -1;
+        this.pendingSortColKey = "";
+        this.isSelectingRange = false;
+        this.isDraggingFill = false;
+        this.isDraggingVScroll = false;
+        this.isDraggingHScroll = false;
         this.HoverDisplayRow = -1;
         this.hoverHeaderColKey = "";
         this.hoverHeaderFunnel = false;
