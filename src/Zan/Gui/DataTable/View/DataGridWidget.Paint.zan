@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using Zan.Gui;
 using Zan.Gui.DataTable.Engine;
-using Zan.Gui.DataTable.Adapters;
 
 namespace Zan.Gui.DataTable.View;
 
@@ -82,32 +81,37 @@ public partial class DataGridWidget {
         }
         ctx.DrawLine(x, y + hdrH, x + w, y + hdrH, 1, containerBorder);
 
-        if (this.cachedStatsVersion != this.Model.Version) {
+        if (this.cachedStatsModelRef != this.Model || this.cachedStatsVersion != this.Model.Version) {
+            this.cachedStatsModelRef = this.Model;
             this.cachedStatsVersion = this.Model.Version;
-            if (this.Model.CfRules.Count > 0 || this.Model.CustomCellStyler != null) {
-                this.cachedExtents = GridFormatting.ComputeExtents(this.Model);
-            } else {
-                this.cachedExtents = null;
-            }
+            this.cachedSelDirty = true;
+            bool needExt = this.Model.CfRules.Count > 0 || this.Model.CustomCellStyler != null;
+            Dictionary<string, ColumnExtents>? extMap = needExt ? new Dictionary<string, ColumnExtents>() : null;
             this.cachedSummaries.Clear();
-            if (sumH > 0) {
-                for (int ci = 0; ci < this.Model.Columns.Count; ci = ci + 1) {
-                    GridColumn c = this.Model.Columns[ci];
-                    if (c.SummaryAgg != AggKind.None) {
-                        this.cachedSummaries[c.Key] = this.Model.ComputeColumnSummary(c);
-                    }
-                }
-            }
+            GridFormatting.ComputeExtentsAndSummaries(this.Model, sumH > 0, extMap, sumH > 0 ? this.cachedSummaries : null);
+            this.cachedExtents = extMap;
+        }
+        if (this.cachedSelDirty) {
+            this.cachedSelDirty = false;
+            this.cachedSelCount = this.Model.SelectedRowCount();
+            this.cachedAllVisSel = this.cachedSelCount >= this.Model.VisibleIndices.Count && this.Model.AreAllVisibleSelected();
         }
         Dictionary<string, ColumnExtents>? extents = this.cachedExtents;
 
         // 严格 O(viewport) 可见条目范围
+        int totalDisp = this.DisplayItemCount();
         int firstRow = this.FindDisplayItemAtY(this.ScrollY);
         if (firstRow < 0) { firstRow = 0; }
         int lastRow = firstRow;
-        while (lastRow < this.displayItems.Count) {
-            if (this.displayItems[lastRow].TopY - this.ScrollY > bodyH + rowH) { break; }
-            lastRow = lastRow + 1;
+        if (this.flatVirtualMode) {
+            int visRows = (bodyH + this.flatRowH - 1) / this.flatRowH + 2;
+            lastRow = firstRow + visRows;
+            if (lastRow > totalDisp) { lastRow = totalDisp; }
+        } else {
+            while (lastRow < totalDisp) {
+                if (this.GetDisplayTopY(lastRow) - this.ScrollY > bodyH + rowH) { break; }
+                lastRow = lastRow + 1;
+            }
         }
 
         // 1) 中间滚动区域
@@ -115,14 +119,14 @@ public partial class DataGridWidget {
         int centerClipW = usableW - gutterW - leftW - rightW;
         if (centerClipW > 0) {
             ctx.SetClip(centerClipX, hdrTopY + bandH, centerClipW, h - topChrome - bandH - statusH);
-            this.PaintColumnBand(ctx, theme, cols, PinMode.None, centerClipX - this.ScrollX, hdrTopY + bandH, colHdrH, filterH, bodyY, bodyH, sumH, fs, fsSmall, s, firstRow, lastRow, x + usableW, extents);
+            this.PaintColumnBand(ctx, theme, cols, PinMode.None, centerClipX - this.ScrollX, hdrTopY + bandH, colHdrH, filterH, bodyY, bodyH, sumH, fs, fsSmall, s, firstRow, lastRow, centerClipX, centerClipX + centerClipW, extents);
             ctx.ResetClip();
         }
 
         // 2) 左侧冻结数据列
         if (leftW > 0) {
             ctx.SetClip(x + gutterW, hdrTopY + bandH, leftW, h - topChrome - bandH - statusH);
-            this.PaintColumnBand(ctx, theme, cols, PinMode.Left, x + gutterW, hdrTopY + bandH, colHdrH, filterH, bodyY, bodyH, sumH, fs, fsSmall, s, firstRow, lastRow, x + gutterW + leftW, extents);
+            this.PaintColumnBand(ctx, theme, cols, PinMode.Left, x + gutterW, hdrTopY + bandH, colHdrH, filterH, bodyY, bodyH, sumH, fs, fsSmall, s, firstRow, lastRow, x + gutterW, x + gutterW + leftW, extents);
             ctx.ResetClip();
             int lxEdge = x + gutterW + leftW;
             ctx.DrawLine(lxEdge, hdrTopY, lxEdge, y + h - statusH, 1, containerBorder);
@@ -139,7 +143,7 @@ public partial class DataGridWidget {
         if (rightW > 0) {
             int rx = x + usableW - rightW;
             ctx.SetClip(rx, hdrTopY + bandH, rightW, h - topChrome - bandH - statusH);
-            this.PaintColumnBand(ctx, theme, cols, PinMode.Right, rx, hdrTopY + bandH, colHdrH, filterH, bodyY, bodyH, sumH, fs, fsSmall, s, firstRow, lastRow, x + usableW, extents);
+            this.PaintColumnBand(ctx, theme, cols, PinMode.Right, rx, hdrTopY + bandH, colHdrH, filterH, bodyY, bodyH, sumH, fs, fsSmall, s, firstRow, lastRow, rx, rx + rightW, extents);
             ctx.ResetClip();
             ctx.DrawLine(rx, hdrTopY, rx, y + h - statusH, 1, containerBorder);
             if (maxScrollX > 0 && this.ScrollX < maxScrollX) {
@@ -161,29 +165,31 @@ public partial class DataGridWidget {
         }
         ctx.DrawLine(x, bodyY, x + w, bodyY, 1, containerBorder);
 
-        // 5) 分组标题与主从详情展开面板（横跨数据区整行）
-        ctx.SetClip(x + 1, bodyY, usableW - 1, bodyH);
-        for (int di = firstRow; di < lastRow; di = di + 1) {
-            DisplayRowItem item = this.displayItems[di];
-            int ry = bodyY + item.TopY - this.ScrollY;
-            if (item.Kind == 1) {
-                ctx.FillRect(x + 1, ry, usableW - 1, item.Height, theme.Bg);
-                bool gCollapsed = item.GroupIndex >= 0 && item.GroupIndex < this.Model.Groups.Count && this.Model.Groups[item.GroupIndex].Collapsed;
-                int gIco = this.S(12, s);
-                int gSw = this.S(2, s); if (gSw < 1) { gSw = 1; }
-                ctx.DrawPath(x + this.S(10, s), ry + (item.Height - gIco) / 2, gIco, gIco, gCollapsed ? "chevron-right" : "chevron-down", theme.Accent, false, gSw);
-                ctx.DrawText(x + this.S(26, s), ry + this.S(4, s), usableW - this.S(38, s), item.Height - this.S(8, s), item.Text, theme.Accent, fs, true, false);
-                ctx.DrawLine(x, ry + item.Height, x + usableW, ry + item.Height, 1, containerBorder);
-            } else if (item.Kind == 2) {
-                this.PaintDetailPanel(ctx, theme, item, x + 1, ry, usableW - 1, item.Height, fs, fsSmall, s);
+        // 5) 分组标题与主从详情展开面板（横跨数据区整行；平面虚拟模式跳过）
+        if (!this.flatVirtualMode) {
+            ctx.SetClip(x + 1, bodyY, usableW - 1, bodyH);
+            for (int di = firstRow; di < lastRow; di = di + 1) {
+                DisplayRowItem item = this.displayItems[di];
+                int ry = bodyY + item.TopY - this.ScrollY;
+                if (item.Kind == 1) {
+                    ctx.FillRect(x + 1, ry, usableW - 1, item.Height, theme.Bg);
+                    bool gCollapsed = item.GroupIndex >= 0 && item.GroupIndex < this.Model.Groups.Count && this.Model.Groups[item.GroupIndex].Collapsed;
+                    int gIco = this.S(12, s);
+                    int gSw = this.S(2, s); if (gSw < 1) { gSw = 1; }
+                    ctx.DrawPath(x + this.S(10, s), ry + (item.Height - gIco) / 2, gIco, gIco, gCollapsed ? "chevron-right" : "chevron-down", theme.Accent, false, gSw);
+                    ctx.DrawText(x + this.S(26, s), ry + this.S(4, s), usableW - this.S(38, s), item.Height - this.S(8, s), item.Text, theme.Accent, fs, true, false);
+                    ctx.DrawLine(x, ry + item.Height, x + usableW, ry + item.Height, 1, containerBorder);
+                } else if (item.Kind == 2) {
+                    this.PaintDetailPanel(ctx, theme, item, x + 1, ry, usableW - 1, item.Height, fs, fsSmall, s);
+                }
             }
+            ctx.ResetClip();
         }
-        ctx.ResetClip();
 
-        // 6) 垂直滚动条（柔和半透明细条）
+        // 6) 垂直滚动条（柔和半透明细条，拖拽时高亮主题色）
         int sbX = x + usableW;
-        int sbThumbCol = DataGridWidget.WithAlpha(theme.Muted, 115);
-        int sbTrackCol = DataGridWidget.WithAlpha(theme.Muted, 24);
+        int sbThumbCol = DataGridWidget.WithAlpha(theme.Muted, 130);
+        int sbTrackCol = DataGridWidget.WithAlpha(theme.Muted, 28);
         ctx.FillRect(sbX, bodyY, sbW - 1, bodyH, sbTrackCol);
         ctx.DrawLine(sbX, y, sbX, y + h - statusH, 1, containerBorder);
         if (this.totalContentHeight > bodyH && bodyH > 16) {
@@ -196,12 +202,12 @@ public partial class DataGridWidget {
             int pad = this.S(2, s);
             int thumbW = sbW - pad * 2 - 1;
             if (thumbW < this.S(4, s)) { thumbW = this.S(4, s); }
-            ctx.FillRoundRect(sbX + pad, thumbY + pad, thumbW, thumbH - pad * 2, thumbW / 2, sbThumbCol);
+            ctx.FillRoundRect(sbX + pad, thumbY + pad, thumbW, thumbH - pad * 2, thumbW / 2, this.isDraggingVScroll ? theme.Accent : sbThumbCol);
         }
 
-        // 7) 水平滚动条（中间区超宽时自动显现，细半透明滑块）
+        // 7) 水平滚动条（中间区超宽时自动显现，细半透明滑块，拖拽时高亮主题色）
         if (maxScrollX > 0 && centerClipW > 32) {
-            int hBarH = this.S(5, s);
+            int hBarH = this.S(Zan.Gui.Native.PlatformHost.IsMobile() ? 6 : 5, s);
             int hBarY = bodyY + bodyH - hBarH - this.S(2, s);
             ctx.FillRoundRect(centerClipX + this.S(2, s), hBarY, centerClipW - this.S(4, s), hBarH, hBarH / 2, sbTrackCol);
             int thumbW = (int)((long)centerClipW * (long)centerClipW / (long)centerW);
@@ -210,7 +216,7 @@ public partial class DataGridWidget {
             if (thumbW > centerClipW) { thumbW = centerClipW; }
             int trackW = centerClipW - thumbW;
             int thumbX = centerClipX + (int)((long)trackW * (long)this.ScrollX / (long)maxScrollX);
-            ctx.FillRoundRect(thumbX, hBarY, thumbW, hBarH, hBarH / 2, sbThumbCol);
+            ctx.FillRoundRect(thumbX, hBarY, thumbW, hBarH, hBarH / 2, this.isDraggingHScroll ? theme.Accent : sbThumbCol);
         }
 
         // 8) 汇总行顶边线
@@ -224,7 +230,7 @@ public partial class DataGridWidget {
             ctx.FillRect(x + 1, sy, w - 2, statusH - 1, theme.Bg);
             ctx.DrawLine(x, sy, x + w, sy, 1, containerBorder);
             string leftInfo = "共 " + this.Model.TotalMatched.ToString() + " / " + this.Model.Rows.Count.ToString() + " 行";
-            int selRows = this.Model.SelectedRowCount();
+            int selRows = this.cachedSelCount;
             if (selRows > 0) { leftInfo = leftInfo + "  ·  已勾选 " + selRows.ToString() + " 行"; }
             string statText = this.Model.SelectionStats.FormatSummary();
             if (statText != "") { leftInfo = leftInfo + "  ·  " + statText; }
@@ -234,13 +240,17 @@ public partial class DataGridWidget {
                 ctx.DrawText(x + w - this.S(136, s), sy + this.S(4, s), this.S(128, s), statusH - this.S(8, s), pageLbl, theme.Accent, fsSmall, true, true);
             } else if (this.Model.VisibleIndices.Count > 0) {
                 int topVis = firstRow + 1;
-                string posLbl = "行 " + topVis.ToString() + " / " + this.displayItems.Count.ToString();
+                string posLbl = "行 " + topVis.ToString() + " / " + totalDisp.ToString();
                 ctx.DrawText(x + w - this.S(136, s), sy + this.S(4, s), this.S(128, s), statusH - this.S(8, s), posLbl, theme.Muted, fsSmall, false, true);
             }
         }
 
         // 10) 浮层（表头提示 / 查找条 / 列值筛选 / 条件格式 / 筛选构建器 / 列管理器 / 下拉框 / 右键菜单 / 导出遮罩）
         //     统一在 PaintOverlay 全局无裁剪顶层绘制，彻底避免被相邻组件或滚动容器遮挡。
+    }
+
+    public override void PaintOverlay(PaintContext ctx, Theme theme, int x, int y, int w, int h, int winW, int winH, int scale) {
+        this.PaintOverlay(ctx, theme, x, y, w, h, scale);
     }
 
     public override void PaintOverlay(PaintContext ctx, Theme theme, int x, int y, int w, int h, int scale) {
@@ -307,8 +317,8 @@ public partial class DataGridWidget {
             ctx.SetClip(x + 1, y + 1, gutterW - 1, gutterHdrH);
             ctx.FillRect(x + 1, y + 1, gutterW - 1, gutterHdrH - 1, theme.Bg);
             if (this.ShowRowCheckbox) {
-                bool allSel = this.Model.AreAllVisibleSelected();
-                bool partialSel = !allSel && this.Model.SelectedRowCount() > 0;
+                bool allSel = this.cachedAllVisSel;
+                bool partialSel = !allSel && this.cachedSelCount > 0;
                 bool activeChk = allSel || partialSel;
                 int box = this.S(14, s);
                 int bx = x + (checkW - box) / 2;
@@ -335,20 +345,20 @@ public partial class DataGridWidget {
             ctx.SetClip(x + 1, bodyY, gutterW - 1, bodyH);
             int boxSz = this.S(14, s);
             for (int di = firstRow; di < lastRow; di = di + 1) {
-                DisplayRowItem item = this.displayItems[di];
-                if (item.Kind != 0) { continue; }
-                int rIdx = item.RowIndex;
+                if (this.GetDisplayKind(di) != 0) { continue; }
+                int rIdx = this.GetDisplayRowIndex(di);
                 if (rIdx < 0 || rIdx >= this.Model.Rows.Count) { continue; }
                 GridRow row = this.Model.Rows[rIdx];
-                int ry = bodyY + item.TopY - this.ScrollY;
+                int itemH = this.GetDisplayHeight(di);
+                int ry = bodyY + this.GetDisplayTopY(di) - this.ScrollY;
 
-                if (row.Selected) { ctx.FillRect(x + 1, ry, gutterW - 1, item.Height, theme.RowSelected); }
-                else if (di == this.HoverDisplayRow) { ctx.FillRect(x + 1, ry, gutterW - 1, item.Height, theme.RowHover); }
-                else if (this.Striped && (di % 2 == 1)) { ctx.FillRect(x + 1, ry, gutterW - 1, item.Height, theme.Bg); }
+                if (row.Selected) { ctx.FillRect(x + 1, ry, gutterW - 1, itemH, theme.RowSelected); }
+                else if (di == this.HoverDisplayRow) { ctx.FillRect(x + 1, ry, gutterW - 1, itemH, theme.RowHover); }
+                else if (this.Striped && (di % 2 == 1)) { ctx.FillRect(x + 1, ry, gutterW - 1, itemH, theme.Bg); }
 
                 if (this.ShowRowCheckbox) {
                     int bx = x + (checkW - boxSz) / 2;
-                    int by = ry + (item.Height - boxSz) / 2;
+                    int by = ry + (itemH - boxSz) / 2;
                     ctx.FillRoundRect(bx, by, boxSz, boxSz, this.S(3, s), row.Selected ? theme.Accent : theme.Surface);
                     ctx.BorderRoundRect(bx, by, boxSz, boxSz, this.S(3, s), row.Selected ? theme.Accent : ctrlBorder);
                     if (row.Selected) {
@@ -357,10 +367,10 @@ public partial class DataGridWidget {
                 }
                 if (this.ShowRowNumbers) {
                     int rowNum = this.Model.PageSize > 0 ? (this.Model.PageIndex * this.Model.PageSize + di + 1) : (di + 1);
-                    ctx.DrawText(x + checkW + this.S(4, s), ry + this.S(6, s), rowNumW - this.S(8, s), item.Height - this.S(10, s), rowNum.ToString(), theme.Muted, fsSmall, false, true);
+                    ctx.DrawText(x + checkW + this.S(4, s), ry + this.S(6, s), rowNumW - this.S(8, s), itemH - this.S(10, s), rowNum.ToString(), theme.Muted, fsSmall, false, true);
                 }
                 if (this.ShowGridLines) {
-                    ctx.DrawLine(x, ry + item.Height, x + gutterW, ry + item.Height, 1, gridLine);
+                    ctx.DrawLine(x, ry + itemH, x + gutterW, ry + itemH, 1, gridLine);
                 }
             }
             ctx.ResetClip();
@@ -508,7 +518,7 @@ public partial class DataGridWidget {
 
     private void PaintColumnBand(PaintContext ctx, Theme theme, List<GridColumn> cols, PinMode band,
                                  int startX, int y, int hdrH, int filterH, int bodyY, int bodyH, int sumH,
-                                 int fs, int fsSmall, int s, int firstRow, int lastRow, int maxX,
+                                 int fs, int fsSmall, int s, int firstRow, int lastRow, int clipMinX, int maxX,
                                  Dictionary<string, ColumnExtents>? extents) {
         int cx = startX;
         int padX = this.S(10, s);
@@ -518,7 +528,10 @@ public partial class DataGridWidget {
             GridColumn col = cols[ci];
             if (col.Pinned != band) { continue; }
             int cw = this.S(col.Width, s);
-            if (cx + cw < startX - this.S(240, s) || cx > maxX + this.S(40, s)) {
+            int colClipL = cx > clipMinX ? cx : clipMinX;
+            int colClipR = (cx + cw) < maxX ? (cx + cw) : maxX;
+            int colClipW = colClipR - colClipL;
+            if (colClipW <= 0) {
                 cx = cx + cw;
                 continue;
             }
@@ -526,10 +539,10 @@ public partial class DataGridWidget {
             bool centered = col.Align == ColumnAlign.Center;
             bool rightAligned = col.Align == ColumnAlign.Right;
 
-            // 表头独立底色/悬停高亮/冻结列顶条/前景色/徽章/对齐/换行 + 多列排序优先级序号(▲1/▼2) + 右侧值筛选漏斗 + 列宽拖拽高亮线（按列严格裁剪）
+            // 表头独立底色/悬停高亮/冻结列顶条/前景色/徽章/对齐/换行 + 多列排序优先级序号(▲1/▼2) + 右侧值筛选漏斗 + 列宽拖拽高亮线（按列与分区边界交集严格裁剪）
             int colHdrTotalH = hdrH + filterH;
-            if (colHdrTotalH > 0 && cw > 0) {
-                ctx.SetClip(cx, y, cw, colHdrTotalH);
+            if (colHdrTotalH > 0 && colClipW > 0) {
+                ctx.SetClip(colClipL, y, colClipW, colHdrTotalH);
             bool isHdrHover = this.hoverHeaderColKey == col.Key;
             if (col.HeaderBg != 0) {
                 ctx.FillRect(cx + 1, y + 1, cw - 2, hdrH - 2, col.HeaderBg);
@@ -629,23 +642,23 @@ public partial class DataGridWidget {
                 ctx.ResetClip();
             }
 
-            // 视口内数据单元格（严格裁剪在 [cx..cx+cw, bodyY..bodyY+bodyH] 内，防止垂直滚过表头/汇总行及水平溢出邻列）
-            if (bodyH > 0 && cw > 0) {
-                ctx.SetClip(cx, bodyY, cw, bodyH);
+            // 视口内数据单元格（严格裁剪在列与分区边界交集 [colClipL..colClipR, bodyY..bodyY+bodyH] 内，防止穿透冻结列）
+            if (bodyH > 0 && colClipW > 0) {
+                ctx.SetClip(colClipL, bodyY, colClipW, bodyH);
                 for (int di = firstRow; di < lastRow; di = di + 1) {
-                DisplayRowItem item = this.displayItems[di];
-                if (item.Kind != 0) { continue; }
-                int rIdx = item.RowIndex;
+                if (this.GetDisplayKind(di) != 0) { continue; }
+                int rIdx = this.GetDisplayRowIndex(di);
                 if (rIdx < 0 || rIdx >= this.Model.Rows.Count) { continue; }
                 GridRow row = this.Model.Rows[rIdx];
-                int ry = bodyY + item.TopY - this.ScrollY;
+                int itemH = this.GetDisplayHeight(di);
+                int ry = bodyY + this.GetDisplayTopY(di) - this.ScrollY;
 
-                CellSpan? sp = this.Model.FindSpanAt(di, ci);
+                CellSpan? sp = this.Model.Spans.Count > 0 ? this.Model.FindSpanAt(di, ci) : null;
                 int cellW = cw;
-                int cellH = item.Height;
+                int cellH = itemH;
                 if (sp != null) {
                     if (sp.Row != di || sp.Col != ci) { continue; }
-                    cellH = item.Height * sp.RowSpan;
+                    cellH = itemH * sp.RowSpan;
                 }
 
                 CellVisualStyle? cf = extents != null ? GridFormatting.EvaluateCell(this.Model, rIdx, col, extents) : null;
@@ -780,11 +793,11 @@ public partial class DataGridWidget {
             }
 
             // 独立汇总行（与状态栏完全分离，按列严格裁剪零重叠）
-            if (sumH > 0 && col.SummaryAgg != AggKind.None && cw > 0) {
+            if (sumH > 0 && col.SummaryAgg != AggKind.None && colClipW > 0) {
                 double agg = this.cachedSummaries.ContainsKey(col.Key) ? this.cachedSummaries[col.Key] : this.Model.ComputeColumnSummary(col);
                 string sVal = GridRow.FormatSummary(agg, col);
                 int fy = bodyY + bodyH;
-                ctx.SetClip(cx, fy, cw, sumH);
+                ctx.SetClip(colClipL, fy, colClipW, sumH);
                 int sumAvailW = cw - padX * 2;
                 int sumX = cx + padX;
                 if (rightAligned && sumAvailW > 0) {
@@ -794,7 +807,7 @@ public partial class DataGridWidget {
                 ctx.DrawText(sumX, fy + this.S(6, s), cx + cw - padX - sumX, sumH - this.S(10, s), sVal, theme.Accent, fs, true, centered);
                 ctx.ResetClip();
             }
-            if (this.ShowGridLines && cw > 0) {
+            if (this.ShowGridLines && cw > 0 && cx + cw - 1 >= clipMinX && cx + cw - 1 < maxX) {
                 ctx.DrawLine(cx + cw - 1, y, cx + cw - 1, bodyY + bodyH + sumH, 1, gridLine);
             }
             cx = cx + cw;

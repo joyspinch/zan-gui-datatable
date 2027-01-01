@@ -28,67 +28,78 @@ public static class GridQueryEngine {
             colMap[cols[i].Key] = cols[i];
         }
 
-        // 记录折叠父节点集合以隐藏其子孙行
-        Dictionary<string, bool> collapsedIds = new Dictionary<string, bool>();
-        Dictionary<string, string> parentOf = new Dictionary<string, string>();
-        for (int i = 0; i < rows.Count; i = i + 1) {
-            GridRow r = rows[i];
-            if (r.Id != "") {
-                if (!r.Expanded) { collapsedIds[r.Id] = true; }
-                if (r.ParentId != "") { parentOf[r.Id] = r.ParentId; }
-            }
-        }
-
+        bool checkTree = model == null || model.TreeMode;
         string qLow = quickSearch != null ? quickSearch.Trim().ToLower() : "";
         bool hasRich = model != null && model.RichColumnFilters.Count > 0;
-        int today = hasRich ? ColumnFilter.TodayDays() : 0;
-        bool needCfExtents = false;
-        if (hasRich && model != null) {
-            foreach (string rk in model.RichColumnFilters) {
-                if (model.RichColumnFilters[rk].CfMatchOnly) { needCfExtents = true; break; }
-            }
-        }
-        Dictionary<string, ColumnExtents>? cfExtents = (needCfExtents && model != null) ? GridFormatting.ComputeExtents(model) : null;
 
+        // 零筛选无树形快速路径：避免 10 万行下构造父子字典与逐行判断
         List<int> matched = new List<int>();
-        for (int i = 0; i < rows.Count; i = i + 1) {
-            GridRow r = rows[i];
-            if (GridQueryEngine.IsHiddenByTreeParent(r, collapsedIds, parentOf)) { continue; }
-            if (filterRoot != null && !filterRoot.EvaluateWithModel(model, i, r, colMap)) { continue; }
-            bool slicerOk = true;
-            for (int si = 0; si < slicers.Count; si = si + 1) {
-                if (!slicers[si].MatchesWithModel(model, i, r, colMap)) { slicerOk = false; break; }
+        if (!checkTree && filterRoot == null && slicers.Count == 0 && !hasRich && qLow == "") {
+            for (int i = 0; i < rows.Count; i = i + 1) {
+                matched.Add(i);
             }
-            if (!slicerOk) { continue; }
-            if (hasRich && model != null) {
-                bool richOk = true;
-                foreach (string rk in model.RichColumnFilters) {
-                    ColumnFilter rf = model.RichColumnFilters[rk];
-                    if (!rf.IsActive()) { continue; }
-                    if (!colMap.ContainsKey(rk)) { continue; }
-                    GridColumn rCol = colMap[rk];
-                    string cv = GridQueryEngine.ResolveValue(model, i, r, colMap, rk);
-                    if (!rf.MatchesCell(rCol, cv, today)) { richOk = false; break; }
-                    if (rf.CfMatchOnly && cfExtents != null) {
-                        CellVisualStyle? vs = GridFormatting.EvaluateCell(model, i, rCol, cfExtents);
-                        if (vs == null || (!vs.HasBg && !vs.HasFg && !vs.HasDataBar && !vs.HasDot && !vs.Bold)) {
-                            richOk = false;
-                            break;
-                        }
+        } else {
+            // 记录折叠父节点集合以隐藏其子孙行
+            Dictionary<string, bool> collapsedIds = new Dictionary<string, bool>();
+            Dictionary<string, string> parentOf = new Dictionary<string, string>();
+            if (checkTree) {
+                for (int i = 0; i < rows.Count; i = i + 1) {
+                    GridRow r = rows[i];
+                    if (r.Id != "") {
+                        if (!r.Expanded) { collapsedIds[r.Id] = true; }
+                        if (r.ParentId != "") { parentOf[r.Id] = r.ParentId; }
                     }
                 }
-                if (!richOk) { continue; }
             }
-            if (qLow != "") {
-                bool hit = false;
-                for (int ci = 0; ci < cols.Count; ci = ci + 1) {
-                    if (!cols[ci].Visible) { continue; }
-                    string cv = GridQueryEngine.ResolveValue(model, i, r, colMap, cols[ci].Key);
-                    if (cv.ToLower().Contains(qLow)) { hit = true; break; }
+
+            int today = hasRich ? ColumnFilter.TodayDays() : 0;
+            bool needCfExtents = false;
+            if (hasRich && model != null) {
+                foreach (string rk in model.RichColumnFilters) {
+                    if (model.RichColumnFilters[rk].CfMatchOnly) { needCfExtents = true; break; }
                 }
-                if (!hit) { continue; }
             }
-            matched.Add(i);
+            Dictionary<string, ColumnExtents>? cfExtents = (needCfExtents && model != null) ? GridFormatting.ComputeExtents(model) : null;
+
+            for (int i = 0; i < rows.Count; i = i + 1) {
+                GridRow r = rows[i];
+                if (checkTree && GridQueryEngine.IsHiddenByTreeParent(r, collapsedIds, parentOf)) { continue; }
+                if (filterRoot != null && !filterRoot.EvaluateWithModel(model, i, r, colMap)) { continue; }
+                bool slicerOk = true;
+                for (int si = 0; si < slicers.Count; si = si + 1) {
+                    if (!slicers[si].MatchesWithModel(model, i, r, colMap)) { slicerOk = false; break; }
+                }
+                if (!slicerOk) { continue; }
+                if (hasRich && model != null) {
+                    bool richOk = true;
+                    foreach (string rk in model.RichColumnFilters) {
+                        ColumnFilter rf = model.RichColumnFilters[rk];
+                        if (!rf.IsActive()) { continue; }
+                        if (!colMap.ContainsKey(rk)) { continue; }
+                        GridColumn rCol = colMap[rk];
+                        string cv = GridQueryEngine.ResolveValue(model, i, r, colMap, rk);
+                        if (!rf.MatchesCell(rCol, cv, today)) { richOk = false; break; }
+                        if (rf.CfMatchOnly && cfExtents != null) {
+                            CellVisualStyle? vs = GridFormatting.EvaluateCell(model, i, rCol, cfExtents);
+                            if (vs == null || (!vs.HasBg && !vs.HasFg && !vs.HasDataBar && !vs.HasDot && !vs.Bold)) {
+                                richOk = false;
+                                break;
+                            }
+                        }
+                    }
+                    if (!richOk) { continue; }
+                }
+                if (qLow != "") {
+                    bool hit = false;
+                    for (int ci = 0; ci < cols.Count; ci = ci + 1) {
+                        if (!cols[ci].Visible) { continue; }
+                        string cv = GridQueryEngine.ResolveValue(model, i, r, colMap, cols[ci].Key);
+                        if (cv.ToLower().Contains(qLow)) { hit = true; break; }
+                    }
+                    if (!hit) { continue; }
+                }
+                matched.Add(i);
+            }
         }
 
         // 阶段 6: 集合级 Top-N / 后-N / 百分比 / 高于均值 / 低于均值
@@ -101,13 +112,9 @@ public static class GridQueryEngine {
             }
         }
 
-        // 多列稳定归并排序
+        // 多列稳定归并排序（预提取首列排序键，避免 O(N log N) 次重复求值与字符串解析）
         if (sorts.Count > 0 && matched.Count > 1) {
-            int[] arr = new int[matched.Count];
-            int[] tmp = new int[matched.Count];
-            for (int i = 0; i < matched.Count; i = i + 1) { arr[i] = matched[i]; }
-            GridQueryEngine.MergeSort(arr, tmp, 0, arr.Length - 1, model, rows, colMap, sorts);
-            for (int i = 0; i < arr.Length; i = i + 1) { matched[i] = arr[i]; }
+            GridQueryEngine.SortMatchedIndices(matched, model, rows, colMap, sorts);
         }
 
         totalMatched = matched.Count;
@@ -122,6 +129,123 @@ public static class GridQueryEngine {
             return paged;
         }
         return matched;
+    }
+
+    private static void SortMatchedIndices(List<int> matched, GridModel? model, List<GridRow> rows, Dictionary<string, GridColumn> colMap, List<SortSpec> sorts) {
+        int primaryIdx = -1;
+        for (int i = 0; i < sorts.Count; i = i + 1) {
+            if (sorts[i].Dir != SortDir.None) { primaryIdx = i; break; }
+        }
+        if (primaryIdx < 0) { return; }
+
+        int n = matched.Count;
+        int[] origRows = new int[n];
+        int[] order = new int[n];
+        int[] tmp = new int[n];
+        double[] pNum = new double[n];
+        bool[] pIsNum = new bool[n];
+        string[] pStr = new string[n];
+
+        SortSpec sp0 = sorts[primaryIdx];
+        bool desc0 = sp0.Dir == SortDir.Desc;
+        bool hasSecondary = false;
+        for (int i = primaryIdx + 1; i < sorts.Count; i = i + 1) {
+            if (sorts[i].Dir != SortDir.None) { hasSecondary = true; break; }
+        }
+
+        bool allNum = true;
+        GridColumn? pCol = colMap.ContainsKey(sp0.ColumnKey) ? colMap[sp0.ColumnKey] : null;
+        for (int i = 0; i < n; i = i + 1) {
+            int rIdx = matched[i];
+            origRows[i] = rIdx;
+            order[i] = i;
+            string s = (model != null && pCol != null)
+                ? model.EvaluateCell(rIdx, pCol)
+                : (pCol != null ? rows[rIdx].Resolve(pCol) : rows[rIdx].Get(sp0.ColumnKey));
+            double dv;
+            if (GridRow.TryParseDouble(s, out dv)) {
+                pNum[i] = dv;
+                pIsNum[i] = true;
+                pStr[i] = "";
+            } else {
+                pNum[i] = 0.0;
+                pIsNum[i] = false;
+                pStr[i] = s;
+                allNum = false;
+            }
+        }
+
+        if (allNum && !hasSecondary) {
+            GridQueryEngine.MergeSortNumeric(order, tmp, pNum, 0, n - 1, desc0);
+        } else {
+            GridQueryEngine.MergeSortPrekeyed(order, tmp, pNum, pIsNum, pStr, desc0, hasSecondary, primaryIdx + 1,
+                origRows, model, rows, colMap, sorts, 0, n - 1);
+        }
+
+        for (int i = 0; i < n; i = i + 1) {
+            matched[i] = origRows[order[i]];
+        }
+    }
+
+    private static void MergeSortNumeric(int[] order, int[] tmp, double[] keys, int lo, int hi, bool desc) {
+        if (lo >= hi) { return; }
+        int mid = lo + (hi - lo) / 2;
+        GridQueryEngine.MergeSortNumeric(order, tmp, keys, lo, mid, desc);
+        GridQueryEngine.MergeSortNumeric(order, tmp, keys, mid + 1, hi, desc);
+        int i = lo; int j = mid + 1; int k = lo;
+        if (desc) {
+            while (i <= mid && j <= hi) {
+                if (keys[order[i]] >= keys[order[j]]) { tmp[k] = order[i]; i = i + 1; }
+                else { tmp[k] = order[j]; j = j + 1; }
+                k = k + 1;
+            }
+        } else {
+            while (i <= mid && j <= hi) {
+                if (keys[order[i]] <= keys[order[j]]) { tmp[k] = order[i]; i = i + 1; }
+                else { tmp[k] = order[j]; j = j + 1; }
+                k = k + 1;
+            }
+        }
+        while (i <= mid) { tmp[k] = order[i]; i = i + 1; k = k + 1; }
+        while (j <= hi) { tmp[k] = order[j]; j = j + 1; k = k + 1; }
+        for (int p = lo; p <= hi; p = p + 1) { order[p] = tmp[p]; }
+    }
+
+    private static void MergeSortPrekeyed(int[] order, int[] tmp, double[] pNum, bool[] pIsNum, string[] pStr,
+                                          bool desc0, bool hasSecondary, int secStart,
+                                          int[] origRows, GridModel? model, List<GridRow> rows,
+                                          Dictionary<string, GridColumn> colMap, List<SortSpec> sorts,
+                                          int lo, int hi) {
+        if (lo >= hi) { return; }
+        int mid = lo + (hi - lo) / 2;
+        GridQueryEngine.MergeSortPrekeyed(order, tmp, pNum, pIsNum, pStr, desc0, hasSecondary, secStart, origRows, model, rows, colMap, sorts, lo, mid);
+        GridQueryEngine.MergeSortPrekeyed(order, tmp, pNum, pIsNum, pStr, desc0, hasSecondary, secStart, origRows, model, rows, colMap, sorts, mid + 1, hi);
+        int i = lo; int j = mid + 1; int k = lo;
+        while (i <= mid && j <= hi) {
+            int oa = order[i];
+            int ob = order[j];
+            int cmp = 0;
+            if (pIsNum[oa] && pIsNum[ob]) {
+                cmp = pNum[oa] < pNum[ob] ? -1 : (pNum[oa] > pNum[ob] ? 1 : 0);
+            } else {
+                string sa = pIsNum[oa] ? pNum[oa].ToString() : pStr[oa];
+                string sb = pIsNum[ob] ? pNum[ob].ToString() : pStr[ob];
+                cmp = sa.CompareTo(sb);
+            }
+            if (cmp != 0) {
+                if (desc0) { cmp = -cmp; }
+            } else if (hasSecondary) {
+                int ra = origRows[oa];
+                int rb = origRows[ob];
+                cmp = GridQueryEngine.CompareRowsFrom(model, ra, rb, rows[ra], rows[rb], colMap, sorts, secStart);
+            }
+            if (cmp <= 0) { tmp[k] = oa; i = i + 1; }
+            else { tmp[k] = ob; j = j + 1; }
+            k = k + 1;
+        }
+        while (i <= mid) { tmp[k] = order[i]; i = i + 1; k = k + 1; }
+        while (j <= hi) { tmp[k] = order[j]; j = j + 1; k = k + 1; }
+        for (int p = lo; p <= hi; p = p + 1) { order[p] = tmp[p]; }
     }
 
     private static List<int> ApplyTopNFilter(GridModel model, List<GridRow> rows, Dictionary<string, GridColumn> colMap,
@@ -202,8 +326,8 @@ public static class GridQueryEngine {
         return false;
     }
 
-    private static int CompareRows(GridModel? model, int idxA, int idxB, GridRow a, GridRow b, Dictionary<string, GridColumn> colMap, List<SortSpec> sorts) {
-        for (int i = 0; i < sorts.Count; i = i + 1) {
+    private static int CompareRowsFrom(GridModel? model, int idxA, int idxB, GridRow a, GridRow b, Dictionary<string, GridColumn> colMap, List<SortSpec> sorts, int startIdx) {
+        for (int i = startIdx; i < sorts.Count; i = i + 1) {
             SortSpec sp = sorts[i];
             if (sp.Dir == SortDir.None) { continue; }
             string sa = GridQueryEngine.ResolveValue(model, idxA, a, colMap, sp.ColumnKey);
@@ -220,24 +344,5 @@ public static class GridQueryEngine {
             }
         }
         return 0;
-    }
-
-    private static void MergeSort(int[] arr, int[] tmp, int lo, int hi, GridModel? model, List<GridRow> rows, Dictionary<string, GridColumn> colMap, List<SortSpec> sorts) {
-        if (lo >= hi) { return; }
-        int mid = lo + (hi - lo) / 2;
-        GridQueryEngine.MergeSort(arr, tmp, lo, mid, model, rows, colMap, sorts);
-        GridQueryEngine.MergeSort(arr, tmp, mid + 1, hi, model, rows, colMap, sorts);
-        int i = lo; int j = mid + 1; int k = lo;
-        while (i <= mid && j <= hi) {
-            if (GridQueryEngine.CompareRows(model, arr[i], arr[j], rows[arr[i]], rows[arr[j]], colMap, sorts) <= 0) {
-                tmp[k] = arr[i]; i = i + 1;
-            } else {
-                tmp[k] = arr[j]; j = j + 1;
-            }
-            k = k + 1;
-        }
-        while (i <= mid) { tmp[k] = arr[i]; i = i + 1; k = k + 1; }
-        while (j <= hi) { tmp[k] = arr[j]; j = j + 1; k = k + 1; }
-        for (int p = lo; p <= hi; p = p + 1) { arr[p] = tmp[p]; }
     }
 }

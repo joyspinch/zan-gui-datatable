@@ -8,4 +8,5 @@ public class ColumnExtents {
     public double Avg = 0.0;
     public int Count = 0;
     public List<double> SortedDesc = new List<double>();
+    public List<double> BottomAsc = new List<double>();
 }

@@ -58,7 +58,7 @@ public partial class DataGridWidget : CustomWidget {
     public Func<string, ImageData?>? ImageResolver = null;
 
     private void NotifySelectionChanged() {
-        this.cachedStatsVersion = -1;
+        this.cachedSelDirty = true;
         Action? cb = this.OnSelectionChanged;
         if (cb != null) { cb(); }
     }
@@ -91,6 +91,9 @@ public partial class DataGridWidget : CustomWidget {
     private bool isSelectingRange = false;
     private int selAnchorVisRow = -1;
     private int selAnchorColIdx = -1;
+    private int rowSelAnchor = -1;
+    private bool rowSelDragAdditive = false;
+    private int rowSelDragLastRow = -1;
 
     private bool isDraggingFill = false;
     private CellRange fillSource = new CellRange();
@@ -116,14 +119,24 @@ public partial class DataGridWidget : CustomWidget {
     private int ctxHoverIdx = -1;
 
     private List<DisplayRowItem> displayItems = new List<DisplayRowItem>();
+    private bool flatVirtualMode = false;
+    private bool identityVisibleMap = false;
+    private int flatRowCount = 0;
+    private int flatRowH = 32;
     private int totalContentHeight = 0;
     private int lastViewportW = 640;
     private int lastViewportH = 420;
     private int lastScale = 100;
+    private GridModel? cachedModelRef = null;
     private int cachedModelVersion = -1;
     private int cachedRowH = -1;
     private int cachedDetH = -1;
+    private GridModel? cachedStatsModelRef = null;
     private int cachedStatsVersion = -1;
+    private bool cachedSelDirty = true;
+    private int cachedSelCount = 0;
+    private bool cachedAllVisSel = false;
+    private int[] rowToVisMap = new int[0];
     private Dictionary<string, ColumnExtents>? cachedExtents = null;
     private Dictionary<string, double> cachedSummaries = new Dictionary<string, double>();
 
@@ -140,6 +153,7 @@ public partial class DataGridWidget : CustomWidget {
     private void InitWidget() {
         this.WantsHover = true;
         this.WantsWheel = true;
+        this.WantsTouchScroll = true;
         this.WantsTab = true;
         this.Focusable = true;
     }
@@ -168,7 +182,52 @@ public partial class DataGridWidget : CustomWidget {
     }
 
     private int ScrollbarWidthPx(int scale) {
-        return this.S(10, scale);
+        return this.S(Zan.Gui.Native.PlatformHost.IsMobile() ? 12 : 10, scale);
+    }
+
+    private int VScrollbarHitWidthPx(int scale) {
+        int sbW = this.ScrollbarWidthPx(scale);
+        int hit = this.S(Zan.Gui.Native.PlatformHost.IsMobile() ? 28 : 14, scale);
+        return hit > sbW ? hit : sbW;
+    }
+
+    private int HScrollbarHitHeightPx(int scale) {
+        return this.S(Zan.Gui.Native.PlatformHost.IsMobile() ? 24 : 12, scale);
+    }
+
+    public override void CollectDirectDragRects(int widthPx, int heightPx, int scale, List<int> rects) {
+        if (widthPx <= 16 || heightPx <= 16) { return; }
+        int s = scale > 0 ? scale : 100;
+        int totalHdrH = this.EffectiveHeaderHeight(s);
+        int ftrH = this.TotalFooterHeightPx(s);
+        int bodyH = heightPx - totalHdrH - ftrH;
+        if (bodyH <= 16) { return; }
+        this.RebuildDisplayItems(this.S(this.RowHeight, s), this.S(this.DetailHeight, s));
+        int sbW = this.ScrollbarWidthPx(s);
+        int vHitW = this.VScrollbarHitWidthPx(s);
+        if (this.totalContentHeight > bodyH) {
+            int vx = widthPx - vHitW;
+            if (vx < 0) { vx = 0; }
+            rects.Add(vx);
+            rects.Add(totalHdrH);
+            rects.Add(widthPx - vx);
+            rects.Add(bodyH);
+        }
+        int gutterW = this.GutterWidthPx(s);
+        int leftW; int centerW; int rightW;
+        this.GetOrderedColumns(s, out leftW, out centerW, out rightW);
+        int viewCenterW = widthPx - sbW - gutterW - leftW - rightW;
+        int hHitH = this.HScrollbarHitHeightPx(s);
+        if (centerW > viewCenterW && viewCenterW > 32 && bodyH > hHitH) {
+            int hx = gutterW + leftW;
+            int hw = widthPx - vHitW - rightW - hx;
+            if (hw > 16) {
+                rects.Add(hx);
+                rects.Add(totalHdrH + bodyH - hHitH);
+                rects.Add(hw);
+                rects.Add(hHitH);
+            }
+        }
     }
 
     private int BandHeightPx(int scale) {
@@ -202,14 +261,35 @@ public partial class DataGridWidget : CustomWidget {
         return false;
     }
 
+    internal int DisplayItemCount() {
+        return this.flatVirtualMode ? this.flatRowCount : this.displayItems.Count;
+    }
+
+    internal int GetDisplayKind(int di) {
+        return this.flatVirtualMode ? 0 : this.displayItems[di].Kind;
+    }
+
+    internal int GetDisplayRowIndex(int di) {
+        return this.flatVirtualMode ? this.Model.VisibleIndices[di] : this.displayItems[di].RowIndex;
+    }
+
+    internal int GetDisplayTopY(int di) {
+        return this.flatVirtualMode ? (di * this.flatRowH) : this.displayItems[di].TopY;
+    }
+
+    internal int GetDisplayHeight(int di) {
+        return this.flatVirtualMode ? this.flatRowH : this.displayItems[di].Height;
+    }
+
     public void ScrollToRow(int visibleRowIdx) {
         int s = this.lastScale > 0 ? this.lastScale : 100;
         int rowH = this.S(this.RowHeight, s);
         int detH = this.S(this.DetailHeight, s);
         this.RebuildDisplayItems(rowH, detH);
+        int totalDisp = this.DisplayItemCount();
         int target = visibleRowIdx;
         if (target < 0) { target = 0; }
-        if (target >= this.displayItems.Count) { target = this.displayItems.Count - 1; }
+        if (target >= totalDisp) { target = totalDisp - 1; }
         if (target < 0) { this.ScrollY = 0; return; }
         int hdrH = this.EffectiveHeaderHeight(s);
         int ftrH = this.TotalFooterHeightPx(s);
@@ -217,19 +297,45 @@ public partial class DataGridWidget : CustomWidget {
         if (bodyH < 1) { bodyH = 1; }
         int maxScrollY = this.totalContentHeight - bodyH;
         if (maxScrollY < 0) { maxScrollY = 0; }
-        int y = this.displayItems[target].TopY;
+        int y = this.GetDisplayTopY(target);
         if (y > maxScrollY) { y = maxScrollY; }
         if (y < 0) { y = 0; }
         this.ScrollY = y;
     }
 
     private void RebuildDisplayItems(int rowH, int detailH) {
-        if (this.cachedModelVersion == this.Model.Version && this.cachedRowH == rowH && this.cachedDetH == detailH) {
+        if (this.cachedModelRef == this.Model && this.cachedModelVersion == this.Model.Version && this.cachedRowH == rowH && this.cachedDetH == detailH) {
             return;
         }
+        this.cachedModelRef = this.Model;
         this.cachedModelVersion = this.Model.Version;
         this.cachedRowH = rowH;
         this.cachedDetH = detailH;
+        this.cachedSelDirty = true;
+        int totalRows = this.Model.Rows.Count;
+        if (this.Model.IsIdentityVisible) {
+            this.identityVisibleMap = true;
+        } else {
+            this.identityVisibleMap = false;
+            if (this.rowToVisMap.Length != totalRows) {
+                this.rowToVisMap = new int[totalRows];
+            }
+            for (int ri = 0; ri < totalRows; ri = ri + 1) { this.rowToVisMap[ri] = -1; }
+            for (int vi = 0; vi < this.Model.VisibleIndices.Count; vi = vi + 1) {
+                int rIdx = this.Model.VisibleIndices[vi];
+                if (rIdx >= 0 && rIdx < totalRows) { this.rowToVisMap[rIdx] = vi; }
+            }
+        }
+        // 零分配平面虚拟模式：无分组且无展开详情面板时，完全免除百万级 DisplayRowItem 堆分配
+        if ((this.Model.GroupByCol == "" || this.Model.Groups.Count == 0) && this.Model.ExpandedDetailCount == 0) {
+            this.flatVirtualMode = true;
+            this.displayItems.Clear();
+            this.flatRowCount = this.Model.VisibleIndices.Count;
+            this.flatRowH = rowH > 0 ? rowH : 1;
+            this.totalContentHeight = this.flatRowCount * this.flatRowH;
+            return;
+        }
+        this.flatVirtualMode = false;
         this.displayItems.Clear();
         int curY = 0;
         if (this.Model.GroupByCol != "" && this.Model.Groups.Count > 0) {
@@ -272,6 +378,11 @@ public partial class DataGridWidget : CustomWidget {
     }
 
     private int FindDisplayItemAtY(int contentY) {
+        if (this.flatVirtualMode) {
+            if (contentY < 0 || this.flatRowH <= 0) { return -1; }
+            int idx = contentY / this.flatRowH;
+            return idx < this.flatRowCount ? idx : -1;
+        }
         int lo = 0;
         int hi = this.displayItems.Count - 1;
         while (lo <= hi) {
@@ -312,6 +423,14 @@ public partial class DataGridWidget : CustomWidget {
     }
 
     private int FindVisibleRowIndex(int rowIndex) {
+        if (this.cachedModelRef == this.Model && this.cachedModelVersion == this.Model.Version) {
+            if (this.identityVisibleMap) {
+                return (rowIndex >= 0 && rowIndex < this.Model.VisibleIndices.Count) ? rowIndex : -1;
+            }
+            if (rowIndex >= 0 && rowIndex < this.rowToVisMap.Length) {
+                return this.rowToVisMap[rowIndex];
+            }
+        }
         for (int i = 0; i < this.Model.VisibleIndices.Count; i = i + 1) {
             if (this.Model.VisibleIndices[i] == rowIndex) { return i; }
         }
@@ -369,8 +488,23 @@ public partial class DataGridWidget : CustomWidget {
         return null;
     }
 
+    private static int KeyboardTypeForColumn(GridColumn? col) {
+        if (col == null) { return Zan.Gui.Native.SoftKeyboardType.Default; }
+        if (col.Type == ColumnType.Number || col.Type == ColumnType.Currency
+            || col.Type == ColumnType.Percent || col.Type == ColumnType.Progress) {
+            return Zan.Gui.Native.SoftKeyboardType.Decimal;
+        }
+        if (col.Type == ColumnType.Link) {
+            return Zan.Gui.Native.SoftKeyboardType.Url;
+        }
+        return Zan.Gui.Native.SoftKeyboardType.Default;
+    }
+
     public void CommitInlineEdit() {
         this.CommitTypedInlineEdit();
+        if (!this.IsEditing && !this.IsEditingFilter && Zan.Gui.Native.PlatformHost.IsMobile()) {
+            Zan.Gui.Native.PlatformHost.SetSoftKeyboard(false);
+        }
     }
 
     public void CancelInlineEdit() {
@@ -378,6 +512,9 @@ public partial class DataGridWidget : CustomWidget {
         this.EditRowIndex = -1;
         this.EditColKey = "";
         this.EditBuffer = "";
+        if (!this.IsEditingFilter && Zan.Gui.Native.PlatformHost.IsMobile()) {
+            Zan.Gui.Native.PlatformHost.SetSoftKeyboard(false);
+        }
     }
 
     public void CommitFilterEdit() {
@@ -387,6 +524,9 @@ public partial class DataGridWidget : CustomWidget {
         this.IsEditingFilter = false;
         this.EditFilterColKey = "";
         this.EditFilterBuffer = "";
+        if (!this.IsEditing && Zan.Gui.Native.PlatformHost.IsMobile()) {
+            Zan.Gui.Native.PlatformHost.SetSoftKeyboard(false);
+        }
     }
 
     internal void CloseAllPopups() {
@@ -411,6 +551,8 @@ public partial class DataGridWidget : CustomWidget {
         this.dragColFromIdx = -1;
         this.pendingSortColKey = "";
         this.isSelectingRange = false;
+        this.rowSelDragAdditive = false;
+        this.rowSelDragLastRow = -1;
         this.isDraggingFill = false;
         this.isDraggingVScroll = false;
         this.isDraggingHScroll = false;
@@ -480,9 +622,16 @@ public partial class DataGridWidget : CustomWidget {
             this.RebuildDisplayItems(rowH, detH);
             int bodyH = heightPx - totalHdrH - ftrH;
             int maxScrollY = this.totalContentHeight - bodyH;
-            if (bodyH > 0 && maxScrollY > 0) {
+            if (bodyH > 16 && maxScrollY > 0) {
+                int thumbH = (int)((long)bodyH * (long)bodyH / (long)this.totalContentHeight);
+                int minThumb = this.S(24, s);
+                if (thumbH < minThumb) { thumbH = minThumb; }
+                if (thumbH > bodyH) { thumbH = bodyH; }
+                int trackRange = bodyH - thumbH;
                 int dy = localY - this.vScrollDragStartY;
-                int nextY = this.vScrollDragStartScrollY + (int)((long)dy * (long)this.totalContentHeight / (long)bodyH);
+                int nextY = trackRange > 0
+                    ? (this.vScrollDragStartScrollY + (int)((long)dy * (long)maxScrollY / (long)trackRange))
+                    : this.vScrollDragStartScrollY;
                 if (nextY < 0) { nextY = 0; }
                 if (nextY > maxScrollY) { nextY = maxScrollY; }
                 this.ScrollY = nextY;
@@ -497,9 +646,16 @@ public partial class DataGridWidget : CustomWidget {
             this.GetOrderedColumns(s, out leftW, out centerW, out rightW);
             int viewCenterW = widthPx - sbW - gutterW - leftW - rightW;
             int maxScrollX = centerW - viewCenterW;
-            if (viewCenterW > 0 && maxScrollX > 0) {
+            if (viewCenterW > 32 && maxScrollX > 0) {
+                int thumbW = (int)((long)viewCenterW * (long)viewCenterW / (long)centerW);
+                int minThumbW = this.S(28, s);
+                if (thumbW < minThumbW) { thumbW = minThumbW; }
+                if (thumbW > viewCenterW) { thumbW = viewCenterW; }
+                int trackW = viewCenterW - thumbW;
                 int dx = localX - this.hScrollDragStartX;
-                int nextX = this.hScrollDragStartScrollX + (int)((long)dx * (long)centerW / (long)viewCenterW);
+                int nextX = trackW > 0
+                    ? (this.hScrollDragStartScrollX + (int)((long)dx * (long)maxScrollX / (long)trackW))
+                    : this.hScrollDragStartScrollX;
                 if (nextX < 0) { nextX = 0; }
                 if (nextX > maxScrollX) { nextX = maxScrollX; }
                 this.ScrollX = nextX;
@@ -521,8 +677,8 @@ public partial class DataGridWidget : CustomWidget {
         if (this.isDraggingFill && dragging && localY > totalHdrH) {
             this.RebuildDisplayItems(rowH, detH);
             int di = this.FindDisplayItemAtY(localY - totalHdrH + this.ScrollY);
-            if (di >= 0 && di < this.displayItems.Count && this.displayItems[di].Kind == 0) {
-                int vr = this.FindVisibleRowIndex(this.displayItems[di].RowIndex);
+            if (di >= 0 && di < this.DisplayItemCount() && this.GetDisplayKind(di) == 0) {
+                int vr = this.FindVisibleRowIndex(this.GetDisplayRowIndex(di));
                 int colX; bool onEdge;
                 GridColumn? col = this.HitTestColumn(localX, widthPx, s, out colX, out onEdge);
                 int ci = col != null ? this.FindModelColumnIndex(col.Key) : this.fillSource.MaxCol();
@@ -535,16 +691,39 @@ public partial class DataGridWidget : CustomWidget {
             }
             return;
         }
-        if (this.isSelectingRange && dragging && localY > totalHdrH) {
+        if (this.isSelectingRange && dragging) {
             this.RebuildDisplayItems(rowH, detH);
-            int di = this.FindDisplayItemAtY(localY - totalHdrH + this.ScrollY);
-            if (di >= 0 && di < this.displayItems.Count && this.displayItems[di].Kind == 0) {
-                int vr = this.FindVisibleRowIndex(this.displayItems[di].RowIndex);
+            int bodyBottom = heightPx - ftrH;
+            int maxScrollY = this.totalContentHeight - (bodyBottom - totalHdrH);
+            if (maxScrollY < 0) { maxScrollY = 0; }
+            int clampedY = localY;
+            if (localY < totalHdrH) {
+                this.ScrollY = this.ScrollY - rowH;
+                if (this.ScrollY < 0) { this.ScrollY = 0; }
+                clampedY = totalHdrH + 1;
+            } else if (bodyBottom > totalHdrH && localY >= bodyBottom) {
+                this.ScrollY = this.ScrollY + rowH;
+                if (this.ScrollY > maxScrollY) { this.ScrollY = maxScrollY; }
+                clampedY = bodyBottom - 1;
+            }
+            int di = this.FindDisplayItemAtY(clampedY - totalHdrH + this.ScrollY);
+            if (di >= 0 && di < this.DisplayItemCount() && this.GetDisplayKind(di) == 0) {
+                int dragRow = this.GetDisplayRowIndex(di);
+                int vr = this.FindVisibleRowIndex(dragRow);
                 int colX; bool onEdge;
                 GridColumn? col = this.HitTestColumn(localX, widthPx, s, out colX, out onEdge);
                 int ci = col != null ? this.FindModelColumnIndex(col.Key) : this.selAnchorColIdx;
-                if (vr >= 0 && ci >= 0) {
+                if (vr >= 0 && ci >= 0 && this.selAnchorVisRow >= 0 && this.selAnchorColIdx >= 0) {
                     this.Model.SetCellRange(this.selAnchorVisRow, this.selAnchorColIdx, vr, ci);
+                }
+                if (this.Model.SelectionMode != SelectionMode.CellRange
+                    && this.Model.SelectionMode != SelectionMode.SingleCell
+                    && this.Model.MultiSelect
+                    && this.rowSelAnchor >= 0
+                    && dragRow != this.rowSelDragLastRow) {
+                    this.Model.SelectRowRange(this.rowSelAnchor, dragRow, this.rowSelDragAdditive);
+                    this.rowSelDragLastRow = dragRow;
+                    this.NotifySelectionChanged();
                 }
             }
             return;
@@ -639,6 +818,8 @@ public partial class DataGridWidget : CustomWidget {
             return;
         }
         this.isSelectingRange = false;
+        this.rowSelDragAdditive = false;
+        this.rowSelDragLastRow = -1;
     }
 
     internal bool OverlayBlocksCell(int x, int y, int widthPx) {
@@ -658,8 +839,8 @@ public partial class DataGridWidget : CustomWidget {
         if (localY < header || localY >= heightPx - this.TotalFooterHeightPx(s)) { return false; }
         this.RebuildDisplayItems(this.S(this.RowHeight, s), this.S(this.DetailHeight, s));
         int di = this.FindDisplayItemAtY(localY - header + this.ScrollY);
-        if (di < 0 || di >= this.displayItems.Count || this.displayItems[di].Kind != 0) { return false; }
-        row = this.displayItems[di].RowIndex;
+        if (di < 0 || di >= this.DisplayItemCount() || this.GetDisplayKind(di) != 0) { return false; }
+        row = this.GetDisplayRowIndex(di);
         return col != null;
     }
 
@@ -717,27 +898,54 @@ public partial class DataGridWidget : CustomWidget {
         }
         if (button != 0) { return; }
 
-        // 垂直滚动条点击/拖拽
+        // 垂直滚动条点击跳转/拖拽（移动端自动加宽触控热区）
         int bodyH = heightPx - totalHdrH - ftrH;
-        if (localX >= widthPx - sbW && localY >= totalHdrH && localY < totalHdrH + bodyH) {
+        int vHitW = this.VScrollbarHitWidthPx(s);
+        if (localX >= widthPx - vHitW && localY >= totalHdrH && localY < totalHdrH + bodyH) {
             this.RebuildDisplayItems(rowH, detH);
             int maxScrollY = this.totalContentHeight - bodyH;
-            if (maxScrollY > 0) {
+            if (maxScrollY > 0 && bodyH > 16) {
+                int thumbH = (int)((long)bodyH * (long)bodyH / (long)this.totalContentHeight);
+                int minThumb = this.S(24, s);
+                if (thumbH < minThumb) { thumbH = minThumb; }
+                if (thumbH > bodyH) { thumbH = bodyH; }
+                int trackRange = bodyH - thumbH;
+                int thumbY = totalHdrH + (trackRange > 0 ? (int)((long)trackRange * (long)this.ScrollY / (long)maxScrollY) : 0);
+                if (localY < thumbY || localY > thumbY + thumbH) {
+                    int rel = localY - totalHdrH - thumbH / 2;
+                    if (rel < 0) { rel = 0; }
+                    if (rel > trackRange) { rel = trackRange; }
+                    this.ScrollY = trackRange > 0 ? (int)((long)rel * (long)maxScrollY / (long)trackRange) : 0;
+                }
                 this.isDraggingVScroll = true;
                 this.vScrollDragStartY = localY;
                 this.vScrollDragStartScrollY = this.ScrollY;
+                return;
             }
-            return;
+            if (localX >= widthPx - sbW) { return; }
         }
 
-        // 水平滚动条点击/拖拽（位于数据区底部）
-        int hBarH = this.S(8, s);
-        if (localY >= totalHdrH + bodyH - hBarH && localY < totalHdrH + bodyH && localX < widthPx - sbW) {
+        // 水平滚动条点击跳转/拖拽（位于数据区底部，移动端自动加宽触控热区）
+        int hHitH = this.HScrollbarHitHeightPx(s);
+        if (localY >= totalHdrH + bodyH - hHitH && localY < totalHdrH + bodyH && localX < widthPx - vHitW) {
             int gutterW = this.GutterWidthPx(s);
             int leftW; int centerW; int rightW;
             this.GetOrderedColumns(s, out leftW, out centerW, out rightW);
             int viewCenterW = widthPx - sbW - gutterW - leftW - rightW;
-            if (centerW > viewCenterW && localX >= gutterW + leftW && localX < widthPx - sbW - rightW) {
+            int maxScrollX = centerW - viewCenterW;
+            if (maxScrollX > 0 && viewCenterW > 32 && localX >= gutterW + leftW && localX < widthPx - sbW - rightW) {
+                int thumbW = (int)((long)viewCenterW * (long)viewCenterW / (long)centerW);
+                int minThumbW = this.S(28, s);
+                if (thumbW < minThumbW) { thumbW = minThumbW; }
+                if (thumbW > viewCenterW) { thumbW = viewCenterW; }
+                int trackW = viewCenterW - thumbW;
+                int thumbX = gutterW + leftW + (trackW > 0 ? (int)((long)trackW * (long)this.ScrollX / (long)maxScrollX) : 0);
+                if (localX < thumbX || localX > thumbX + thumbW) {
+                    int rel = localX - (gutterW + leftW) - thumbW / 2;
+                    if (rel < 0) { rel = 0; }
+                    if (rel > trackW) { rel = trackW; }
+                    this.ScrollX = trackW > 0 ? (int)((long)rel * (long)maxScrollX / (long)trackW) : 0;
+                }
                 this.isDraggingHScroll = true;
                 this.hScrollDragStartX = localX;
                 this.hScrollDragStartScrollX = this.ScrollX;
@@ -780,6 +988,7 @@ public partial class DataGridWidget : CustomWidget {
                 this.IsEditingFilter = true;
                 this.EditFilterColKey = col.Key;
                 this.EditFilterBuffer = this.Model.GetColumnFilter(col.Key);
+                if (Zan.Gui.Native.PlatformHost.IsMobile()) { Zan.Gui.Native.PlatformHost.SetSoftKeyboard(true, DataGridWidget.KeyboardTypeForColumn(col)); }
             }
             return;
         }
@@ -817,19 +1026,31 @@ public partial class DataGridWidget : CustomWidget {
 
         this.RebuildDisplayItems(rowH, detH);
         int dispIdx = this.FindDisplayItemAtY(localY - totalHdrH + this.ScrollY);
-        if (dispIdx < 0 || dispIdx >= this.displayItems.Count) { return; }
-        DisplayRowItem item = this.displayItems[dispIdx];
-        if (item.Kind == 1 && item.GroupIndex >= 0 && item.GroupIndex < this.Model.Groups.Count) {
-            this.Model.Groups[item.GroupIndex].Collapsed = !this.Model.Groups[item.GroupIndex].Collapsed;
-            this.Model.Version = this.Model.Version + 1;
-            this.cachedModelVersion = -1;
+        if (dispIdx < 0 || dispIdx >= this.DisplayItemCount()) { return; }
+        int itemKind = this.GetDisplayKind(dispIdx);
+        int itemRowIdx = this.GetDisplayRowIndex(dispIdx);
+        int itemTopY = this.GetDisplayTopY(dispIdx);
+        int itemHeight = this.GetDisplayHeight(dispIdx);
+        if (itemKind == 1 && !this.flatVirtualMode) {
+            int grpIdx = this.displayItems[dispIdx].GroupIndex;
+            if (grpIdx >= 0 && grpIdx < this.Model.Groups.Count) {
+                this.Model.Groups[grpIdx].Collapsed = !this.Model.Groups[grpIdx].Collapsed;
+                this.Model.Version = this.Model.Version + 1;
+                this.cachedModelVersion = -1;
+            }
             return;
         }
-        if (item.Kind == 0 && item.RowIndex >= 0 && item.RowIndex < this.Model.Rows.Count) {
-            GridRow row = this.Model.Rows[item.RowIndex];
-            // 行勾选框点击
+        if (itemKind == 0 && itemRowIdx >= 0 && itemRowIdx < this.Model.Rows.Count) {
+            GridRow row = this.Model.Rows[itemRowIdx];
+            // 行勾选框点击（支持 Shift 连续勾选区间）
             if (this.ShowRowCheckbox && localX >= 0 && localX < checkW) {
-                this.Model.ToggleRowSelected(item.RowIndex);
+                bool chkShift = (modifiers & Zan.Gui.Native.NativeEvent.ModShift) != 0;
+                if (chkShift && this.Model.MultiSelect && this.rowSelAnchor >= 0) {
+                    this.Model.SelectRowRange(this.rowSelAnchor, itemRowIdx, true);
+                } else {
+                    this.Model.ToggleRowSelected(itemRowIdx);
+                    this.rowSelAnchor = itemRowIdx;
+                }
                 this.NotifySelectionChanged();
                 return;
             }
@@ -837,31 +1058,31 @@ public partial class DataGridWidget : CustomWidget {
             // 首列树形/主从明细展开三角点击
             if (localX >= gutterW && localX < gutterW + this.S(26 + row.Depth * 14, s)) {
                 if (row.HasChildren) {
-                    this.Model.ToggleTreeExpand(item.RowIndex);
+                    this.Model.ToggleTreeExpand(itemRowIdx);
                     return;
                 }
                 if (this.RowHasDetail(row)) {
-                    this.Model.ToggleDetailExpand(item.RowIndex);
+                    this.Model.ToggleDetailExpand(itemRowIdx);
                     return;
                 }
             }
             int colX; bool onEdge;
             GridColumn? col = this.HitTestColumn(localX, widthPx, s, out colX, out onEdge);
             int colIdx = col != null ? this.FindModelColumnIndex(col.Key) : 0;
-            int visRow = this.FindVisibleRowIndex(item.RowIndex);
+            int visRow = this.FindVisibleRowIndex(itemRowIdx);
 
             // 布尔复选框单击切换
             if (col != null && col.Editable && col.Type == ColumnType.Bool) {
                 string cur = row.Get(col.Key).ToLower();
                 string next = (cur == "true" || cur == "1" || cur == "yes") ? "false" : "true";
-                this.Model.EditCell(item.RowIndex, col.Key, next);
+                this.Model.EditCell(itemRowIdx, col.Key, next);
                 return;
             }
 
             // 检测是否点中当前选区右下角的 Excel 填充柄（8dp 热区）
             if (this.Model.ActiveRange.IsValid() && col != null
                 && visRow == this.Model.ActiveRange.MaxRow() && colIdx == this.Model.ActiveRange.MaxCol()) {
-                int cellBottom = totalHdrH + item.TopY + item.Height - this.ScrollY;
+                int cellBottom = totalHdrH + itemTopY + itemHeight - this.ScrollY;
                 int cellRight = colX + this.S(col.Width, s);
                 int hitTol = this.S(9, s);
                 if (Math.Abs(localX - cellRight) <= hitTol && Math.Abs(localY - cellBottom) <= hitTol) {
@@ -880,7 +1101,7 @@ public partial class DataGridWidget : CustomWidget {
 
             bool shift = (modifiers & Zan.Gui.Native.NativeEvent.ModShift) != 0;
             bool multi = (modifiers & Zan.Gui.Native.NativeEvent.ModCmdCtrl) != 0;
-            this.Model.FocusedRow = item.RowIndex;
+            this.Model.FocusedRow = itemRowIdx;
             this.Model.FocusedCol = colIdx;
             if (this.Model.SelectionMode == SelectionMode.CellRange || this.Model.SelectionMode == SelectionMode.SingleCell) {
                 if (shift && this.Model.ActiveRange.IsValid()) {
@@ -892,15 +1113,36 @@ public partial class DataGridWidget : CustomWidget {
                     this.selAnchorColIdx = colIdx;
                 }
             } else {
-                this.Model.SelectRow(item.RowIndex, multi);
+                if (shift && this.Model.MultiSelect && this.rowSelAnchor >= 0) {
+                    this.Model.SelectRowRange(this.rowSelAnchor, itemRowIdx, multi);
+                } else if (multi && this.Model.MultiSelect) {
+                    this.Model.ToggleRowSelected(itemRowIdx);
+                    this.rowSelAnchor = itemRowIdx;
+                } else {
+                    this.Model.SelectRow(itemRowIdx, false);
+                    this.rowSelAnchor = itemRowIdx;
+                }
                 if (visRow >= 0 && colIdx >= 0) {
-                    this.Model.SetCellRange(visRow, colIdx, visRow, colIdx);
+                    int anchorVis = this.rowSelAnchor >= 0 ? this.FindVisibleRowIndex(this.rowSelAnchor) : visRow;
+                    if (anchorVis < 0) { anchorVis = visRow; }
+                    if (shift && this.Model.MultiSelect) {
+                        this.Model.SetCellRange(anchorVis, colIdx, visRow, colIdx);
+                    } else {
+                        this.Model.SetCellRange(visRow, colIdx, visRow, colIdx);
+                    }
+                    if (this.Model.MultiSelect) {
+                        this.isSelectingRange = true;
+                        this.selAnchorVisRow = anchorVis;
+                        this.selAnchorColIdx = colIdx;
+                        this.rowSelDragAdditive = multi;
+                        this.rowSelDragLastRow = itemRowIdx;
+                    }
                 }
                 this.NotifySelectionChanged();
             }
             Action<int, string>? clickCb = this.OnCellClick;
             if (clickCb != null && col != null) {
-                clickCb(item.RowIndex, col.Key);
+                clickCb(itemRowIdx, col.Key);
             }
         }
     }
@@ -921,25 +1163,27 @@ public partial class DataGridWidget : CustomWidget {
         }
         this.RebuildDisplayItems(rowH, detH);
         int dispIdx = this.FindDisplayItemAtY(localY - totalHdrH + this.ScrollY);
-        if (dispIdx < 0 || dispIdx >= this.displayItems.Count) { return; }
-        DisplayRowItem item = this.displayItems[dispIdx];
-        if (item.Kind != 0 || item.RowIndex < 0 || item.RowIndex >= this.Model.Rows.Count) { return; }
+        if (dispIdx < 0 || dispIdx >= this.DisplayItemCount()) { return; }
+        int itemKind = this.GetDisplayKind(dispIdx);
+        int itemRowIdx = this.GetDisplayRowIndex(dispIdx);
+        if (itemKind != 0 || itemRowIdx < 0 || itemRowIdx >= this.Model.Rows.Count) { return; }
         int colX2; bool onEdge2;
         GridColumn? col2 = this.HitTestColumn(localX, widthPx, s, out colX2, out onEdge2);
         Action<int, string>? dblCb = this.OnCellDoubleClick;
         if (dblCb != null && col2 != null) {
-            dblCb(item.RowIndex, col2.Key);
+            dblCb(itemRowIdx, col2.Key);
         }
         if (col2 != null && col2.Editable) {
             if (col2.Type == ColumnType.Select && col2.SelectOptions.Count > 0) {
-                int cellBottom = totalHdrH + item.TopY + item.Height - this.ScrollY;
-                this.OpenSelectPopup(item.RowIndex, col2.Key, colX2, cellBottom, this.S(col2.Width, s));
+                int cellBottom = totalHdrH + this.GetDisplayTopY(dispIdx) + this.GetDisplayHeight(dispIdx) - this.ScrollY;
+                this.OpenSelectPopup(itemRowIdx, col2.Key, colX2, cellBottom, this.S(col2.Width, s));
                 return;
             }
             this.IsEditing = true;
-            this.EditRowIndex = item.RowIndex;
+            this.EditRowIndex = itemRowIdx;
             this.EditColKey = col2.Key;
-            this.EditBuffer = this.Model.Rows[item.RowIndex].Get(col2.Key);
+            this.EditBuffer = this.Model.Rows[itemRowIdx].Get(col2.Key);
+            if (Zan.Gui.Native.PlatformHost.IsMobile()) { Zan.Gui.Native.PlatformHost.SetSoftKeyboard(true, DataGridWidget.KeyboardTypeForColumn(col2)); }
         }
     }
 

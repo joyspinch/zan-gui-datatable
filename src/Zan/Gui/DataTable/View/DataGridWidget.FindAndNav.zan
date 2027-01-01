@@ -60,20 +60,34 @@ public partial class DataGridWidget {
         if (bodyH < rowH) { bodyH = rowH; }
 
         if (visRow >= 0 && visRow < this.Model.VisibleIndices.Count) {
-            int targetRowIdx = this.Model.VisibleIndices[visRow];
-            for (int di = 0; di < this.displayItems.Count; di = di + 1) {
-                DisplayRowItem it = this.displayItems[di];
-                if (it.Kind == 0 && it.RowIndex == targetRowIdx) {
-                    if (it.TopY < this.ScrollY) {
-                        this.ScrollY = it.TopY;
-                    } else if (it.TopY + it.Height > this.ScrollY + bodyH) {
-                        this.ScrollY = it.TopY + it.Height - bodyH;
+            if (this.flatVirtualMode) {
+                int topY = visRow * this.flatRowH;
+                if (topY < this.ScrollY) {
+                    this.ScrollY = topY;
+                } else if (topY + this.flatRowH > this.ScrollY + bodyH) {
+                    this.ScrollY = topY + this.flatRowH - bodyH;
+                }
+                int maxY = this.totalContentHeight - bodyH;
+                if (maxY < 0) { maxY = 0; }
+                if (this.ScrollY < 0) { this.ScrollY = 0; }
+                if (this.ScrollY > maxY) { this.ScrollY = maxY; }
+            } else {
+                int targetRowIdx = this.Model.VisibleIndices[visRow];
+                int totalDisp = this.DisplayItemCount();
+                for (int di = 0; di < totalDisp; di = di + 1) {
+                    DisplayRowItem it = this.displayItems[di];
+                    if (it.Kind == 0 && it.RowIndex == targetRowIdx) {
+                        if (it.TopY < this.ScrollY) {
+                            this.ScrollY = it.TopY;
+                        } else if (it.TopY + it.Height > this.ScrollY + bodyH) {
+                            this.ScrollY = it.TopY + it.Height - bodyH;
+                        }
+                        int maxY = this.totalContentHeight - bodyH;
+                        if (maxY < 0) { maxY = 0; }
+                        if (this.ScrollY < 0) { this.ScrollY = 0; }
+                        if (this.ScrollY > maxY) { this.ScrollY = maxY; }
+                        break;
                     }
-                    int maxY = this.totalContentHeight - bodyH;
-                    if (maxY < 0) { maxY = 0; }
-                    if (this.ScrollY < 0) { this.ScrollY = 0; }
-                    if (this.ScrollY > maxY) { this.ScrollY = maxY; }
-                    break;
                 }
             }
         }

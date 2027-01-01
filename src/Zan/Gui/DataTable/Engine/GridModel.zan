@@ -27,6 +27,8 @@ public class GridModel {
     public int PageSize = 0; // 0 表示不分页（走虚拟滚动）
     public int TotalMatched = 0;
     public List<int> VisibleIndices = new List<int>();
+    public bool IsIdentityVisible = false;
+    public int ExpandedDetailCount = 0;
 
     public GridTransaction Transaction = new GridTransaction();
     public GridValidation Validation = new GridValidation();
@@ -40,6 +42,10 @@ public class GridModel {
     public int FocusedRow = -1;
     public int FocusedCol = -1;
     public int Version = 0;
+
+    private int selectedRowCount = 0;
+    private List<int> trackedSelectedRows = new List<int>();
+    private bool trackedSelectionExact = true;
 
     public Func<GridRow, GridColumn, CellVisualStyle?>? CustomCellStyler = null;
     public Func<GridRow, RowDetailModel?>? DetailProvider = null;
@@ -151,10 +157,14 @@ public class GridModel {
 
     public List<string> DistinctValues(string colKey) {
         List<string> vals = new List<string>();
+        Dictionary<string, bool> seen = new Dictionary<string, bool>();
         GridColumn? col = this.GetColumn(colKey);
         for (int i = 0; i < this.Rows.Count; i = i + 1) {
             string v = col != null ? this.EvaluateCell(i, col) : this.Rows[i].Get(colKey);
-            if (!vals.Contains(v)) { vals.Add(v); }
+            if (!seen.ContainsKey(v)) {
+                seen[v] = true;
+                vals.Add(v);
+            }
         }
         return vals;
     }
@@ -449,7 +459,9 @@ public class GridModel {
 
     public void ToggleDetailExpand(int rowIndex) {
         if (rowIndex < 0 || rowIndex >= this.Rows.Count) { return; }
-        this.Rows[rowIndex].DetailExpanded = !this.Rows[rowIndex].DetailExpanded;
+        bool next = !this.Rows[rowIndex].DetailExpanded;
+        this.Rows[rowIndex].DetailExpanded = next;
+        this.ExpandedDetailCount = next ? (this.ExpandedDetailCount + 1) : (this.ExpandedDetailCount > 0 ? this.ExpandedDetailCount - 1 : 0);
         this.Version = this.Version + 1;
     }
 
@@ -472,35 +484,104 @@ public class GridModel {
     public void NextPage() { this.GoToPage(this.PageIndex + 1); }
     public void PrevPage() { this.GoToPage(this.PageIndex - 1); }
 
+    private void ClearRowSelectionFast() {
+        if (this.trackedSelectionExact) {
+            for (int i = 0; i < this.trackedSelectedRows.Count; i = i + 1) {
+                int rIdx = this.trackedSelectedRows[i];
+                if (rIdx >= 0 && rIdx < this.Rows.Count) { this.Rows[rIdx].Selected = false; }
+            }
+            this.trackedSelectedRows.Clear();
+            this.selectedRowCount = 0;
+            return;
+        }
+        for (int i = 0; i < this.Rows.Count; i = i + 1) {
+            this.Rows[i].Selected = false;
+        }
+        this.trackedSelectedRows.Clear();
+        this.trackedSelectionExact = true;
+        this.selectedRowCount = 0;
+    }
+
+    private void MarkRowSelected(int rowIndex) {
+        if (rowIndex < 0 || rowIndex >= this.Rows.Count) { return; }
+        if (!this.Rows[rowIndex].Selected) {
+            this.Rows[rowIndex].Selected = true;
+            this.selectedRowCount = this.selectedRowCount + 1;
+            if (this.trackedSelectionExact) {
+                if (this.trackedSelectedRows.Count < 1024) {
+                    this.trackedSelectedRows.Add(rowIndex);
+                } else {
+                    this.trackedSelectionExact = false;
+                    this.trackedSelectedRows.Clear();
+                }
+            }
+        }
+    }
+
     public void SelectRow(int rowIndex, bool append = false) {
         if (rowIndex < 0 || rowIndex >= this.Rows.Count) { return; }
         if (!append || !this.MultiSelect) {
-            for (int i = 0; i < this.Rows.Count; i = i + 1) {
-                this.Rows[i].Selected = false;
+            this.ClearRowSelectionFast();
+        }
+        this.MarkRowSelected(rowIndex);
+        this.FocusedRow = rowIndex;
+        this.UpdateSelectionStats();
+    }
+
+    public void SelectRowRange(int fromRowIndex, int toRowIndex, bool append = false) {
+        if (toRowIndex < 0 || toRowIndex >= this.Rows.Count) { return; }
+        if (!this.MultiSelect || fromRowIndex < 0 || fromRowIndex >= this.Rows.Count) {
+            this.SelectRow(toRowIndex, append);
+            return;
+        }
+        int vFrom = -1;
+        int vTo = -1;
+        if (this.IsIdentityVisible) {
+            vFrom = fromRowIndex;
+            vTo = toRowIndex;
+        } else {
+            for (int i = 0; i < this.VisibleIndices.Count; i = i + 1) {
+                int rIdx = this.VisibleIndices[i];
+                if (rIdx == fromRowIndex) { vFrom = i; }
+                if (rIdx == toRowIndex) { vTo = i; }
             }
         }
-        this.Rows[rowIndex].Selected = true;
-        this.FocusedRow = rowIndex;
+        if (vFrom < 0 || vTo < 0) {
+            this.SelectRow(toRowIndex, append);
+            return;
+        }
+        if (!append) {
+            this.ClearRowSelectionFast();
+        }
+        int lo = vFrom < vTo ? vFrom : vTo;
+        int hi = vFrom > vTo ? vFrom : vTo;
+        for (int i = lo; i <= hi; i = i + 1) {
+            int rIdx = this.VisibleIndices[i];
+            this.MarkRowSelected(rIdx);
+        }
+        this.FocusedRow = toRowIndex;
         this.UpdateSelectionStats();
     }
 
     public void ToggleRowSelected(int rowIndex) {
         if (rowIndex < 0 || rowIndex >= this.Rows.Count) { return; }
-        this.Rows[rowIndex].Selected = !this.Rows[rowIndex].Selected;
+        if (this.Rows[rowIndex].Selected) {
+            this.Rows[rowIndex].Selected = false;
+            if (this.selectedRowCount > 0) { this.selectedRowCount = this.selectedRowCount - 1; }
+        } else {
+            this.MarkRowSelected(rowIndex);
+        }
         this.FocusedRow = rowIndex;
         this.UpdateSelectionStats();
     }
 
     public int SelectedRowCount() {
-        int cnt = 0;
-        for (int i = 0; i < this.Rows.Count; i = i + 1) {
-            if (this.Rows[i].Selected) { cnt = cnt + 1; }
-        }
-        return cnt;
+        return this.selectedRowCount;
     }
 
     public bool AreAllVisibleSelected() {
         if (this.VisibleIndices.Count == 0) { return false; }
+        if (this.selectedRowCount < this.VisibleIndices.Count) { return false; }
         for (int i = 0; i < this.VisibleIndices.Count; i = i + 1) {
             int rIdx = this.VisibleIndices[i];
             if (rIdx >= 0 && rIdx < this.Rows.Count && !this.Rows[rIdx].Selected) { return false; }
@@ -511,15 +592,13 @@ public class GridModel {
     public void SelectAllRows() {
         for (int i = 0; i < this.VisibleIndices.Count; i = i + 1) {
             int rIdx = this.VisibleIndices[i];
-            if (rIdx >= 0 && rIdx < this.Rows.Count) { this.Rows[rIdx].Selected = true; }
+            this.MarkRowSelected(rIdx);
         }
         this.UpdateSelectionStats();
     }
 
     public void ClearRowSelection() {
-        for (int i = 0; i < this.Rows.Count; i = i + 1) {
-            this.Rows[i].Selected = false;
-        }
+        this.ClearRowSelectionFast();
         this.UpdateSelectionStats();
     }
 
@@ -532,9 +611,7 @@ public class GridModel {
     }
 
     public void ClearSelection() {
-        for (int i = 0; i < this.Rows.Count; i = i + 1) {
-            this.Rows[i].Selected = false;
-        }
+        this.ClearRowSelectionFast();
         this.ActiveRange.Clear();
         this.SelectionStats = new SelectionStatistics();
     }
@@ -644,6 +721,7 @@ public class GridModel {
             for (int i = 0; i < this.Rows.Count; i = i + 1) {
                 this.VisibleIndices.Add(i);
             }
+            this.IsIdentityVisible = true;
         } else {
             if (this.TreeMode) {
                 GridHierarchy.BuildTreeMetadata(this.Rows);
@@ -659,6 +737,10 @@ public class GridModel {
                 }
             }
             this.TotalMatched = total;
+            this.IsIdentityVisible = !this.TreeMode && this.Sorts.Count == 0 && this.FilterRoot == null
+                && this.Slicers.Count == 0 && this.RichColumnFilters.Count == 0
+                && this.QuickSearch.Trim() == "" && this.PageSize <= 0
+                && this.VisibleIndices.Count == this.Rows.Count;
         }
         if (this.GroupByCols.Count > 0) {
             this.Groups = GridAnalytics.GroupByMulti(this.Rows, this.VisibleIndices, this.GroupByCols, this.Columns);

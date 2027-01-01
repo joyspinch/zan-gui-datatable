@@ -5,43 +5,354 @@ namespace Zan.Gui.DataTable.Engine;
 
 
 public static class GridFormatting {
-    public static Dictionary<string, ColumnExtents> ComputeExtents(GridModel model) {
-        Dictionary<string, ColumnExtents> map = new Dictionary<string, ColumnExtents>();
-        for (int ci = 0; ci < model.Columns.Count; ci = ci + 1) {
-            GridColumn col = model.Columns[ci];
-            ColumnExtents ext = new ColumnExtents();
-            double sum = 0.0;
-            bool first = true;
-            for (int ri = 0; ri < model.VisibleIndices.Count; ri = ri + 1) {
-                int rIdx = model.VisibleIndices[ri];
-                if (rIdx < 0 || rIdx >= model.Rows.Count) { continue; }
-                double v;
-                if (GridRow.TryParseDouble(model.EvaluateCell(rIdx, col), out v)) {
-                    if (first) { ext.Min = v; ext.Max = v; first = false; }
-                    else {
-                        if (v < ext.Min) { ext.Min = v; }
-                        if (v > ext.Max) { ext.Max = v; }
+    private static void SortDoublesDesc(List<double> list, int lo, int hi) {
+        if (lo >= hi) { return; }
+        int i = lo;
+        int j = hi;
+        double pivot = list[lo + (hi - lo) / 2];
+        while (i <= j) {
+            while (list[i] > pivot) { i = i + 1; }
+            while (list[j] < pivot) { j = j - 1; }
+            if (i <= j) {
+                double tmp = list[i];
+                list[i] = list[j];
+                list[j] = tmp;
+                i = i + 1;
+                j = j - 1;
+            }
+        }
+        if (lo < j) { GridFormatting.SortDoublesDesc(list, lo, j); }
+        if (i < hi) { GridFormatting.SortDoublesDesc(list, i, hi); }
+    }
+
+    private static void SortDoublesAsc(List<double> list, int lo, int hi) {
+        if (lo >= hi) { return; }
+        int i = lo;
+        int j = hi;
+        double pivot = list[lo + (hi - lo) / 2];
+        while (i <= j) {
+            while (list[i] < pivot) { i = i + 1; }
+            while (list[j] > pivot) { j = j - 1; }
+            if (i <= j) {
+                double tmp = list[i];
+                list[i] = list[j];
+                list[j] = tmp;
+                i = i + 1;
+                j = j - 1;
+            }
+        }
+        if (lo < j) { GridFormatting.SortDoublesAsc(list, lo, j); }
+        if (i < hi) { GridFormatting.SortDoublesAsc(list, i, hi); }
+    }
+
+    // Min-heap push/replace for bounded Top-K (root is smallest of top K)
+    private static void TopKPush(double[] heap, ref int size, int k, double v) {
+        if (size < k) {
+            int idx = size;
+            heap[idx] = v;
+            size = size + 1;
+            while (idx > 0) {
+                int p = (idx - 1) / 2;
+                if (heap[p] <= heap[idx]) { break; }
+                double t = heap[p]; heap[p] = heap[idx]; heap[idx] = t;
+                idx = p;
+            }
+        } else if (v > heap[0]) {
+            heap[0] = v;
+            int idx = 0;
+            while (true) {
+                int l = idx * 2 + 1;
+                int r = l + 1;
+                int sm = idx;
+                if (l < size && heap[l] < heap[sm]) { sm = l; }
+                if (r < size && heap[r] < heap[sm]) { sm = r; }
+                if (sm == idx) { break; }
+                double t = heap[idx]; heap[idx] = heap[sm]; heap[sm] = t;
+                idx = sm;
+            }
+        }
+    }
+
+    // Max-heap push/replace for bounded Bottom-K (root is largest of bottom K)
+    private static void BottomKPush(double[] heap, ref int size, int k, double v) {
+        if (size < k) {
+            int idx = size;
+            heap[idx] = v;
+            size = size + 1;
+            while (idx > 0) {
+                int p = (idx - 1) / 2;
+                if (heap[p] >= heap[idx]) { break; }
+                double t = heap[p]; heap[p] = heap[idx]; heap[idx] = t;
+                idx = p;
+            }
+        } else if (v < heap[0]) {
+            heap[0] = v;
+            int idx = 0;
+            while (true) {
+                int l = idx * 2 + 1;
+                int r = l + 1;
+                int lg = idx;
+                if (l < size && heap[l] > heap[lg]) { lg = l; }
+                if (r < size && heap[r] > heap[lg]) { lg = r; }
+                if (lg == idx) { break; }
+                double t = heap[idx]; heap[idx] = heap[lg]; heap[lg] = t;
+                idx = lg;
+            }
+        }
+    }
+
+    // 单遍行主序合并计算条件格式极值与所有列汇总（百万行下避免按列重复扫描与全量排序）
+    public static void ComputeExtentsAndSummaries(
+        GridModel model,
+        bool computeSummaries,
+        Dictionary<string, ColumnExtents>? extentsOut,
+        Dictionary<string, double>? summariesOut
+    ) {
+        bool wantExt = extentsOut != null && (model.CfRules.Count > 0 || model.CustomCellStyler != null);
+        bool hasCustomStyler = model.CustomCellStyler != null;
+        bool anyExtAll = wantExt && hasCustomStyler;
+        int allTopK = 0;
+        int allBotK = 0;
+        Dictionary<string, bool> needExtCol = new Dictionary<string, bool>();
+        Dictionary<string, int> topKCol = new Dictionary<string, int>();
+        Dictionary<string, int> botKCol = new Dictionary<string, int>();
+
+        if (wantExt) {
+            for (int i = 0; i < model.CfRules.Count; i = i + 1) {
+                CfRule r = model.CfRules[i];
+                bool needsExt = r.Kind == CfRuleKind.DataBar || r.Kind == CfRuleKind.ColorScale
+                    || r.Kind == CfRuleKind.AboveAverage || r.Kind == CfRuleKind.BelowAverage
+                    || r.Kind == CfRuleKind.TopN || r.Kind == CfRuleKind.BottomN;
+                if (!needsExt) { continue; }
+                int kVal = r.TopCount > 0 ? r.TopCount : 1;
+                if (r.ColumnKey == "") {
+                    anyExtAll = true;
+                    if (r.Kind == CfRuleKind.TopN && kVal > allTopK) { allTopK = kVal; }
+                    if (r.Kind == CfRuleKind.BottomN && kVal > allBotK) { allBotK = kVal; }
+                } else {
+                    needExtCol[r.ColumnKey] = true;
+                    if (r.Kind == CfRuleKind.TopN) {
+                        int prev = topKCol.ContainsKey(r.ColumnKey) ? topKCol[r.ColumnKey] : 0;
+                        if (kVal > prev) { topKCol[r.ColumnKey] = kVal; }
                     }
-                    sum = sum + v;
-                    ext.Count = ext.Count + 1;
-                    ext.SortedDesc.Add(v);
+                    if (r.Kind == CfRuleKind.BottomN) {
+                        int prev = botKCol.ContainsKey(r.ColumnKey) ? botKCol[r.ColumnKey] : 0;
+                        if (kVal > prev) { botKCol[r.ColumnKey] = kVal; }
+                    }
                 }
             }
-            if (ext.Count > 0) {
-                ext.Avg = sum / (double)ext.Count;
-                // 简单降序排序供 TopN / BottomN 判定
-                for (int a = 0; a < ext.SortedDesc.Count; a = a + 1) {
-                    for (int b = a + 1; b < ext.SortedDesc.Count; b = b + 1) {
-                        if (ext.SortedDesc[b] > ext.SortedDesc[a]) {
-                            double tmp = ext.SortedDesc[a];
-                            ext.SortedDesc[a] = ext.SortedDesc[b];
-                            ext.SortedDesc[b] = tmp;
+        }
+
+        int colTotal = model.Columns.Count;
+        int visCount = model.VisibleIndices.Count;
+        List<GridColumn> activeCols = new List<GridColumn>();
+        List<bool> activeNeedExt = new List<bool>();
+        List<bool> activeNeedSum = new List<bool>();
+        List<bool> activeNeedNum = new List<bool>();
+        List<bool> activeNeedDistinct = new List<bool>();
+        List<int> activeTopK = new List<int>();
+        List<int> activeBotK = new List<int>();
+
+        for (int ci = 0; ci < colTotal; ci = ci + 1) {
+            GridColumn col = model.Columns[ci];
+            bool doExt = wantExt && (anyExtAll || needExtCol.ContainsKey(col.Key));
+            bool doSum = computeSummaries && summariesOut != null && col.SummaryAgg != AggKind.None;
+            if (!doExt && !doSum) { continue; }
+
+            // O(1) 或自定义汇总直接处理，无需纳入全行扫描
+            bool sumNeedsRowScan = false;
+            bool sumNeedsNum = false;
+            bool sumNeedsDistinct = false;
+            if (doSum && summariesOut != null) {
+                Func<List<GridRow>, List<int>, GridColumn, double>? customFn = col.CustomSummaryFn;
+                if (customFn != null) {
+                    summariesOut[col.Key] = customFn(model.Rows, model.VisibleIndices, col);
+                    doSum = false;
+                } else if (col.SummaryAgg == AggKind.Count) {
+                    summariesOut[col.Key] = (double)visCount;
+                    doSum = false;
+                } else if (col.SummaryAgg == AggKind.SelectedCount && model.IsIdentityVisible) {
+                    summariesOut[col.Key] = (double)model.SelectedRowCount();
+                    doSum = false;
+                } else if (col.SummaryAgg == AggKind.SelectedCount) {
+                    sumNeedsRowScan = true;
+                } else if (col.SummaryAgg == AggKind.DistinctCount) {
+                    sumNeedsRowScan = true;
+                    sumNeedsDistinct = true;
+                } else {
+                    sumNeedsRowScan = true;
+                    sumNeedsNum = true;
+                }
+            }
+            if (!doExt && !sumNeedsRowScan) { continue; }
+
+            int tk = 0;
+            int bk = 0;
+            if (doExt) {
+                tk = allTopK;
+                if (topKCol.ContainsKey(col.Key) && topKCol[col.Key] > tk) { tk = topKCol[col.Key]; }
+                bk = allBotK;
+                if (botKCol.ContainsKey(col.Key) && botKCol[col.Key] > bk) { bk = botKCol[col.Key]; }
+            }
+            activeCols.Add(col);
+            activeNeedExt.Add(doExt);
+            activeNeedSum.Add(doSum);
+            activeNeedNum.Add(doExt || sumNeedsNum);
+            activeNeedDistinct.Add(sumNeedsDistinct);
+            activeTopK.Add(tk);
+            activeBotK.Add(bk);
+        }
+
+        int ac = activeCols.Count;
+        if (ac == 0) { return; }
+
+        double[] minArr = new double[ac];
+        double[] maxArr = new double[ac];
+        double[] sumArr = new double[ac];
+        double[] firstArr = new double[ac];
+        double[] lastArr = new double[ac];
+        int[] cntArr = new int[ac];
+        int[] selArr = new int[ac];
+
+        List<double[]?> topHeaps = new List<double[]?>();
+        int[] topSizes = new int[ac];
+        List<double[]?> botHeaps = new List<double[]?>();
+        int[] botSizes = new int[ac];
+        List<List<double>?> fullSortLists = new List<List<double>?>();
+        List<Dictionary<string, bool>?> distinctMaps = new List<Dictionary<string, bool>?>();
+
+        for (int k = 0; k < ac; k = k + 1) {
+            int tk = activeTopK[k];
+            int bk = activeBotK[k];
+            if (tk > 0 && tk <= 256) {
+                topHeaps.Add(new double[tk]);
+            } else {
+                topHeaps.Add(null);
+            }
+            if (bk > 0 && bk <= 256) {
+                botHeaps.Add(new double[bk]);
+            } else {
+                botHeaps.Add(null);
+            }
+            if (tk > 256 || bk > 256) {
+                fullSortLists.Add(new List<double>());
+            } else {
+                fullSortLists.Add(null);
+            }
+            if (activeNeedDistinct[k]) {
+                distinctMaps.Add(new Dictionary<string, bool>());
+            } else {
+                distinctMaps.Add(null);
+            }
+        }
+
+        int rowCount = model.Rows.Count;
+        for (int ri = 0; ri < visCount; ri = ri + 1) {
+            int rIdx = model.VisibleIndices[ri];
+            if (rIdx < 0 || rIdx >= rowCount) { continue; }
+            GridRow row = model.Rows[rIdx];
+            bool rowSel = row.Selected;
+            for (int k = 0; k < ac; k = k + 1) {
+                GridColumn col = activeCols[k];
+                if (activeNeedSum[k] && col.SummaryAgg == AggKind.SelectedCount) {
+                    if (rowSel) { selArr[k] = selArr[k] + 1; }
+                    if (!activeNeedExt[k]) { continue; }
+                }
+                string raw = model.EvaluateCell(rIdx, col);
+                Dictionary<string, bool>? dMap = distinctMaps[k];
+                if (dMap != null && !dMap.ContainsKey(raw)) {
+                    dMap[raw] = true;
+                }
+                if (activeNeedNum[k]) {
+                    double v;
+                    if (GridRow.TryParseDouble(raw, out v)) {
+                        int c = cntArr[k];
+                        if (c == 0) {
+                            minArr[k] = v;
+                            maxArr[k] = v;
+                            firstArr[k] = v;
+                        } else {
+                            if (v < minArr[k]) { minArr[k] = v; }
+                            if (v > maxArr[k]) { maxArr[k] = v; }
+                        }
+                        lastArr[k] = v;
+                        sumArr[k] = sumArr[k] + v;
+                        cntArr[k] = c + 1;
+
+                        double[]? th = topHeaps[k];
+                        if (th != null) {
+                            int sz = topSizes[k];
+                            GridFormatting.TopKPush(th, ref sz, activeTopK[k], v);
+                            topSizes[k] = sz;
+                        }
+                        double[]? bh = botHeaps[k];
+                        if (bh != null) {
+                            int sz = botSizes[k];
+                            GridFormatting.BottomKPush(bh, ref sz, activeBotK[k], v);
+                            botSizes[k] = sz;
+                        }
+                        List<double>? fl = fullSortLists[k];
+                        if (fl != null) { fl.Add(v); }
+                    }
+                }
+            }
+        }
+
+        for (int k = 0; k < ac; k = k + 1) {
+            GridColumn col = activeCols[k];
+            int c = cntArr[k];
+            if (activeNeedExt[k] && extentsOut != null) {
+                ColumnExtents ext = new ColumnExtents();
+                ext.Count = c;
+                if (c > 0) {
+                    ext.Min = minArr[k];
+                    ext.Max = maxArr[k];
+                    ext.Avg = sumArr[k] / (double)c;
+                    List<double>? fl = fullSortLists[k];
+                    if (fl != null && fl.Count > 0) {
+                        if (fl.Count > 1) { GridFormatting.SortDoublesDesc(fl, 0, fl.Count - 1); }
+                        ext.SortedDesc = fl;
+                    } else {
+                        double[]? th = topHeaps[k];
+                        int tsz = topSizes[k];
+                        if (th != null && tsz > 0) {
+                            for (int i = 0; i < tsz; i = i + 1) { ext.SortedDesc.Add(th[i]); }
+                            if (tsz > 1) { GridFormatting.SortDoublesDesc(ext.SortedDesc, 0, tsz - 1); }
+                        }
+                        double[]? bh = botHeaps[k];
+                        int bsz = botSizes[k];
+                        if (bh != null && bsz > 0) {
+                            for (int i = 0; i < bsz; i = i + 1) { ext.BottomAsc.Add(bh[i]); }
+                            if (bsz > 1) { GridFormatting.SortDoublesAsc(ext.BottomAsc, 0, bsz - 1); }
                         }
                     }
                 }
+                extentsOut[col.Key] = ext;
             }
-            map[col.Key] = ext;
+            if (activeNeedSum[k] && summariesOut != null) {
+                AggKind kind = col.SummaryAgg;
+                double res = 0.0;
+                if (kind == AggKind.SelectedCount) {
+                    res = (double)selArr[k];
+                } else if (kind == AggKind.DistinctCount) {
+                    Dictionary<string, bool>? dMap = distinctMaps[k];
+                    res = dMap != null ? (double)dMap.Count : 0.0;
+                } else if (c > 0) {
+                    if (kind == AggKind.Sum) { res = sumArr[k]; }
+                    else if (kind == AggKind.Avg) { res = sumArr[k] / (double)c; }
+                    else if (kind == AggKind.Min) { res = minArr[k]; }
+                    else if (kind == AggKind.Max) { res = maxArr[k]; }
+                    else if (kind == AggKind.First) { res = firstArr[k]; }
+                    else if (kind == AggKind.Last) { res = lastArr[k]; }
+                }
+                summariesOut[col.Key] = res;
+            }
         }
+    }
+
+    public static Dictionary<string, ColumnExtents> ComputeExtents(GridModel model) {
+        Dictionary<string, ColumnExtents> map = new Dictionary<string, ColumnExtents>();
+        GridFormatting.ComputeExtentsAndSummaries(model, false, map, null);
         return map;
     }
 
@@ -109,10 +420,16 @@ public static class GridFormatting {
                 if (k >= ext.SortedDesc.Count) { k = ext.SortedDesc.Count - 1; }
                 hit = numVal >= ext.SortedDesc[k];
             }
-            else if (rule.Kind == CfRuleKind.BottomN && isNum && ext != null && ext.SortedDesc.Count > 0) {
-                int k = ext.SortedDesc.Count - (rule.TopCount > 0 ? rule.TopCount : 1);
-                if (k < 0) { k = 0; }
-                hit = numVal <= ext.SortedDesc[k];
+            else if (rule.Kind == CfRuleKind.BottomN && isNum && ext != null) {
+                if (ext.BottomAsc.Count > 0) {
+                    int k = rule.TopCount > 0 ? rule.TopCount - 1 : 0;
+                    if (k >= ext.BottomAsc.Count) { k = ext.BottomAsc.Count - 1; }
+                    hit = numVal <= ext.BottomAsc[k];
+                } else if (ext.SortedDesc.Count > 0) {
+                    int k = ext.SortedDesc.Count - (rule.TopCount > 0 ? rule.TopCount : 1);
+                    if (k < 0) { k = 0; }
+                    hit = numVal <= ext.SortedDesc[k];
+                }
             }
 
             if (hit) {
