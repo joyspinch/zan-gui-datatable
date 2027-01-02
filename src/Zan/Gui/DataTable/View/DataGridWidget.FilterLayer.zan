@@ -21,6 +21,7 @@ internal class GridWeakRef {
 public partial class DataGridWidget {
     internal int activePopupLayerId = 0;
     private bool closingPopupLayer = false;
+    private bool openingPopupLayer = false;
 
     // 表头筛选面板扩展状态（渐进披露子页：0=区间主视图, 1=更多比较与排行, 2=同时包含本列其他值, 3=全部快捷日期, 4=起始日历, 5=结束日历）
     private int filterRulePage = 0;
@@ -186,9 +187,10 @@ public partial class DataGridWidget {
         int hdrH = this.S(this.HeaderHeight, s);
 
         GridWeakRef wref = new GridWeakRef(this);
+        this.openingPopupLayer = true;
         this.activePopupLayerId = Layer.Popover(win, winX, winY, root, wDp, hDp, hdrH, () => {
             DataGridWidget? g = wref.Target;
-            if (g != null && !g.closingPopupLayer) {
+            if (g != null && !g.closingPopupLayer && !g.openingPopupLayer) {
                 g.activePopupLayerId = 0;
                 g.FilterPopupOpen = false;
                 g.FilterPopupColKey = "";
@@ -196,6 +198,7 @@ public partial class DataGridWidget {
                 g.filterPopupHoverIdx = -1;
             }
         }, 12);
+        this.openingPopupLayer = false;
         return this.activePopupLayerId > 0;
     }
 

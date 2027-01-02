@@ -544,7 +544,7 @@ public partial class DataGridWidget : CustomWidget {
     public override void OnBlur() {
         if (this.IsEditing) { this.CommitInlineEdit(); }
         if (this.IsEditingFilter) { this.CommitFilterEdit(); }
-        if (!this.HasActiveLayerPopup()) {
+        if (!this.openingPopupLayer && !this.HasActiveLayerPopup()) {
             this.CloseAllPopups();
         }
         this.FindBarFocused = false;

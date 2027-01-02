@@ -29,13 +29,15 @@ public partial class DataGridWidget {
         int anchorY = this.HostY + this.GroupPanelHeightPx(s) + this.S(6, s);
 
         GridWeakRef wref = new GridWeakRef(this);
+        this.openingPopupLayer = true;
         this.activePopupLayerId = Layer.Popover(win, anchorX, anchorY, root, 276, 344, 0, () => {
             DataGridWidget? g = wref.Target;
-            if (g != null && !g.closingPopupLayer) {
+            if (g != null && !g.closingPopupLayer && !g.openingPopupLayer) {
                 g.activePopupLayerId = 0;
                 g.ColumnChooserOpen = false;
             }
         }, 12);
+        this.openingPopupLayer = false;
         return this.activePopupLayerId > 0;
     }
 
@@ -229,13 +231,15 @@ public partial class DataGridWidget {
         int winY = this.HostY + localAnchorY;
 
         GridWeakRef wref = new GridWeakRef(this);
+        this.openingPopupLayer = true;
         this.activePopupLayerId = Layer.Popover(win, winX, winY, root, 368, 384, 0, () => {
             DataGridWidget? g = wref.Target;
-            if (g != null && !g.closingPopupLayer) {
+            if (g != null && !g.closingPopupLayer && !g.openingPopupLayer) {
                 g.activePopupLayerId = 0;
                 g.CfPopupOpen = false;
             }
         }, 12);
+        this.openingPopupLayer = false;
         return this.activePopupLayerId > 0;
     }
 
@@ -536,13 +540,15 @@ public partial class DataGridWidget {
         if (win == null || win.Closed) { return false; }
         Node root = this.BuildFilterBuilderNode(win);
         GridWeakRef wref = new GridWeakRef(this);
+        this.openingPopupLayer = true;
         this.activePopupLayerId = Layer.Window(win, "高级筛选构建器", root, 536, 396, true);
+        this.openingPopupLayer = false;
         LayerEntry? le = win.FindLayerById(this.activePopupLayerId);
         if (le != null) {
             le.ShadeClose = true;
             le.OnCancel = () => {
                 DataGridWidget? g = wref.Target;
-                if (g != null && !g.closingPopupLayer) {
+                if (g != null && !g.closingPopupLayer && !g.openingPopupLayer) {
                     g.activePopupLayerId = 0;
                     g.FilterBuilderOpen = false;
                 }
@@ -789,13 +795,15 @@ public partial class DataGridWidget {
         int hDp = visCnt * 30 + 16;
         int rowH = this.S(this.RowHeight, s);
 
+        this.openingPopupLayer = true;
         this.activePopupLayerId = Layer.Popover(win, this.HostX + localAnchorX, this.HostY + localAnchorY, scroll, wDp, hDp, rowH, () => {
             DataGridWidget? g = wref.Target;
-            if (g != null && !g.closingPopupLayer) {
+            if (g != null && !g.closingPopupLayer && !g.openingPopupLayer) {
                 g.activePopupLayerId = 0;
                 g.SelectPopupOpen = false;
             }
         }, 6);
+        this.openingPopupLayer = false;
         return this.activePopupLayerId > 0;
     }
 
