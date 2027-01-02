@@ -608,12 +608,6 @@ public partial class DataGridWidget : CustomWidget {
             this.hoverHeaderColKey = "";
             return;
         }
-        if (this.FilterPopupOpen) {
-            this.HandleFilterPopupMouseMove(localX, localY, s);
-            this.HoverDisplayRow = -1;
-            this.hoverHeaderColKey = "";
-            return;
-        }
         if (this.ColumnChooserOpen) {
             this.HandleColumnChooserMouseMove(localX, localY, s);
             this.HoverDisplayRow = -1;
@@ -879,7 +873,6 @@ public partial class DataGridWidget : CustomWidget {
             if (button == 0 && this.HandleCfPopupMouseDown(localX, localY, s)) { return; }
             if (button == 0 && this.HandleFilterBuilderMouseDown(localX, localY, s)) { return; }
             if (button == 0 && this.HandleSelectPopupMouseDown(localX, localY, s)) { return; }
-            if (button == 0 && this.HandleFilterPopupMouseDown(localX, localY, s)) { return; }
             if (button == 0 && this.HandleColumnChooserMouseDown(localX, localY, s)) { return; }
         }
         if (button == 0 && this.HandleFindBarMouseDown(localX, localY, widthPx, s)) { return; }
@@ -1211,15 +1204,6 @@ public partial class DataGridWidget : CustomWidget {
         if (this.HandleCfPopupWheel(deltaY)) { return; }
         if (this.HandleFilterBuilderWheel(deltaY)) { return; }
         if (this.HandleSelectPopupWheel(deltaY)) { return; }
-        if (this.FilterPopupOpen) {
-            this.filterPopupScroll = this.filterPopupScroll + (deltaY < 0 ? 1 : -1);
-            List<string> vals = this.FilteredPopupValues();
-            int maxSc = vals.Count - 8;
-            if (maxSc < 0) { maxSc = 0; }
-            if (this.filterPopupScroll < 0) { this.filterPopupScroll = 0; }
-            if (this.filterPopupScroll > maxSc) { this.filterPopupScroll = maxSc; }
-            return;
-        }
         if (this.ColumnChooserOpen) {
             this.chooserScroll = this.chooserScroll + (deltaY < 0 ? 1 : -1);
             List<int> cIdxs = this.FilteredChooserCols();
@@ -1264,7 +1248,6 @@ public partial class DataGridWidget : CustomWidget {
         if (this.ExportOverlayOpen || this.ContextMenuOpen || this.SelectPopupOpen || this.HasActiveLayerPopup()) { return; }
         if (this.HandleCfPopupTextInput(text)) { return; }
         if (this.HandleFilterBuilderTextInput(text)) { return; }
-        if (this.HandleFilterPopupTextInput(text)) { return; }
         if (this.HandleFindBarTextInput(text)) { return; }
         if (this.ColumnChooserOpen) {
             this.chooserSearch = this.chooserSearch + text;
@@ -1294,7 +1277,6 @@ public partial class DataGridWidget : CustomWidget {
             return;
         }
         if (this.HandleContextMenuKeyDown(keyCode)) { return; }
-        if (this.HandleFilterPopupKeyDown(keyCode, modifiers)) { return; }
         if (this.HandleFindBarKeyDown(keyCode, ctrlOrCmd, shift)) { return; }
         if (this.ColumnChooserOpen) {
             if (keyCode == 27 || keyCode == 53) { this.ColumnChooserOpen = false; return; }

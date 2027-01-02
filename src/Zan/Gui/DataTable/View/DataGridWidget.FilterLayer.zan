@@ -152,7 +152,7 @@ public partial class DataGridWidget {
         }
     }
 
-    private const int FilterPopupUnifiedHeightDp = 404;
+    private const int FilterPopupUnifiedHeightDp = 440;
 
     private void ComputeFilterLayerSize(GridColumn? col, List<GridHeaderTab> customTabs, out int widthDp, out int heightDp) {
         widthDp = 356;
