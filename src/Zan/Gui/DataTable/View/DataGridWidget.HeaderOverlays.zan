@@ -62,6 +62,7 @@ public partial class DataGridWidget {
             this.chooserY = this.lastViewportH - popH - 4;
         }
         if (this.chooserY < 4) { this.chooserY = 4; }
+        this.TryOpenColumnChooserLayer();
     }
 
 

@@ -107,6 +107,9 @@ public partial class DataGridWidget {
             colSub.Add(CtxMenuItem.Action("列管理...", "column_chooser"));
             colSub.Add(CtxMenuItem.Action("显示全部列", "show_all_cols"));
             colSub.Add(CtxMenuItem.Action(this.ShowGroupPanel ? "隐藏分组面板" : "显示分组面板", "toggle_group_panel", this.ShowGroupPanel));
+            colSub.Add(CtxMenuItem.Divider());
+            colSub.Add(CtxMenuItem.Action("行列转置视图", "toggle_transpose", this.IsTransposedView));
+            colSub.Add(CtxMenuItem.Action("快捷数据图表...", "selection_chart"));
             items.Add(CtxMenuItem.Submenu("列显示与布局", colSub));
             items.Add(CtxMenuItem.Divider());
 
@@ -160,6 +163,9 @@ public partial class DataGridWidget {
         List<CtxMenuItem> expSub2 = new List<CtxMenuItem>();
         expSub2.Add(CtxMenuItem.Action("导出 CSV...", "export_csv"));
         expSub2.Add(CtxMenuItem.Action("导出 Excel XML...", "export_excel"));
+        expSub2.Add(CtxMenuItem.Divider());
+        expSub2.Add(CtxMenuItem.Action("快捷数据图表...", "selection_chart"));
+        expSub2.Add(CtxMenuItem.Action("行列转置视图", "toggle_transpose", this.IsTransposedView));
         items.Add(CtxMenuItem.Submenu("导出数据", expSub2));
         return items;
     }
@@ -313,6 +319,10 @@ public partial class DataGridWidget {
             }
         } else if (cmd == "toggle_group_panel") {
             this.ShowGroupPanel = !this.ShowGroupPanel;
+        } else if (cmd == "toggle_transpose") {
+            this.ToggleTransposeView();
+        } else if (cmd == "selection_chart") {
+            this.OpenSelectionChartPopup(this.ctxColKey);
         } else if (cmd == "cf_editor") {
             this.OpenCfPopup(this.ctxColKey, this.ctxMenuX, this.ctxMenuY, 0);
         } else if (cmd == "cf_manage") {

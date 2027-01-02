@@ -29,4 +29,36 @@ public class DataGrid : Node {
         if (this.View.OverlayBlocksCell(x - this.X, y - this.Y, this.W)) { return false; }
         return this.View.HitTestCell(x - this.X, y - this.Y, this.W, this.H, out row, out key);
     }
+
+    // 强类型业务实体列表一键绑定（还原原版 DataGrid<T>.ItemsSource 强类型实体绑定体验）
+    public void BindRows<T>(System.Collections.Generic.List<T> items, System.Func<T, string> idSelector, System.Action<T, GridRow> rowMapper) {
+        GridModel m = this.Model;
+        m.Rows.Clear();
+        if (items != null && rowMapper != null) {
+            for (int i = 0; i < items.Count; i = i + 1) {
+                T item = items[i];
+                string rid = idSelector != null ? idSelector(item) : ("row_" + i.ToString());
+                GridRow gr = new GridRow(rid);
+                rowMapper(item, gr);
+                m.Rows.Add(gr);
+            }
+        }
+        m.PageIndex = 0;
+        m.Refresh();
+        this.View.ScrollY = 0;
+    }
+
+    public void BindRows<T>(System.Collections.Generic.List<T> items, System.Func<T, int, GridRow> rowBuilder) {
+        GridModel m = this.Model;
+        m.Rows.Clear();
+        if (items != null && rowBuilder != null) {
+            for (int i = 0; i < items.Count; i = i + 1) {
+                GridRow gr = rowBuilder(items[i], i);
+                if (gr != null) { m.Rows.Add(gr); }
+            }
+        }
+        m.PageIndex = 0;
+        m.Refresh();
+        this.View.ScrollY = 0;
+    }
 }

@@ -31,6 +31,7 @@ public class ColumnFilter {
     public string CmpB = "";
     public bool IncludeBlank = false;
     public bool IncludeOtherText = false;
+    public List<string> IncludedStates = new List<string>();
 
     // 5. 日期预设
     public int DatePreset = 0; // 0=无, 1今天..11未来
@@ -77,6 +78,28 @@ public class ColumnFilter {
         return this.HiddenValues.ContainsKey(v);
     }
 
+    public string IncludedStatesPipeText() {
+        if (this.IncludedStates.Count == 0) { return ""; }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < this.IncludedStates.Count; i = i + 1) {
+            if (i > 0) { sb.Append(" | "); }
+            sb.Append(this.IncludedStates[i]);
+        }
+        return sb.ToString();
+    }
+
+    public void SetIncludedStatesFromPipe(string raw) {
+        this.IncludedStates.Clear();
+        if (raw == null || raw == "") { return; }
+        List<string> parts = raw.Split("|");
+        for (int i = 0; i < parts.Count; i = i + 1) {
+            string t = parts[i].Trim();
+            if (t != "" && !this.IncludedStates.Contains(t)) {
+                this.IncludedStates.Add(t);
+            }
+        }
+    }
+
     public void Clear() {
         this.HiddenValues.Clear();
         this.MatchNone = false;
@@ -90,6 +113,7 @@ public class ColumnFilter {
         this.CmpB = "";
         this.IncludeBlank = false;
         this.IncludeOtherText = false;
+        this.IncludedStates.Clear();
         this.DatePreset = 0;
         this.TopMode = 0;
         this.TopN = 10;
@@ -110,6 +134,7 @@ public class ColumnFilter {
         c.CmpB = this.CmpB;
         c.IncludeBlank = this.IncludeBlank;
         c.IncludeOtherText = this.IncludeOtherText;
+        for (int i = 0; i < this.IncludedStates.Count; i = i + 1) { c.IncludedStates.Add(this.IncludedStates[i]); }
         c.DatePreset = this.DatePreset;
         c.TopMode = this.TopMode;
         c.TopN = this.TopN;
@@ -170,7 +195,14 @@ public class ColumnFilter {
 
     private bool AllowsOther(string v) {
         if (v == null || v.Trim() == "") { return this.IncludeBlank; }
-        return this.IncludeOtherText;
+        if (this.IncludeOtherText) { return true; }
+        if (this.IncludedStates.Count > 0) {
+            string low = v.Trim().ToLower();
+            for (int i = 0; i < this.IncludedStates.Count; i = i + 1) {
+                if (this.IncludedStates[i].Trim().ToLower() == low) { return true; }
+            }
+        }
+        return false;
     }
 
     public static string CmpOpText(int cmpMode) {
@@ -364,6 +396,7 @@ public class ColumnFilter {
         }
         if (this.HasRange()) {
             if (this.IncludeOtherText) { sb.Append(" 或 其他文本"); }
+            else if (this.IncludedStates.Count > 0) { sb.Append(" 或 " + this.IncludedStatesPipeText()); }
             if (this.IncludeBlank) { sb.Append(" 或 空白"); }
         }
         if (this.TopMode != 0) {

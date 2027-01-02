@@ -24,7 +24,7 @@ public partial class DataGridWidget {
         this.InternalClipboard = tsv;
         if (tsv != "") {
             try { PlatformHost.SetClipboardText(tsv); }
-            catch (Exception) { }
+            catch (Exception) { this.InternalClipboard = tsv; }
         }
         Action<string>? cb = this.OnCopyTsv;
         if (cb != null) { cb(tsv); }

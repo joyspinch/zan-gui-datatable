@@ -69,6 +69,7 @@ public partial class DataGridWidget {
         this.cfPopupY = anchorY + ph > this.lastViewportH - 8 ? (this.lastViewportH - ph - 8) : anchorY;
         if (this.cfPopupY < 8) { this.cfPopupY = 8; }
         this.SyncCfClearChecks();
+        this.TryOpenCfPopupLayer(anchorX, anchorY);
     }
 
     private void SyncCfClearChecks() {
@@ -677,6 +678,7 @@ public partial class DataGridWidget {
         this.fbY = this.TopChromeHeightPx(s) + this.S(24, s);
         if (this.fbY + ph > this.lastViewportH - 8) { this.fbY = this.lastViewportH - ph - 8; }
         if (this.fbY < 8) { this.fbY = 8; }
+        this.TryOpenFilterBuilderLayer();
     }
 
     public void AddFilterBuilderCondition(string colKey = "", FilterOp op = FilterOp.Contains, string val = "") {
@@ -706,6 +708,7 @@ public partial class DataGridWidget {
         this.Model.SetFilter(root.Children.Count > 0 ? root : null);
         this.ScrollY = 0;
         this.FilterBuilderOpen = false;
+        this.CloseActivePopupLayer();
     }
 
     private static string FilterOpLabel(FilterOp op) {

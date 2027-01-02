@@ -267,20 +267,22 @@ public partial class DataGridWidget {
         if (this.FindBarOpen) {
             this.PaintFindBar(ctx, theme, x, y, w, fsSmall, s);
         }
-        if (this.FilterPopupOpen) {
-            this.PaintFilterPopup(ctx, theme, x, y, fs, fsSmall, s);
-        }
-        if (this.CfPopupOpen) {
-            this.PaintCfPopup(ctx, theme, x, y, fs, fsSmall, s);
-        }
-        if (this.FilterBuilderOpen) {
-            this.PaintFilterBuilder(ctx, theme, x, y, fs, fsSmall, s);
-        }
-        if (this.ColumnChooserOpen) {
-            this.PaintColumnChooser(ctx, theme, x, y, fs, fsSmall, s);
-        }
-        if (this.SelectPopupOpen) {
-            this.PaintSelectPopup(ctx, theme, x, y, fs, s);
+        if (!this.HasActiveLayerPopup()) {
+            if (this.FilterPopupOpen) {
+                this.PaintFilterPopup(ctx, theme, x, y, fs, fsSmall, s);
+            }
+            if (this.CfPopupOpen) {
+                this.PaintCfPopup(ctx, theme, x, y, fs, fsSmall, s);
+            }
+            if (this.FilterBuilderOpen) {
+                this.PaintFilterBuilder(ctx, theme, x, y, fs, fsSmall, s);
+            }
+            if (this.ColumnChooserOpen) {
+                this.PaintColumnChooser(ctx, theme, x, y, fs, fsSmall, s);
+            }
+            if (this.SelectPopupOpen) {
+                this.PaintSelectPopup(ctx, theme, x, y, fs, s);
+            }
         }
         if (this.ContextMenuOpen) {
             this.PaintContextMenu(ctx, theme, x, y, fs, s);
@@ -464,15 +466,84 @@ public partial class DataGridWidget {
             GridModel? cgOpt = dm.ChildGrid;
             if (cgOpt == null) { return; }
             GridModel cg = cgOpt;
-            ctx.DrawText(x + this.S(20, s), ry + this.S(6, s), w - this.S(40, s), this.S(18, s), dm.Title + " (" + cg.Rows.Count.ToString() + " rows)", theme.Accent, fs, true, false);
-            int maxShow = cg.Rows.Count < 2 ? cg.Rows.Count : 2;
-            for (int r = 0; r < maxShow; r = r + 1) {
-                string line = "";
-                for (int c = 0; c < cg.Columns.Count && c < 4; c = c + 1) {
-                    if (c > 0) { line = line + "  |  "; }
-                    line = line + cg.Columns[c].Title + ": " + cg.Rows[r].Get(cg.Columns[c].Key);
+            int padL = this.S(24, s);
+            int padR = this.S(16, s);
+            int ttlH = this.S(20, s);
+            string ttl = (dm.Title != "" ? dm.Title : "明细子表") + "（共 " + cg.Rows.Count.ToString() + " 行）";
+            ctx.DrawText(x + padL, ry + this.S(4, s), w - padL - padR, ttlH - this.S(2, s), ttl, theme.Accent, fsSmall, true, false);
+
+            int tblX = x + padL;
+            int tblY = ry + ttlH + this.S(2, s);
+            int tblW = w - padL - padR;
+            int tblH = h - ttlH - this.S(8, s);
+            if (tblW > this.S(80, s) && tblH >= this.S(24, s) && cg.Columns.Count > 0) {
+                int gridLine = DataGridWidget.GridLineColor(theme);
+                ctx.FillRoundRect(tblX, tblY, tblW, tblH, this.S(4, s), theme.Surface);
+                ctx.BorderRoundRect(tblX, tblY, tblW, tblH, this.S(4, s), containerBorder);
+
+                int subHdrH = this.S(20, s);
+                if (subHdrH > tblH) { subHdrH = tblH; }
+                ctx.SetClip(tblX + 1, tblY + 1, tblW - 2, tblH - 2);
+                ctx.FillRect(tblX + 1, tblY + 1, tblW - 2, subHdrH - 1, theme.Bg);
+                ctx.DrawLine(tblX, tblY + subHdrH, tblX + tblW, tblY + subHdrH, 1, containerBorder);
+
+                List<GridColumn> visCols = new List<GridColumn>();
+                int totalBaseW = 0;
+                for (int ci = 0; ci < cg.Columns.Count; ci = ci + 1) {
+                    if (cg.Columns[ci].Visible) {
+                        visCols.Add(cg.Columns[ci]);
+                        totalBaseW = totalBaseW + (cg.Columns[ci].Width > 40 ? cg.Columns[ci].Width : 80);
+                    }
                 }
-                ctx.DrawText(x + this.S(28, s), ry + this.S(26 + r * 18, s), w - this.S(48, s), this.S(16, s), line, theme.Text, fsSmall, false, false);
+                if (visCols.Count > 0 && totalBaseW > 0) {
+                    int subRowH = this.S(19, s);
+                    int maxSubRows = (tblH - subHdrH) / (subRowH > 0 ? subRowH : 1);
+                    if (maxSubRows < 1 && tblH > subHdrH + this.S(8, s)) { maxSubRows = 1; }
+                    if (maxSubRows > cg.Rows.Count) { maxSubRows = cg.Rows.Count; }
+
+                    for (int sr = 0; sr < maxSubRows; sr = sr + 1) {
+                        int sry = tblY + subHdrH + sr * subRowH;
+                        if (sr % 2 == 1) {
+                            ctx.FillRect(tblX + 1, sry, tblW - 2, subRowH, theme.Bg);
+                        }
+                        if (sr + 1 < maxSubRows || sry + subRowH < tblY + tblH - 1) {
+                            ctx.DrawLine(tblX, sry + subRowH, tblX + tblW, sry + subRowH, 1, gridLine);
+                        }
+                    }
+
+                    int curX = tblX;
+                    int cellPad = this.S(6, s);
+                    for (int vc = 0; vc < visCols.Count; vc = vc + 1) {
+                        GridColumn sc = visCols[vc];
+                        int baseW = sc.Width > 40 ? sc.Width : 80;
+                        int scW = (vc == visCols.Count - 1) ? (tblX + tblW - curX) : (tblW * baseW / totalBaseW);
+                        if (scW < this.S(36, s)) { scW = this.S(36, s); }
+                        if (curX >= tblX + tblW) { break; }
+                        if (curX + scW > tblX + tblW) { scW = tblX + tblW - curX; }
+                        bool rightAlign = sc.Align == ColumnAlign.Right || ColumnFilter.IsNumericColumn(sc);
+                        bool centerAlign = sc.Align == ColumnAlign.Center;
+
+                        ctx.DrawText(curX + cellPad, tblY + this.S(2, s), scW - cellPad * 2, subHdrH - this.S(4, s), sc.Title, theme.Muted, fsSmall, true, centerAlign);
+                        for (int sr = 0; sr < maxSubRows; sr = sr + 1) {
+                            int sry = tblY + subHdrH + sr * subRowH;
+                            string val = GridRow.FormatCell(cg.EvaluateCell(sr, sc), sc);
+                            int tx = curX + cellPad;
+                            int avail = scW - cellPad * 2;
+                            if (rightAlign && avail > 0) {
+                                int tw = ctx.MeasureText(val, fsSmall, false);
+                                if (tw < avail) { tx = curX + cellPad + (avail - tw); }
+                            }
+                            if (avail > 0) {
+                                ctx.DrawText(tx, sry + this.S(2, s), curX + scW - cellPad - tx, subRowH - this.S(4, s), val, theme.Text, fsSmall, false, centerAlign);
+                            }
+                        }
+                        if (vc + 1 < visCols.Count) {
+                            ctx.DrawLine(curX + scW, tblY, curX + scW, tblY + tblH, 1, gridLine);
+                        }
+                        curX = curX + scW;
+                    }
+                }
+                ctx.ResetClip();
             }
         } else {
             ctx.DrawText(x + this.S(28, s), ry + this.S(8, s), w - this.S(40, s), h - this.S(14, s), dm.SummaryText != "" ? dm.SummaryText : item.Text, theme.Muted, fs, false, false);

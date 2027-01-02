@@ -530,6 +530,7 @@ public partial class DataGridWidget : CustomWidget {
     }
 
     internal void CloseAllPopups() {
+        this.CloseActivePopupLayer();
         this.ContextMenuOpen = false;
         this.ctxOpenSubIdx = -1;
         this.ctxSubHoverIdx = -1;
@@ -543,7 +544,9 @@ public partial class DataGridWidget : CustomWidget {
     public override void OnBlur() {
         if (this.IsEditing) { this.CommitInlineEdit(); }
         if (this.IsEditingFilter) { this.CommitFilterEdit(); }
-        this.CloseAllPopups();
+        if (!this.HasActiveLayerPopup()) {
+            this.CloseAllPopups();
+        }
         this.FindBarFocused = false;
         this.isResizingCol = false;
         this.resizeColKey = "";
@@ -576,7 +579,7 @@ public partial class DataGridWidget : CustomWidget {
         int rowH = this.S(this.RowHeight, s);
         int detH = this.S(this.DetailHeight, s);
 
-        if (this.ExportOverlayOpen) {
+        if (this.ExportOverlayOpen || this.HasActiveLayerPopup()) {
             this.HoverDisplayRow = -1;
             this.hoverHeaderColKey = "";
             return;
@@ -858,11 +861,13 @@ public partial class DataGridWidget : CustomWidget {
         // 点击已打开的右键菜单项（支持一级菜单与二级级联子菜单）
         if (this.HandleContextMenuMouseDown(localX, localY, button, s)) { return; }
 
-        if (button == 0 && this.HandleCfPopupMouseDown(localX, localY, s)) { return; }
-        if (button == 0 && this.HandleFilterBuilderMouseDown(localX, localY, s)) { return; }
-        if (button == 0 && this.HandleSelectPopupMouseDown(localX, localY, s)) { return; }
-        if (button == 0 && this.HandleFilterPopupMouseDown(localX, localY, s)) { return; }
-        if (button == 0 && this.HandleColumnChooserMouseDown(localX, localY, s)) { return; }
+        if (!this.HasActiveLayerPopup()) {
+            if (button == 0 && this.HandleCfPopupMouseDown(localX, localY, s)) { return; }
+            if (button == 0 && this.HandleFilterBuilderMouseDown(localX, localY, s)) { return; }
+            if (button == 0 && this.HandleSelectPopupMouseDown(localX, localY, s)) { return; }
+            if (button == 0 && this.HandleFilterPopupMouseDown(localX, localY, s)) { return; }
+            if (button == 0 && this.HandleColumnChooserMouseDown(localX, localY, s)) { return; }
+        }
         if (button == 0 && this.HandleFindBarMouseDown(localX, localY, widthPx, s)) { return; }
         if (button == 0 && this.HandleGroupPanelMouseDown(localX, localY, widthPx, s)) { return; }
         if (button == 0 && this.HandleFilterStripMouseDown(localX, localY, widthPx, s)) { return; }
@@ -1188,7 +1193,7 @@ public partial class DataGridWidget : CustomWidget {
     }
 
     public override void OnWheel(int localX, int localY, int widthPx, int heightPx, int deltaX, int deltaY, int modifiers) {
-        if (this.ExportOverlayOpen || this.ContextMenuOpen) { return; }
+        if (this.ExportOverlayOpen || this.ContextMenuOpen || this.HasActiveLayerPopup()) { return; }
         if (this.HandleCfPopupWheel(deltaY)) { return; }
         if (this.HandleFilterBuilderWheel(deltaY)) { return; }
         if (this.HandleSelectPopupWheel(deltaY)) { return; }
@@ -1242,7 +1247,7 @@ public partial class DataGridWidget : CustomWidget {
 
     public override void OnTextInput(string text) {
         if (text == null || text == "") { return; }
-        if (this.ExportOverlayOpen || this.ContextMenuOpen || this.SelectPopupOpen) { return; }
+        if (this.ExportOverlayOpen || this.ContextMenuOpen || this.SelectPopupOpen || this.HasActiveLayerPopup()) { return; }
         if (this.HandleCfPopupTextInput(text)) { return; }
         if (this.HandleFilterBuilderTextInput(text)) { return; }
         if (this.HandleFilterPopupTextInput(text)) { return; }
@@ -1265,6 +1270,7 @@ public partial class DataGridWidget : CustomWidget {
 
     public override void OnKeyDown(int keyCode, int modifiers) {
         if (this.HandleExportOverlayKeyDown(keyCode)) { return; }
+        if (this.HasActiveLayerPopup()) { return; }
         bool ctrlOrCmd = (modifiers & Zan.Gui.Native.NativeEvent.ModCmdCtrl) != 0 || (modifiers & 8) != 0;
         bool shift = (modifiers & Zan.Gui.Native.NativeEvent.ModShift) != 0;
         if (this.HandleCfPopupKeyDown(keyCode)) { return; }

@@ -58,6 +58,7 @@ public partial class DataGridWidget {
         this.selectPopupHoverIdx = curIdx;
         this.selectPopupScroll = curIdx >= 8 ? (curIdx - 7) : 0;
         this.SelectPopupOpen = true;
+        this.TryOpenSelectPopupLayer(rowIndex, colKey, anchorX, anchorY, colWidthPx);
         return true;
     }
 
@@ -67,6 +68,7 @@ public partial class DataGridWidget {
         this.SelectPopupColKey = "";
         this.selectPopupHoverIdx = -1;
         this.selectPopupScroll = 0;
+        this.CloseActivePopupLayer();
     }
 
     public void CycleSelectOption(int rowIndex, string colKey) {

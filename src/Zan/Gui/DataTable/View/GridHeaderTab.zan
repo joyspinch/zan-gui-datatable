@@ -1,0 +1,23 @@
+using System;
+using Zan.Gui.Core;
+using Zan.Gui.DataTable.Engine;
+
+namespace Zan.Gui.DataTable.View;
+
+// 自定义表头下拉扩展页签定义（还原原版 HeaderPanelTab 能力，业务可向指定列或全局注入自定义 Node 面板）
+public class GridHeaderTab {
+    public string Key = "";
+    public string ColumnKey = ""; // 为空表示对所有列生效，非空表示仅对指定列生效
+    public string Title = "";
+    public int PrefWidth = 0;
+    public int PrefHeight = 0;
+    public bool HideFooter = false;
+    public Func<GridModel, string, Action, Node>? Build = null;
+
+    public GridHeaderTab(string key, string title, Func<GridModel, string, Action, Node> build, string columnKey = "") {
+        this.Key = key != null ? key : "";
+        this.Title = title != null ? title : "";
+        this.ColumnKey = columnKey != null ? columnKey : "";
+        this.Build = build;
+    }
+}

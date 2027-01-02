@@ -52,8 +52,7 @@ public partial class DataGridWidget {
             int maxD = -2147483647;
             string minS = "";
             string maxS = "";
-            int limit = this.Model.Rows.Count < 2000 ? this.Model.Rows.Count : 2000;
-            for (int i = 0; i < limit; i = i + 1) {
+            for (int i = 0; i < this.Model.Rows.Count; i = i + 1) {
                 string v = this.Model.EvaluateCell(i, col).Trim();
                 int d = ColumnFilter.ParseDateDays(v);
                 if (d != ColumnFilter.NoDate()) {
@@ -63,13 +62,17 @@ public partial class DataGridWidget {
             }
             if (minS != "") { this.filterDraft.CmpA = minS; this.filterDraft.CmpB = maxS; }
         } else if (ColumnFilter.IsNumericColumn(col)) {
+            if (this.filterHasNumBounds) {
+                this.filterDraft.CmpA = GridFormula.FormatNum(this.filterColMinNum);
+                this.filterDraft.CmpB = GridFormula.FormatNum(this.filterColMaxNum);
+                return;
+            }
             bool has = false;
             double minV = 0.0;
             double maxV = 0.0;
             string minS = "";
             string maxS = "";
-            int limit = this.Model.Rows.Count < 2000 ? this.Model.Rows.Count : 2000;
-            for (int i = 0; i < limit; i = i + 1) {
+            for (int i = 0; i < this.Model.Rows.Count; i = i + 1) {
                 string v = this.Model.EvaluateCell(i, col).Trim();
                 double n = 0.0;
                 if (ColumnFilter.TryParseCellNumber(v, out n)) {
@@ -96,6 +99,8 @@ public partial class DataGridWidget {
         this.filterPopupScroll = 0;
         this.filterPopupHoverIdx = -1;
         this.filterRuleFocus = 0;
+        this.filterRulePage = 0;
+        this.filterValuePage = 0;
 
         int s = this.lastScale > 0 ? this.lastScale : 100;
         int popW = this.FilterPopupWidthPx(s);
@@ -131,16 +136,8 @@ public partial class DataGridWidget {
         this.filterBatchText = bsb.ToString();
         this.filterTopNText = (this.filterDraft.TopN > 0 ? this.filterDraft.TopN : 10).ToString();
 
-        // 收集去重值（最多采样 3000 行）
-        this.filterPopupAllValues.Clear();
-        int limit = this.Model.Rows.Count < 3000 ? this.Model.Rows.Count : 3000;
-        for (int i = 0; i < limit; i = i + 1) {
-            string v = col != null ? this.Model.EvaluateCell(i, col) : this.Model.Rows[i].Get(colKey);
-            if (!this.filterPopupAllValues.Contains(v)) {
-                this.filterPopupAllValues.Add(v);
-                if (this.filterPopupAllValues.Count >= 200) { break; }
-            }
-        }
+        // 全量扫描本列去重候选值、数值区间极值与非数值/非日期状态词（解除旧版 3000 行 / 200 值硬截断）
+        this.ScanFilterColumnStats(col, colKey);
 
         // 初始化按值勾选集合
         this.filterPopupChecked.Clear();
@@ -169,6 +166,9 @@ public partial class DataGridWidget {
         else { this.filterPopupTab = 0; }
         this.filterRulesSubPage = (col != null && col.Type == ColumnType.Date && this.filterDraft.CmpMode == 0 && this.filterDraft.TopMode == 0) ? 0 : 1;
         this.SyncFilterRuleFocus();
+
+        // 若挂载于真实 Window，统一由 Layer.Popover 标准控件树托管渲染与交互
+        this.TryOpenFilterPopupLayer(colKey, anchorX, anchorY);
     }
 
     private void SyncFilterRuleFocus() {
@@ -183,6 +183,7 @@ public partial class DataGridWidget {
         this.FilterPopupColKey = "";
         this.filterPopupSearch = "";
         this.filterPopupHoverIdx = -1;
+        this.CloseActivePopupLayer();
     }
 
     public void ApplyFilterPopup() {
@@ -196,9 +197,10 @@ public partial class DataGridWidget {
         } else {
             this.filterDraft.MatchNone = false;
             if (this.filterPopupChecked.Count < this.filterPopupAllValues.Count) {
+                Dictionary<string, bool> chkMap = this.BuildCheckedSet();
                 for (int i = 0; i < this.filterPopupAllValues.Count; i = i + 1) {
                     string v = this.filterPopupAllValues[i];
-                    if (!this.filterPopupChecked.Contains(v)) {
+                    if (!chkMap.ContainsKey(v)) {
                         this.filterDraft.HiddenValues[v] = true;
                     }
                 }

@@ -1,0 +1,1232 @@
+using System;
+using System.Collections.Generic;
+using Zan.Gui;
+using Zan.Gui.Core;
+using Zan.Gui.Overlay;
+using Zan.Gui.DataTable.Engine;
+
+namespace Zan.Gui.DataTable.View;
+
+internal class GridWeakRef {
+    internal weak DataGridWidget? Target;
+    internal GridWeakRef(DataGridWidget g) {
+        this.Target = g;
+    }
+}
+
+// 表头下拉筛选面板的 Layer.Popover 标准控件树实现：
+// 彻底取代旧版手搓自绘胶囊堆砌面板，统一走 Zan.Gui.Overlay.Layer + 标准 Node 子树（Input / Textarea / Checkbox / Segmented / Select / Slider / Calendar / Scroll）。
+// 还原原版完整能力：整窗边界智能上下翻转、自动聚焦搜索框、真光标/选区/IME/Cmd+V 粘贴、全量候选值分页、文本实时筛选（Live-filter）、
+// 数值双拇指区间滑块（Range Slider）、日期内嵌日历选择器（Calendar）、“同时包含本列其他值”（IncludedStates）以及列自定义扩展页签（GridHeaderTab）。
+public partial class DataGridWidget {
+    internal int activePopupLayerId = 0;
+    private bool closingPopupLayer = false;
+
+    // 表头筛选面板扩展状态（渐进披露子页：0=区间主视图, 1=更多比较与排行, 2=同时包含本列其他值, 3=全部快捷日期, 4=起始日历, 5=结束日历）
+    private int filterRulePage = 0;
+    private int filterValuePage = 0;
+    private const int FilterValuesPageSize = 80;
+    private bool filterHasNumBounds = false;
+    private double filterColMinNum = 0.0;
+    private double filterColMaxNum = 100.0;
+    private List<string> filterColOtherStates = new List<string>();
+    public List<GridHeaderTab> CustomHeaderTabs = new List<GridHeaderTab>();
+
+    public DataGridWidget AddCustomHeaderTab(GridHeaderTab tab) {
+        if (tab != null) { this.CustomHeaderTabs.Add(tab); }
+        return this;
+    }
+
+    internal static bool IsBlankStr(string s) {
+        if (s == null || s.Length == 0) { return true; }
+        for (int i = 0; i < s.Length; i = i + 1) {
+            char c = s[i];
+            if (c != ' ' && c != '\t' && c != '\r' && c != '\n') { return false; }
+        }
+        return true;
+    }
+
+    internal Dictionary<string, bool> BuildCheckedSet() {
+        Dictionary<string, bool> map = new Dictionary<string, bool>();
+        for (int i = 0; i < this.filterPopupChecked.Count; i = i + 1) {
+            map[this.filterPopupChecked[i]] = true;
+        }
+        return map;
+    }
+
+    private void RebuildCheckedListFromSet(Dictionary<string, bool> map) {
+        this.filterPopupChecked.Clear();
+        for (int i = 0; i < this.filterPopupAllValues.Count; i = i + 1) {
+            string v = this.filterPopupAllValues[i];
+            if (map.ContainsKey(v)) { this.filterPopupChecked.Add(v); }
+        }
+    }
+
+    internal bool HasActiveLayerPopup() {
+        Window? w = this.HostWindow;
+        return w != null && this.activePopupLayerId > 0 && Layer.IsOpen(w, this.activePopupLayerId);
+    }
+
+    internal void CloseActivePopupLayer() {
+        if (this.closingPopupLayer) { return; }
+        int lid = this.activePopupLayerId;
+        this.activePopupLayerId = 0;
+        Window? w = this.HostWindow;
+        if (w != null && lid > 0 && !w.Closed && Layer.IsOpen(w, lid)) {
+            this.closingPopupLayer = true;
+            Layer.Close(w, lid);
+            this.closingPopupLayer = false;
+        }
+    }
+
+    private List<GridHeaderTab> ResolveCustomHeaderTabs(string colKey) {
+        List<GridHeaderTab> res = new List<GridHeaderTab>();
+        for (int i = 0; i < this.CustomHeaderTabs.Count; i = i + 1) {
+            GridHeaderTab t = this.CustomHeaderTabs[i];
+            if (t.ColumnKey.Length == 0 || t.ColumnKey == colKey) {
+                res.Add(t);
+            }
+        }
+        return res;
+    }
+
+    internal void ScanFilterColumnStats(GridColumn? col, string colKey) {
+        this.filterPopupAllValues.Clear();
+        this.filterColOtherStates.Clear();
+        this.filterHasNumBounds = false;
+        this.filterColMinNum = 0.0;
+        this.filterColMaxNum = 100.0;
+
+        Dictionary<string, bool> seen = new Dictionary<string, bool>();
+        Dictionary<string, bool> seenOther = new Dictionary<string, bool>();
+        bool isNum = col != null && ColumnFilter.IsNumericColumn(col);
+        bool isDate = col != null && col.Type == ColumnType.Date;
+
+        for (int i = 0; i < this.Model.Rows.Count; i = i + 1) {
+            string v = col != null ? this.Model.EvaluateCell(i, col) : this.Model.Rows[i].Get(colKey);
+            if (!seen.ContainsKey(v)) {
+                seen[v] = true;
+                this.filterPopupAllValues.Add(v);
+            }
+            if (DataGridWidget.IsBlankStr(v)) { continue; }
+            string trimmed = v.Trim();
+            if (isNum) {
+                double nv = 0.0;
+                if (ColumnFilter.TryParseCellNumber(trimmed, out nv)) {
+                    if (!this.filterHasNumBounds) {
+                        this.filterHasNumBounds = true;
+                        this.filterColMinNum = nv;
+                        this.filterColMaxNum = nv;
+                    } else {
+                        if (nv < this.filterColMinNum) { this.filterColMinNum = nv; }
+                        if (nv > this.filterColMaxNum) { this.filterColMaxNum = nv; }
+                    }
+                } else if (!seenOther.ContainsKey(trimmed) && this.filterColOtherStates.Count < 60) {
+                    seenOther[trimmed] = true;
+                    this.filterColOtherStates.Add(trimmed);
+                }
+            } else if (isDate) {
+                int dd = ColumnFilter.ParseDateDays(trimmed);
+                if (dd == ColumnFilter.NoDate() && !seenOther.ContainsKey(trimmed) && this.filterColOtherStates.Count < 60) {
+                    seenOther[trimmed] = true;
+                    this.filterColOtherStates.Add(trimmed);
+                }
+            }
+        }
+    }
+
+    private void ComputeFilterLayerSize(GridColumn? col, List<GridHeaderTab> customTabs, out int widthDp, out int heightDp) {
+        widthDp = 356;
+        bool showBuiltIn = (col == null || col.Filterable || customTabs.Count == 0);
+        int builtInCount = showBuiltIn ? 4 : 0;
+        if (this.filterPopupTab >= builtInCount && (this.filterPopupTab - builtInCount) < customTabs.Count) {
+            GridHeaderTab ct = customTabs[this.filterPopupTab - builtInCount];
+            if (ct.PrefWidth > widthDp) { widthDp = ct.PrefWidth; }
+            heightDp = ct.PrefHeight > 0 ? ct.PrefHeight : 360;
+            return;
+        }
+        if (this.filterPopupTab == 0) { heightDp = 402; return; }
+        if (this.filterPopupTab == 1) { heightDp = 266; return; }
+        if (this.filterPopupTab == 2) { heightDp = 368; return; }
+        if (this.filterRulePage == 4 || this.filterRulePage == 5) { heightDp = 398; return; }
+        if (this.filterRulePage == 3) { heightDp = 340; return; }
+        if (this.filterRulePage == 2) { heightDp = 360; return; }
+        if (this.filterRulePage == 1) { heightDp = 352; return; }
+        heightDp = 344;
+    }
+
+    internal bool TryOpenFilterPopupLayer(string colKey, int localAnchorX, int localAnchorY) {
+        Window? win = this.HostWindow;
+        if (win == null || win.Closed) { return false; }
+        int s = win.EffectiveScale();
+        GridColumn? col = this.Model.GetColumn(colKey);
+        List<GridHeaderTab> customTabs = this.ResolveCustomHeaderTabs(colKey);
+        int wDp; int hDp;
+        this.ComputeFilterLayerSize(col, customTabs, out wDp, out hDp);
+
+        Node root = this.BuildFilterPopupNode(win, colKey, col, customTabs);
+        int winX = this.HostX + localAnchorX;
+        int winY = this.HostY + localAnchorY;
+        int hdrH = this.S(this.HeaderHeight, s);
+
+        GridWeakRef wref = new GridWeakRef(this);
+        this.activePopupLayerId = Layer.Popover(win, winX, winY, root, wDp, hDp, hdrH, () => {
+            DataGridWidget? g = wref.Target;
+            if (g != null && !g.closingPopupLayer) {
+                g.activePopupLayerId = 0;
+                g.FilterPopupOpen = false;
+                g.FilterPopupColKey = "";
+                g.filterPopupSearch = "";
+                g.filterPopupHoverIdx = -1;
+            }
+        }, 12);
+        return this.activePopupLayerId > 0;
+    }
+
+    private void RefreshFilterPopupLayer(bool focusFirst = false) {
+        Window? win = this.HostWindow;
+        if (win == null || win.Closed || !this.FilterPopupOpen || this.activePopupLayerId <= 0) { return; }
+        GridColumn? col = this.Model.GetColumn(this.FilterPopupColKey);
+        List<GridHeaderTab> customTabs = this.ResolveCustomHeaderTabs(this.FilterPopupColKey);
+        int wDp; int hDp;
+        this.ComputeFilterLayerSize(col, customTabs, out wDp, out hDp);
+        Node nextRoot = this.BuildFilterPopupNode(win, this.FilterPopupColKey, col, customTabs);
+        Layer.UpdateContent(win, this.activePopupLayerId, nextRoot, wDp, hDp, focusFirst);
+    }
+
+    private void LiveApplyDraftToModel() {
+        if (!this.FilterPopupOpen || this.FilterPopupColKey.Length == 0) { return; }
+        string colKey = this.FilterPopupColKey;
+        ColumnFilter live = this.filterDraft.Clone();
+        live.HiddenValues.Clear();
+        if (this.filterPopupAllValues.Count > 0 && this.filterPopupChecked.Count == 0) {
+            live.MatchNone = true;
+        } else {
+            live.MatchNone = false;
+            if (this.filterPopupChecked.Count < this.filterPopupAllValues.Count) {
+                Dictionary<string, bool> chkMap = this.BuildCheckedSet();
+                for (int i = 0; i < this.filterPopupAllValues.Count; i = i + 1) {
+                    string v = this.filterPopupAllValues[i];
+                    if (!chkMap.ContainsKey(v)) { live.HiddenValues[v] = true; }
+                }
+            }
+        }
+        live.BatchTerms = DataGridWidget.ParseBatchTerms(this.filterBatchText);
+        int tn = 10;
+        if (int.TryParse(this.filterTopNText.Trim(), out tn) && tn > 0) { live.TopN = tn; }
+        else { live.TopN = 10; }
+        if (this.Model.GetColumnFilter(colKey).Length > 0) { this.Model.SetColumnFilter(colKey, ""); }
+        if (this.Model.GetColumnValueFilter(colKey).Count > 0 || this.Model.IsColumnValueFilterMatchNone(colKey)) {
+            this.Model.ClearColumnValueFilter(colKey);
+        }
+        this.Model.SetRichColumnFilter(colKey, live.IsActive() ? live : null);
+        this.ScrollY = 0;
+    }
+
+    private Node BuildFilterPopupNode(Window win, string colKey, GridColumn? col, List<GridHeaderTab> customTabs) {
+        GridWeakRef wref = new GridWeakRef(this);
+        Node root = new Node(NodeKind.Column);
+        root.Gap = 8;
+
+        Node topBar = new Node(NodeKind.Row);
+        topBar.Gap = 6;
+        Node titleNode = new Node(NodeKind.Heading);
+        titleNode.Size = "sm";
+        titleNode.Text = col != null ? col.Title : colKey;
+        titleNode.Flex = 1;
+        topBar.Add(titleNode);
+
+        if (col == null || col.Sortable) {
+            SortDir curSort = this.Model.GetSortDir(colKey);
+            Node ascBtn = new Node(curSort == SortDir.Asc ? NodeKind.PrimaryButton : NodeKind.Button);
+            ascBtn.Size = "sm";
+            ascBtn.Text = "↑ 升序";
+            ascBtn.OnClick = () => {
+                DataGridWidget? g = wref.Target;
+                if (g == null) { return; }
+                SortDir cur = g.Model.GetSortDir(colKey);
+                g.Model.Sorts.Clear();
+                if (cur != SortDir.Asc) { g.Model.Sorts.Add(new SortSpec(colKey, SortDir.Asc)); }
+                g.Model.Refresh();
+                g.RefreshFilterPopupLayer(false);
+            };
+            topBar.Add(ascBtn);
+
+            Node descBtn = new Node(curSort == SortDir.Desc ? NodeKind.PrimaryButton : NodeKind.Button);
+            descBtn.Size = "sm";
+            descBtn.Text = "↓ 降序";
+            descBtn.OnClick = () => {
+                DataGridWidget? g = wref.Target;
+                if (g == null) { return; }
+                SortDir cur = g.Model.GetSortDir(colKey);
+                g.Model.Sorts.Clear();
+                if (cur != SortDir.Desc) { g.Model.Sorts.Add(new SortSpec(colKey, SortDir.Desc)); }
+                g.Model.Refresh();
+                g.RefreshFilterPopupLayer(false);
+            };
+            topBar.Add(descBtn);
+        }
+        root.Add(topBar);
+
+        bool showBuiltIn = (col == null || col.Filterable || customTabs.Count == 0);
+        int builtInCount = showBuiltIn ? 4 : 0;
+        List<string> tabTitles = new List<string>();
+        if (showBuiltIn) {
+            bool hasValAct = this.filterPopupAllValues.Count > 0 && this.filterPopupChecked.Count < this.filterPopupAllValues.Count;
+            bool hasTxtAct = this.filterDraft.TextQuery.Length > 0;
+            bool hasBatAct = !DataGridWidget.IsBlankStr(this.filterBatchText);
+            bool hasRulAct = this.filterDraft.HasRulesStage();
+            string rName = (col != null && col.Type == ColumnType.Date) ? "日期" : ((col != null && ColumnFilter.IsNumericColumn(col)) ? "数值" : "规则");
+            tabTitles.Add(hasValAct ? "按值 •" : "按值");
+            tabTitles.Add(hasTxtAct ? "文本 •" : "文本");
+            tabTitles.Add(hasBatAct ? "批量 •" : "批量");
+            tabTitles.Add(hasRulAct ? (rName + " •") : rName);
+        }
+        for (int ci = 0; ci < customTabs.Count; ci = ci + 1) {
+            string ctTitle = customTabs[ci].Title.Length > 0 ? customTabs[ci].Title : customTabs[ci].Key;
+            tabTitles.Add(ctTitle);
+        }
+        if (this.filterPopupTab < 0) { this.filterPopupTab = 0; }
+        if (tabTitles.Count > 0 && this.filterPopupTab >= tabTitles.Count) { this.filterPopupTab = tabTitles.Count - 1; }
+
+        if (tabTitles.Count > 1) {
+            Node tabSeg = new Node(NodeKind.Segmented);
+            tabSeg.Size = "sm";
+            for (int ti = 0; ti < tabTitles.Count; ti = ti + 1) {
+                tabSeg.Items.Add(tabTitles[ti]);
+            }
+            tabSeg.SelectedIndex = this.filterPopupTab;
+            tabSeg.OnSelect = (int idx) => {
+                DataGridWidget? g = wref.Target;
+                if (g == null || idx == g.filterPopupTab) { return; }
+                g.filterPopupTab = idx;
+                g.filterRulePage = 0;
+                g.RefreshFilterPopupLayer(idx <= 2);
+            };
+            root.Add(tabSeg);
+        }
+
+        bool isCustom = this.filterPopupTab >= builtInCount && (this.filterPopupTab - builtInCount) < customTabs.Count;
+        GridHeaderTab? activeCustom = isCustom ? customTabs[this.filterPopupTab - builtInCount] : null;
+
+        if (isCustom && activeCustom != null) {
+            Node customWrap = new Node(NodeKind.Column);
+            customWrap.Flex = 1;
+            Func<GridModel, string, Action, Node>? builder = activeCustom.Build;
+            if (builder != null) {
+                Node built = builder(this.Model, colKey, () => {
+                    DataGridWidget? g = wref.Target;
+                    if (g != null) { g.CloseFilterPopup(); }
+                });
+                if (built != null) {
+                    built.Flex = 1;
+                    customWrap.Add(built);
+                }
+            }
+            root.Add(customWrap);
+        } else if (this.filterPopupTab == 0) {
+            root.Add(this.BuildFilterValuesTabNode(win, col, wref));
+        } else if (this.filterPopupTab == 1) {
+            root.Add(this.BuildFilterTextTabNode(wref));
+        } else if (this.filterPopupTab == 2) {
+            root.Add(this.BuildFilterBatchTabNode(wref));
+        } else {
+            root.Add(this.BuildFilterRulesTabNode(win, col, wref));
+        }
+
+        bool hideFooter = activeCustom != null && activeCustom.HideFooter;
+        if (!hideFooter) {
+            root.Add(new Node(NodeKind.Divider));
+            Node footer = new Node(NodeKind.Row);
+            footer.Gap = 8;
+
+            Node clearBtn = new Node(NodeKind.Button);
+            clearBtn.Text = "清除筛选";
+            clearBtn.Flex = 1;
+            clearBtn.OnClick = () => {
+                DataGridWidget? g = wref.Target;
+                if (g != null) { g.ClearFilterPopupColumn(); }
+            };
+            footer.Add(clearBtn);
+
+            Node applyBtn = new Node(NodeKind.PrimaryButton);
+            applyBtn.Text = "确定应用";
+            applyBtn.Flex = 1;
+            applyBtn.OnClick = () => {
+                DataGridWidget? g = wref.Target;
+                if (g != null) { g.ApplyFilterPopup(); }
+            };
+            footer.Add(applyBtn);
+            root.Add(footer);
+        }
+        return root;
+    }
+
+    private Node BuildFilterValuesTabNode(Window win, GridColumn? col, GridWeakRef wref) {
+        Node body = new Node(NodeKind.Column);
+        body.Flex = 1;
+        body.Gap = 6;
+
+        Node searchIn = new Node(NodeKind.Input);
+        searchIn.Size = "sm";
+        searchIn.PrefixIcon = "search";
+        searchIn.Clearable = true;
+        searchIn.Placeholder = "搜索候选值...";
+        searchIn.Text = this.filterPopupSearch;
+
+        Node resultsHost = new Node(NodeKind.Column);
+        resultsHost.Flex = 1;
+        resultsHost.Gap = 6;
+        this.PopulateFilterValuesResults(col, wref, resultsHost);
+
+        searchIn.OnChange = (string q) => {
+            DataGridWidget? g = wref.Target;
+            Window? hw = g != null ? g.HostWindow : null;
+            if (g == null || hw == null) { return; }
+            g.filterPopupSearch = q != null ? q : "";
+            g.filterValuePage = 0;
+            g.RebuildSubtreeChildren(hw, resultsHost, () => {
+                g.PopulateFilterValuesResults(col, wref, resultsHost);
+            });
+        };
+        searchIn.OnSubmit = () => {
+            DataGridWidget? g = wref.Target;
+            if (g != null) { g.ApplyFilterPopup(); }
+        };
+
+        body.Add(searchIn);
+        body.Add(resultsHost);
+        return body;
+    }
+
+    internal void RebuildSubtreeChildren(Window win, Node host, Action populate) {
+        List<Node>? ch = host.RawChildren;
+        if (ch != null) {
+            for (int i = 0; i < ch.Count; i = i + 1) {
+                win.UnregisterDynamicSubtree(ch[i]);
+            }
+            ch.Clear();
+        }
+        populate();
+    }
+
+    private void PopulateFilterValuesResults(GridColumn? col, GridWeakRef wref, Node resultsHost) {
+        List<string> vals = this.FilteredPopupValues();
+        Dictionary<string, bool> chkMap = this.BuildCheckedSet();
+        int total = vals.Count;
+        int matchedChecked = 0;
+        for (int i = 0; i < total; i = i + 1) {
+            if (chkMap.ContainsKey(vals[i])) { matchedChecked = matchedChecked + 1; }
+        }
+        bool allSel = total > 0 && matchedChecked == total;
+        bool searchEmpty = DataGridWidget.IsBlankStr(this.filterPopupSearch);
+
+        Node bar = new Node(NodeKind.Row);
+        bar.Gap = 6;
+
+        Node cbAll = new Node(NodeKind.Checkbox);
+        cbAll.Text = searchEmpty ? "全选" : "全选匹配";
+        cbAll.Checked = allSel;
+        cbAll.OnToggle = (bool on) => {
+            DataGridWidget? g = wref.Target;
+            Window? hw = g != null ? g.HostWindow : null;
+            if (g == null || hw == null) { return; }
+            List<string> curVals = g.FilteredPopupValues();
+            Dictionary<string, bool> nextSet = g.BuildCheckedSet();
+            if (!on) {
+                for (int i = 0; i < curVals.Count; i = i + 1) { nextSet.Remove(curVals[i]); }
+            } else {
+                for (int i = 0; i < curVals.Count; i = i + 1) { nextSet[curVals[i]] = true; }
+            }
+            g.RebuildCheckedListFromSet(nextSet);
+            g.RebuildSubtreeChildren(hw, resultsHost, () => {
+                g.PopulateFilterValuesResults(col, wref, resultsHost);
+            });
+        };
+        bar.Add(cbAll);
+
+        Node invBtn = new Node(NodeKind.Link);
+        invBtn.Text = "反选";
+        invBtn.OnClick = () => {
+            DataGridWidget? g = wref.Target;
+            Window? hw = g != null ? g.HostWindow : null;
+            if (g == null || hw == null) { return; }
+            List<string> curVals = g.FilteredPopupValues();
+            Dictionary<string, bool> nextSet = g.BuildCheckedSet();
+            for (int i = 0; i < curVals.Count; i = i + 1) {
+                string kv = curVals[i];
+                if (nextSet.ContainsKey(kv)) { nextSet.Remove(kv); }
+                else { nextSet[kv] = true; }
+            }
+            g.RebuildCheckedListFromSet(nextSet);
+            g.RebuildSubtreeChildren(hw, resultsHost, () => {
+                g.PopulateFilterValuesResults(col, wref, resultsHost);
+            });
+        };
+        bar.Add(invBtn);
+
+        Node sp = new Node(NodeKind.Spacer);
+        sp.Flex = 1;
+        bar.Add(sp);
+
+        Node cntMuted = new Node(NodeKind.Muted);
+        cntMuted.Text = "已选 " + matchedChecked.ToString() + " / " + total.ToString();
+        bar.Add(cntMuted);
+        resultsHost.Add(bar);
+
+        if (total == 0) {
+            Node emptyNode = new Node(NodeKind.Empty);
+            emptyNode.Text = searchEmpty ? "暂无可选值" : "没有匹配的候选值";
+            emptyNode.Flex = 1;
+            resultsHost.Add(emptyNode);
+            return;
+        }
+
+        int totalPages = (total + DataGridWidget.FilterValuesPageSize - 1) / DataGridWidget.FilterValuesPageSize;
+        if (totalPages < 1) { totalPages = 1; }
+        if (this.filterValuePage >= totalPages) { this.filterValuePage = totalPages - 1; }
+        if (this.filterValuePage < 0) { this.filterValuePage = 0; }
+
+        int startIdx = this.filterValuePage * DataGridWidget.FilterValuesPageSize;
+        int endIdx = startIdx + DataGridWidget.FilterValuesPageSize;
+        if (endIdx > total) { endIdx = total; }
+
+        Node scroll = new Node(NodeKind.Scroll);
+        scroll.Flex = 1;
+        scroll.Gap = 2;
+        scroll.Padding = 4;
+
+        for (int i = startIdx; i < endIdx; i = i + 1) {
+            string rawVal = vals[i];
+            string disp = rawVal.Length > 0 ? (col != null ? GridRow.FormatCell(rawVal, col) : rawVal) : "(空白)";
+            Node itemCb = new Node(NodeKind.Checkbox);
+            itemCb.Text = disp;
+            itemCb.Checked = chkMap.ContainsKey(rawVal);
+            itemCb.OnToggle = (bool on) => {
+                DataGridWidget? g = wref.Target;
+                if (g == null) { return; }
+                Dictionary<string, bool> nextSet = g.BuildCheckedSet();
+                if (on) { nextSet[rawVal] = true; }
+                else { nextSet.Remove(rawVal); }
+                g.RebuildCheckedListFromSet(nextSet);
+                int nextCnt = 0;
+                for (int k = 0; k < vals.Count; k = k + 1) {
+                    if (nextSet.ContainsKey(vals[k])) { nextCnt = nextCnt + 1; }
+                }
+                cntMuted.Text = "已选 " + nextCnt.ToString() + " / " + total.ToString();
+                cbAll.Checked = total > 0 && nextCnt == total;
+            };
+            scroll.Add(itemCb);
+        }
+        resultsHost.Add(scroll);
+
+        if (totalPages > 1) {
+            Node pagerRow = new Node(NodeKind.Row);
+            pagerRow.Gap = 6;
+
+            Node prevBtn = new Node(NodeKind.Button);
+            prevBtn.Size = "xs";
+            prevBtn.Text = "◀ 上一页";
+            prevBtn.Disabled = this.filterValuePage <= 0;
+            prevBtn.OnClick = () => {
+                DataGridWidget? g = wref.Target;
+                Window? hw = g != null ? g.HostWindow : null;
+                if (g == null || hw == null || g.filterValuePage <= 0) { return; }
+                g.filterValuePage = g.filterValuePage - 1;
+                g.RebuildSubtreeChildren(hw, resultsHost, () => {
+                    g.PopulateFilterValuesResults(col, wref, resultsHost);
+                });
+            };
+            pagerRow.Add(prevBtn);
+
+            Node pageInfo = new Node(NodeKind.Muted);
+            pageInfo.Text = "候选第 " + (this.filterValuePage + 1).ToString() + " / " + totalPages.ToString() + " 页";
+            pageInfo.Flex = 1;
+            pagerRow.Add(pageInfo);
+
+            Node nextBtn = new Node(NodeKind.Button);
+            nextBtn.Size = "xs";
+            nextBtn.Text = "下一页 ▶";
+            nextBtn.Disabled = this.filterValuePage + 1 >= totalPages;
+            nextBtn.OnClick = () => {
+                DataGridWidget? g = wref.Target;
+                Window? hw = g != null ? g.HostWindow : null;
+                if (g == null || hw == null || g.filterValuePage + 1 >= totalPages) { return; }
+                g.filterValuePage = g.filterValuePage + 1;
+                g.RebuildSubtreeChildren(hw, resultsHost, () => {
+                    g.PopulateFilterValuesResults(col, wref, resultsHost);
+                });
+            };
+            pagerRow.Add(nextBtn);
+            resultsHost.Add(pagerRow);
+        }
+    }
+
+    private Node BuildFilterTextTabNode(GridWeakRef wref) {
+        Node body = new Node(NodeKind.Column);
+        body.Flex = 1;
+        body.Gap = 10;
+
+        Node modeSeg = new Node(NodeKind.Segmented);
+        modeSeg.Size = "sm";
+        modeSeg.Items.Add("包含");
+        modeSeg.Items.Add("等于");
+        modeSeg.Items.Add("开头为");
+        modeSeg.Items.Add("结尾为");
+        modeSeg.SelectedIndex = this.filterDraft.TextMode >= 1 && this.filterDraft.TextMode <= 4 ? (this.filterDraft.TextMode - 1) : 0;
+        modeSeg.OnSelect = (int idx) => {
+            DataGridWidget? g = wref.Target;
+            if (g == null) { return; }
+            g.filterDraft.TextMode = idx + 1;
+            if (g.filterDraft.TextQuery.Length > 0) { g.LiveApplyDraftToModel(); }
+        };
+        body.Add(modeSeg);
+
+        Node queryIn = new Node(NodeKind.Input);
+        queryIn.Clearable = true;
+        queryIn.Placeholder = "输入筛选文本（实时生效）...";
+        queryIn.Text = this.filterDraft.TextQuery;
+        queryIn.OnChange = (string val) => {
+            DataGridWidget? g = wref.Target;
+            if (g == null) { return; }
+            g.filterDraft.TextQuery = val != null ? val : "";
+            g.LiveApplyDraftToModel();
+        };
+        queryIn.OnSubmit = () => {
+            DataGridWidget? g = wref.Target;
+            if (g != null) { g.ApplyFilterPopup(); }
+        };
+        body.Add(queryIn);
+
+        Node hint = new Node(NodeKind.Muted);
+        hint.Text = "输入时表格实时过滤（忽略大小写）；按回车确认收起，可与其他页签条件叠加。";
+        body.Add(hint);
+
+        Node spacer = new Node(NodeKind.Spacer);
+        spacer.Flex = 1;
+        body.Add(spacer);
+        return body;
+    }
+
+    private Node BuildFilterBatchTabNode(GridWeakRef wref) {
+        Node body = new Node(NodeKind.Column);
+        body.Flex = 1;
+        body.Gap = 6;
+
+        List<string> initTerms = DataGridWidget.ParseBatchTerms(this.filterBatchText);
+        Node hdrRow = new Node(NodeKind.Row);
+        hdrRow.Gap = 6;
+
+        Node lbl = new Node(NodeKind.Muted);
+        lbl.Text = "每行或逗号分隔一个条件（支持直接粘贴）：";
+        lbl.Flex = 1;
+        hdrRow.Add(lbl);
+
+        Node cntTag = new Node(NodeKind.Tag);
+        cntTag.Text = "共 " + initTerms.Count.ToString() + " 条";
+        hdrRow.Add(cntTag);
+
+        Node area = new Node(NodeKind.Textarea);
+        area.Placeholder = "输入或 Cmd/Ctrl+V 粘贴多个匹配值，每行一个...";
+        area.Text = this.filterBatchText;
+        area.Flex = 1;
+        area.FixedHeight = 132;
+        area.OnChange = (string val) => {
+            DataGridWidget? g = wref.Target;
+            if (g == null) { return; }
+            g.filterBatchText = val != null ? val : "";
+            List<string> parsed = DataGridWidget.ParseBatchTerms(g.filterBatchText);
+            cntTag.Text = "共 " + parsed.Count.ToString() + " 条";
+        };
+
+        Node clrLink = new Node(NodeKind.Link);
+        clrLink.Text = "清空";
+        clrLink.OnClick = () => {
+            DataGridWidget? g = wref.Target;
+            if (g == null) { return; }
+            g.filterBatchText = "";
+            area.Text = "";
+            area.CaretPos = 0;
+            area.ClearSelection();
+            cntTag.Text = "共 0 条";
+        };
+        hdrRow.Add(clrLink);
+
+        body.Add(hdrRow);
+        body.Add(area);
+
+        Node exactCb = new Node(NodeKind.Checkbox);
+        exactCb.Text = "精确匹配整格文本（取消则为子串包含匹配）";
+        exactCb.Checked = this.filterDraft.BatchExact;
+        exactCb.OnToggle = (bool on) => {
+            DataGridWidget? g = wref.Target;
+            if (g != null) { g.filterDraft.BatchExact = on; }
+        };
+        body.Add(exactCb);
+
+        Node keepSeg = new Node(NodeKind.Segmented);
+        keepSeg.Size = "sm";
+        keepSeg.Items.Add("保留匹配行");
+        keepSeg.Items.Add("排除匹配行");
+        keepSeg.SelectedIndex = this.filterDraft.BatchKeep ? 0 : 1;
+        keepSeg.OnSelect = (int idx) => {
+            DataGridWidget? g = wref.Target;
+            if (g != null) { g.filterDraft.BatchKeep = (idx == 0); }
+        };
+        body.Add(keepSeg);
+        return body;
+    }
+
+    private Node BuildFilterRulesTabNode(Window win, GridColumn? col, GridWeakRef wref) {
+        bool isDate = col != null && col.Type == ColumnType.Date;
+        bool isNum = col != null && ColumnFilter.IsNumericColumn(col);
+        if (!isDate && !isNum) { return this.BuildFilterMoreRulesPage(col, wref, false); }
+        if (this.filterRulePage == 1) { return this.BuildFilterMoreRulesPage(col, wref, true); }
+        if (this.filterRulePage == 2) { return this.BuildFilterOtherStatesPage(wref); }
+        if (this.filterRulePage == 3 && isDate) { return this.BuildFilterQuickDatesPage(wref); }
+        if ((this.filterRulePage == 4 || this.filterRulePage == 5) && isDate) {
+            return this.BuildFilterCalendarPage(this.filterRulePage == 4, wref);
+        }
+
+        Node body = new Node(NodeKind.Column);
+        body.Flex = 1;
+        body.Gap = 8;
+
+        if (isDate) {
+            Node quickRow = new Node(NodeKind.Row);
+            quickRow.Gap = 4;
+            int[] quickCodes = new int[] { 1, 4, 6 };
+            for (int qi = 0; qi < 3; qi = qi + 1) {
+                int code = quickCodes[qi];
+                bool act = this.filterDraft.DatePreset == code;
+                Node qb = new Node(act ? NodeKind.PrimaryButton : NodeKind.Button);
+                qb.Size = "sm";
+                qb.Text = ColumnFilter.DatePresetText(code);
+                qb.Flex = 1;
+                qb.OnClick = () => {
+                    DataGridWidget? g = wref.Target;
+                    if (g == null) { return; }
+                    g.filterDraft.DatePreset = (g.filterDraft.DatePreset == code) ? 0 : code;
+                    if (g.filterDraft.DatePreset != 0) { g.filterDraft.CmpMode = 0; }
+                    g.RefreshFilterPopupLayer(false);
+                };
+                quickRow.Add(qb);
+            }
+            bool otherPreset = this.filterDraft.DatePreset != 0 && this.filterDraft.DatePreset != 1
+                && this.filterDraft.DatePreset != 4 && this.filterDraft.DatePreset != 6;
+            Node moreDateBtn = new Node(otherPreset ? NodeKind.PrimaryButton : NodeKind.Button);
+            moreDateBtn.Size = "sm";
+            moreDateBtn.Text = "更多 ▸";
+            moreDateBtn.Flex = 1;
+            moreDateBtn.OnClick = () => {
+                DataGridWidget? g = wref.Target;
+                if (g == null) { return; }
+                g.filterRulePage = 3;
+                g.RefreshFilterPopupLayer(false);
+            };
+            quickRow.Add(moreDateBtn);
+            body.Add(quickRow);
+        }
+
+        Node rangeHdr = new Node(NodeKind.Row);
+        rangeHdr.Gap = 6;
+        Node rangeTitle = new Node(NodeKind.Text);
+        rangeTitle.Flex = 1;
+        if (this.filterDraft.DatePreset > 0) {
+            rangeTitle.Text = "当前快捷日期：" + ColumnFilter.DatePresetText(this.filterDraft.DatePreset);
+        } else if (this.filterDraft.CmpMode != 0 && this.filterDraft.CmpMode != 7) {
+            rangeTitle.Text = "当前条件：" + this.filterDraft.Describe();
+        } else {
+            rangeTitle.Text = isDate ? "自定义日期区间（介于）：" : "数值区间筛选（介于）：";
+        }
+        rangeHdr.Add(rangeTitle);
+
+        Node resetRangeLink = new Node(NodeKind.Link);
+        resetRangeLink.Text = "全范围";
+        resetRangeLink.OnClick = () => {
+            DataGridWidget? g = wref.Target;
+            if (g == null) { return; }
+            g.filterDraft.CmpMode = 0;
+            g.filterDraft.DatePreset = 0;
+            g.filterDraft.CmpA = "";
+            g.filterDraft.CmpB = "";
+            g.RefreshFilterPopupLayer(false);
+        };
+        rangeHdr.Add(resetRangeLink);
+        body.Add(rangeHdr);
+
+        if (this.filterDraft.CmpA.Length == 0 && this.filterDraft.CmpB.Length == 0 && this.filterDraft.CmpMode == 0 && this.filterDraft.DatePreset == 0) {
+            this.SeedColumnRangeIfEmpty(col);
+        }
+
+        Node inA = new Node(NodeKind.Input);
+        inA.Size = "sm";
+        inA.Placeholder = isDate ? "起始 YYYY-MM-DD" : "最小阈值";
+        inA.Text = this.filterDraft.CmpA;
+        inA.Flex = 1;
+
+        Node inB = new Node(NodeKind.Input);
+        inB.Size = "sm";
+        inB.Placeholder = isDate ? "结束 YYYY-MM-DD" : "最大阈值";
+        inB.Text = this.filterDraft.CmpB;
+        inB.Flex = 1;
+
+        Node? rangeSlider = null;
+        if (isNum && this.filterHasNumBounds && this.filterColMaxNum > this.filterColMinNum) {
+            Node sld = new Node(NodeKind.Slider);
+            sld.MultiSelect = true;
+            sld.MinValue = 0;
+            sld.MaxValue = 1000;
+            sld.Value = this.MapNumToSliderPos(this.filterDraft.CmpA, 0);
+            sld.Value2 = this.MapNumToSliderPos(this.filterDraft.CmpB, 1000);
+            sld.OnChange = (string pair) => {
+                DataGridWidget? g = wref.Target;
+                if (g == null) { return; }
+                string nextA = g.MapSliderPosToNumText(sld.Value);
+                string nextB = g.MapSliderPosToNumText(sld.Value2);
+                g.filterDraft.CmpMode = 7;
+                g.filterDraft.DatePreset = 0;
+                g.filterDraft.CmpA = nextA;
+                g.filterDraft.CmpB = nextB;
+                inA.Text = nextA;
+                inA.CaretPos = nextA.Length;
+                inB.Text = nextB;
+                inB.CaretPos = nextB.Length;
+            };
+            rangeSlider = sld;
+            body.Add(sld);
+        }
+
+        inA.OnChange = (string val) => {
+            DataGridWidget? g = wref.Target;
+            if (g == null) { return; }
+            g.filterDraft.CmpA = val != null ? val.Trim() : "";
+            if (g.filterDraft.CmpA.Length > 0 || g.filterDraft.CmpB.Length > 0) {
+                if (g.filterDraft.CmpMode == 0) { g.filterDraft.CmpMode = 7; }
+                g.filterDraft.DatePreset = 0;
+            }
+            if (rangeSlider != null) { rangeSlider.Value = g.MapNumToSliderPos(g.filterDraft.CmpA, 0); }
+        };
+        inB.OnChange = (string val) => {
+            DataGridWidget? g = wref.Target;
+            if (g == null) { return; }
+            g.filterDraft.CmpB = val != null ? val.Trim() : "";
+            if (g.filterDraft.CmpA.Length > 0 || g.filterDraft.CmpB.Length > 0) {
+                if (g.filterDraft.CmpMode == 0) { g.filterDraft.CmpMode = 7; }
+                g.filterDraft.DatePreset = 0;
+            }
+            if (rangeSlider != null) { rangeSlider.Value2 = g.MapNumToSliderPos(g.filterDraft.CmpB, 1000); }
+        };
+
+        Node boundsRow = new Node(NodeKind.Row);
+        boundsRow.Gap = 6;
+        boundsRow.Add(inA);
+        if (isDate) {
+            Node calBtnA = new Node(NodeKind.Button);
+            calBtnA.Size = "sm";
+            calBtnA.Icon = "calendar";
+            calBtnA.Tooltip = "日历选择起始日期";
+            calBtnA.OnClick = () => {
+                DataGridWidget? g = wref.Target;
+                if (g == null) { return; }
+                g.filterRulePage = 4;
+                g.RefreshFilterPopupLayer(false);
+            };
+            boundsRow.Add(calBtnA);
+        }
+        Node tilde = new Node(NodeKind.Muted);
+        tilde.Text = "~";
+        boundsRow.Add(tilde);
+        boundsRow.Add(inB);
+        if (isDate) {
+            Node calBtnB = new Node(NodeKind.Button);
+            calBtnB.Size = "sm";
+            calBtnB.Icon = "calendar";
+            calBtnB.Tooltip = "日历选择结束日期";
+            calBtnB.OnClick = () => {
+                DataGridWidget? g = wref.Target;
+                if (g == null) { return; }
+                g.filterRulePage = 5;
+                g.RefreshFilterPopupLayer(false);
+            };
+            boundsRow.Add(calBtnB);
+        }
+        body.Add(boundsRow);
+
+        Node chkRow = new Node(NodeKind.Row);
+        chkRow.Gap = 12;
+        Node blankCb = new Node(NodeKind.Checkbox);
+        blankCb.Text = "包含空白";
+        blankCb.Checked = this.filterDraft.IncludeBlank;
+        blankCb.OnToggle = (bool on) => {
+            DataGridWidget? g = wref.Target;
+            if (g != null) { g.filterDraft.IncludeBlank = on; }
+        };
+        chkRow.Add(blankCb);
+
+        Node cfCb = new Node(NodeKind.Checkbox);
+        cfCb.Text = "仅命中条件格式";
+        cfCb.Checked = this.filterDraft.CfMatchOnly;
+        cfCb.OnToggle = (bool on) => {
+            DataGridWidget? g = wref.Target;
+            if (g != null) { g.filterDraft.CfMatchOnly = on; }
+        };
+        chkRow.Add(cfCb);
+        body.Add(chkRow);
+
+        Node sp = new Node(NodeKind.Spacer);
+        sp.Flex = 1;
+        body.Add(sp);
+
+        Node navRow = new Node(NodeKind.Row);
+        navRow.Gap = 6;
+
+        bool hasOtherCfg = this.filterDraft.IncludeOtherText || this.filterDraft.IncludedStates.Count > 0;
+        Node otherBtn = new Node(hasOtherCfg ? NodeKind.PrimaryButton : NodeKind.Button);
+        otherBtn.Size = "sm";
+        otherBtn.Flex = 1;
+        if (this.filterDraft.IncludeOtherText) { otherBtn.Text = "含全部其他文本 ▸"; }
+        else if (this.filterDraft.IncludedStates.Count > 0) { otherBtn.Text = "含 " + this.filterDraft.IncludedStates.Count.ToString() + " 种其他值 ▸"; }
+        else { otherBtn.Text = "同时包含其他值 ▸"; }
+        otherBtn.OnClick = () => {
+            DataGridWidget? g = wref.Target;
+            if (g == null) { return; }
+            g.filterRulePage = 2;
+            g.RefreshFilterPopupLayer(false);
+        };
+        navRow.Add(otherBtn);
+
+        bool hasMoreCfg = this.filterDraft.TopMode != 0 || (this.filterDraft.CmpMode != 0 && this.filterDraft.CmpMode != 7);
+        Node moreRulesBtn = new Node(hasMoreCfg ? NodeKind.PrimaryButton : NodeKind.Button);
+        moreRulesBtn.Size = "sm";
+        moreRulesBtn.Flex = 1;
+        moreRulesBtn.Text = hasMoreCfg ? "更多条件 • ▸" : "更多条件 / 排行 ▸";
+        moreRulesBtn.OnClick = () => {
+            DataGridWidget? g = wref.Target;
+            if (g == null) { return; }
+            g.filterRulePage = 1;
+            g.RefreshFilterPopupLayer(false);
+        };
+        navRow.Add(moreRulesBtn);
+
+        body.Add(navRow);
+        return body;
+    }
+
+    private int MapNumToSliderPos(string text, int fallback) {
+        if (!this.filterHasNumBounds || this.filterColMaxNum <= this.filterColMinNum) { return fallback; }
+        double v = 0.0;
+        if (!ColumnFilter.TryParseCellNumber(text, out v)) { return fallback; }
+        double ratio = (v - this.filterColMinNum) / (this.filterColMaxNum - this.filterColMinNum);
+        if (ratio < 0.0) { ratio = 0.0; }
+        if (ratio > 1.0) { ratio = 1.0; }
+        return (int)(ratio * 1000.0 + 0.5);
+    }
+
+    private string MapSliderPosToNumText(int pos) {
+        if (!this.filterHasNumBounds || this.filterColMaxNum <= this.filterColMinNum) { return "0"; }
+        int p = pos < 0 ? 0 : (pos > 1000 ? 1000 : pos);
+        double v = this.filterColMinNum + (this.filterColMaxNum - this.filterColMinNum) * (double)p / 1000.0;
+        bool intBounds = Math.Abs(this.filterColMinNum - Math.Floor(this.filterColMinNum)) < 1e-6
+            && Math.Abs(this.filterColMaxNum - Math.Floor(this.filterColMaxNum)) < 1e-6
+            && (this.filterColMaxNum - this.filterColMinNum) >= 10.0;
+        if (intBounds) {
+            long iv = (long)(v >= 0.0 ? (v + 0.5) : (v - 0.5));
+            return iv.ToString();
+        }
+        return GridFormula.FormatNum(Math.Round(v * 100.0) / 100.0);
+    }
+
+    private Node BuildFilterMoreRulesPage(GridColumn? col, GridWeakRef wref, bool showBack) {
+        Node body = new Node(NodeKind.Column);
+        body.Flex = 1;
+        body.Gap = 8;
+
+        if (showBack) { body.Add(this.BuildSubPageHeader("更多条件与排行筛选", wref)); }
+
+        Node cmpLbl = new Node(NodeKind.Muted);
+        cmpLbl.Text = "比较条件：";
+        body.Add(cmpLbl);
+
+        string[] opLabels = new string[] {
+            "无比较条件", "大于 (>)", "大于等于 (>=)", "小于 (<)", "小于等于 (<=)",
+            "等于 (=)", "不等于 (<>)", "介于区间 (A ~ B)", "不介于区间", "为空白", "非空白"
+        };
+        Node opSel = new Node(NodeKind.Select);
+        opSel.Size = "sm";
+        for (int i = 0; i < opLabels.Length; i = i + 1) { opSel.Items.Add(opLabels[i]); }
+        opSel.SelectedIndex = this.filterDraft.CmpMode >= 0 && this.filterDraft.CmpMode <= 10 ? this.filterDraft.CmpMode : 0;
+        opSel.OnSelect = (int idx) => {
+            DataGridWidget? g = wref.Target;
+            if (g == null) { return; }
+            g.filterDraft.CmpMode = idx;
+            if (idx >= 1) { g.filterDraft.DatePreset = 0; }
+            if (idx == 7 || idx == 8) { g.SeedColumnRangeIfEmpty(col); }
+            g.RefreshFilterPopupLayer(false);
+        };
+        body.Add(opSel);
+
+        if (this.filterDraft.CmpMode >= 1 && this.filterDraft.CmpMode <= 8) {
+            bool dual = (this.filterDraft.CmpMode == 7 || this.filterDraft.CmpMode == 8);
+            Node opInRow = new Node(NodeKind.Row);
+            opInRow.Gap = 6;
+
+            Node in1 = new Node(NodeKind.Input);
+            in1.Size = "sm";
+            in1.Placeholder = dual ? "起始值..." : "输入比较值...";
+            in1.Text = this.filterDraft.CmpA;
+            in1.Flex = 1;
+            in1.OnChange = (string v) => {
+                DataGridWidget? g = wref.Target;
+                if (g != null) { g.filterDraft.CmpA = v != null ? v.Trim() : ""; }
+            };
+            opInRow.Add(in1);
+
+            if (dual) {
+                Node tilde = new Node(NodeKind.Muted);
+                tilde.Text = "~";
+                opInRow.Add(tilde);
+
+                Node in2 = new Node(NodeKind.Input);
+                in2.Size = "sm";
+                in2.Placeholder = "结束值...";
+                in2.Text = this.filterDraft.CmpB;
+                in2.Flex = 1;
+                in2.OnChange = (string v) => {
+                    DataGridWidget? g = wref.Target;
+                    if (g != null) { g.filterDraft.CmpB = v != null ? v.Trim() : ""; }
+                };
+                opInRow.Add(in2);
+            }
+            body.Add(opInRow);
+        }
+
+        Node rankLbl = new Node(NodeKind.Muted);
+        rankLbl.Text = "排行 / 均值筛选：";
+        body.Add(rankLbl);
+
+        Node rankRow = new Node(NodeKind.Row);
+        rankRow.Gap = 6;
+
+        string[] rankLabels = new string[] {
+            "无排行限制", "前 N 项 (Top N)", "后 N 项 (Bottom N)",
+            "前 N% (Top %)", "后 N% (Bottom %)", "高于列平均值", "低于列平均值"
+        };
+        Node rankSel = new Node(NodeKind.Select);
+        rankSel.Size = "sm";
+        rankSel.Flex = 2;
+        for (int i = 0; i < rankLabels.Length; i = i + 1) { rankSel.Items.Add(rankLabels[i]); }
+        rankSel.SelectedIndex = this.filterDraft.TopMode >= 0 && this.filterDraft.TopMode <= 6 ? this.filterDraft.TopMode : 0;
+        rankSel.OnSelect = (int idx) => {
+            DataGridWidget? g = wref.Target;
+            if (g == null) { return; }
+            g.filterDraft.TopMode = idx;
+            g.RefreshFilterPopupLayer(false);
+        };
+        rankRow.Add(rankSel);
+
+        if (this.filterDraft.TopMode >= 1 && this.filterDraft.TopMode <= 4) {
+            Node nIn = new Node(NodeKind.Input);
+            nIn.Size = "sm";
+            nIn.Prefix = "N=";
+            nIn.Text = this.filterTopNText;
+            nIn.Flex = 1;
+            nIn.OnChange = (string v) => {
+                DataGridWidget? g = wref.Target;
+                if (g != null) { g.filterTopNText = v != null ? v.Trim() : "10"; }
+            };
+            rankRow.Add(nIn);
+        }
+        body.Add(rankRow);
+
+        if (!showBack) {
+            Node cfCb = new Node(NodeKind.Checkbox);
+            cfCb.Text = "仅保留命中条件格式的行";
+            cfCb.Checked = this.filterDraft.CfMatchOnly;
+            cfCb.OnToggle = (bool on) => {
+                DataGridWidget? g = wref.Target;
+                if (g != null) { g.filterDraft.CfMatchOnly = on; }
+            };
+            body.Add(cfCb);
+        }
+
+        Node sp = new Node(NodeKind.Spacer);
+        sp.Flex = 1;
+        body.Add(sp);
+        return body;
+    }
+
+    private Node BuildFilterOtherStatesPage(GridWeakRef wref) {
+        Node body = new Node(NodeKind.Column);
+        body.Flex = 1;
+        body.Gap = 6;
+        body.Add(this.BuildSubPageHeader("同时包含本列其他值", wref));
+
+        Node chkRow = new Node(NodeKind.Row);
+        chkRow.Gap = 12;
+
+        Node allTxtCb = new Node(NodeKind.Checkbox);
+        allTxtCb.Text = "包含全部文本值";
+        allTxtCb.Checked = this.filterDraft.IncludeOtherText;
+        allTxtCb.OnToggle = (bool on) => {
+            DataGridWidget? g = wref.Target;
+            if (g == null) { return; }
+            g.filterDraft.IncludeOtherText = on;
+            g.RefreshFilterPopupLayer(false);
+        };
+        chkRow.Add(allTxtCb);
+
+        Node blankCb = new Node(NodeKind.Checkbox);
+        blankCb.Text = "包含空白";
+        blankCb.Checked = this.filterDraft.IncludeBlank;
+        blankCb.OnToggle = (bool on) => {
+            DataGridWidget? g = wref.Target;
+            if (g != null) { g.filterDraft.IncludeBlank = on; }
+        };
+        chkRow.Add(blankCb);
+        body.Add(chkRow);
+
+        if (!this.filterDraft.IncludeOtherText) {
+            Node pipeIn = new Node(NodeKind.Input);
+            pipeIn.Size = "sm";
+            pipeIn.Clearable = true;
+            pipeIn.Placeholder = "指定保留的状态文本（多个用 | 分隔）...";
+            pipeIn.Text = this.filterDraft.IncludedStatesPipeText();
+
+            Dictionary<string, bool> stMap = new Dictionary<string, bool>();
+            for (int si = 0; si < this.filterDraft.IncludedStates.Count; si = si + 1) {
+                stMap[this.filterDraft.IncludedStates[si]] = true;
+            }
+
+            if (this.filterColOtherStates.Count > 0) {
+                Node scroll = new Node(NodeKind.Scroll);
+                scroll.Flex = 1;
+                scroll.Gap = 2;
+                scroll.Padding = 4;
+                for (int i = 0; i < this.filterColOtherStates.Count; i = i + 1) {
+                    string stVal = this.filterColOtherStates[i];
+                    Node stCb = new Node(NodeKind.Checkbox);
+                    stCb.Text = stVal;
+                    stCb.Checked = stMap.ContainsKey(stVal);
+                    stCb.OnToggle = (bool on) => {
+                        DataGridWidget? g = wref.Target;
+                        if (g == null) { return; }
+                        int idx = g.filterDraft.IncludedStates.IndexOf(stVal);
+                        if (on && idx < 0) { g.filterDraft.IncludedStates.Add(stVal); }
+                        else if (!on && idx >= 0) { g.filterDraft.IncludedStates.RemoveAt(idx); }
+                        pipeIn.Text = g.filterDraft.IncludedStatesPipeText();
+                        pipeIn.CaretPos = pipeIn.Text.Length;
+                    };
+                    scroll.Add(stCb);
+                }
+                body.Add(scroll);
+            } else {
+                Node tip = new Node(NodeKind.Muted);
+                tip.Text = "本列当前未检测到非数值/非日期状态词，也可在下方手动预填保留词：";
+                body.Add(tip);
+                Node sp = new Node(NodeKind.Spacer);
+                sp.Flex = 1;
+                body.Add(sp);
+            }
+
+            pipeIn.OnChange = (string raw) => {
+                DataGridWidget? g = wref.Target;
+                if (g != null) { g.filterDraft.SetIncludedStatesFromPipe(raw); }
+            };
+            body.Add(pipeIn);
+        } else {
+            Node sp = new Node(NodeKind.Spacer);
+            sp.Flex = 1;
+            body.Add(sp);
+        }
+        return body;
+    }
+
+    private Node BuildFilterQuickDatesPage(GridWeakRef wref) {
+        Node body = new Node(NodeKind.Column);
+        body.Flex = 1;
+        body.Gap = 6;
+        body.Add(this.BuildSubPageHeader("快捷相对日期", wref));
+
+        Node grid = new Node(NodeKind.Grid);
+        grid.Columns = "3";
+        grid.Gap = 6;
+        for (int i = 0; i < 12; i = i + 1) {
+            int code = i < 11 ? (i + 1) : 0;
+            string lbl = i < 11 ? ColumnFilter.DatePresetText(code) : "不限日期";
+            bool act = this.filterDraft.DatePreset == code;
+            Node btn = new Node(act ? NodeKind.PrimaryButton : NodeKind.Button);
+            btn.Size = "sm";
+            btn.Text = lbl;
+            btn.OnClick = () => {
+                DataGridWidget? g = wref.Target;
+                if (g == null) { return; }
+                g.filterDraft.DatePreset = code;
+                if (code != 0) { g.filterDraft.CmpMode = 0; }
+                g.filterRulePage = 0;
+                g.RefreshFilterPopupLayer(false);
+            };
+            grid.Add(btn);
+        }
+        body.Add(grid);
+
+        Node sp = new Node(NodeKind.Spacer);
+        sp.Flex = 1;
+        body.Add(sp);
+        return body;
+    }
+
+    private Node BuildFilterCalendarPage(bool isStart, GridWeakRef wref) {
+        Node body = new Node(NodeKind.Column);
+        body.Flex = 1;
+        body.Gap = 6;
+        body.Add(this.BuildSubPageHeader(isStart ? "选择起始日期" : "选择结束日期", wref));
+
+        Node cal = new Node(NodeKind.Calendar);
+        cal.Flex = 1;
+        string curText = isStart ? this.filterDraft.CmpA : this.filterDraft.CmpB;
+        int y = 0; int m = 0; int d = 0;
+        if (DataGridWidget.TryParseIsoDate(curText, out y, out m, out d)) {
+            cal.Value = y * 10000 + m * 100 + d;
+            cal.Text = curText;
+        } else {
+            DateTime now = DateTime.UtcNow();
+            int ny = now.Year(); int nm = now.Month(); int nd = now.Day();
+            cal.Value = ny * 10000 + nm * 100 + nd;
+        }
+        cal.OnChange = (string pickedIso) => {
+            DataGridWidget? g = wref.Target;
+            if (g == null || pickedIso == null || pickedIso.Length == 0) { return; }
+            if (isStart) { g.filterDraft.CmpA = pickedIso; }
+            else { g.filterDraft.CmpB = pickedIso; }
+            if (g.filterDraft.CmpMode == 0) { g.filterDraft.CmpMode = 7; }
+            g.filterDraft.DatePreset = 0;
+            g.filterRulePage = 0;
+            g.RefreshFilterPopupLayer(false);
+        };
+        body.Add(cal);
+        return body;
+    }
+
+    private Node BuildSubPageHeader(string title, GridWeakRef wref) {
+        Node row = new Node(NodeKind.Row);
+        row.Gap = 6;
+        Node ttl = new Node(NodeKind.Heading);
+        ttl.Size = "sm";
+        ttl.Text = title;
+        ttl.Flex = 1;
+        row.Add(ttl);
+
+        Node backBtn = new Node(NodeKind.Button);
+        backBtn.Size = "xs";
+        backBtn.Text = "‹ 返回";
+        backBtn.OnClick = () => {
+            DataGridWidget? g = wref.Target;
+            if (g == null) { return; }
+            g.filterRulePage = 0;
+            g.RefreshFilterPopupLayer(false);
+        };
+        row.Add(backBtn);
+        return row;
+    }
+}

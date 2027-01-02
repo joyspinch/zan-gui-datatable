@@ -1,0 +1,966 @@
+using System;
+using System.Collections.Generic;
+using Zan.Gui;
+using Zan.Gui.Core;
+using Zan.Gui.Overlay;
+using Zan.Gui.DataTable.Engine;
+
+namespace Zan.Gui.DataTable.View;
+
+// 企业表格其余管理浮层的 Layer + 标准控件树实现 & 原版高阶视图能力还原：
+// 1) 列显示管理器 ColumnChooser（Layer.Popover：标准 Input 搜索 + Scroll 勾选列表 + 冻结切换 + 上下调序）
+// 2) 条件格式编辑器与规则管理 CfPopup（Layer.Popover：Segmented 页签 + 标准 Select 列/规则下拉 + Input 阈值 + 色板）
+// 3) 复合高级筛选构建器 FilterBuilder（Layer.Window：可拖拽模态窗口 + Segmented AND/OR + 多条件行 Select + Input）
+// 4) 单元格下拉选择器 SelectPopup（Layer.Popover：紧凑选项列表，突破矮表格视口裁切）
+// 5) 选区/列快捷可视化图表浮层 SelectionChart（Layer.Window：还原原版 ChartBar 选区对比图表与统计摘要）
+// 6) 行列转置视图一键切换与还原 ToggleTransposeView（还原原版 Transpose 视图切换体验）
+public partial class DataGridWidget {
+    private GridModel? preTransposeModel = null;
+    public bool IsTransposedView = false;
+    public int ActiveChartLayerId = 0;
+
+    // ==================== 1. 列管理器（Layer.Popover 标准控件树） ====================
+    internal bool TryOpenColumnChooserLayer() {
+        Window? win = this.HostWindow;
+        if (win == null || win.Closed) { return false; }
+        int s = win.EffectiveScale();
+        Node root = this.BuildColumnChooserNode();
+        int anchorX = this.HostX + this.lastViewportW - this.S(276, s);
+        int anchorY = this.HostY + this.GroupPanelHeightPx(s) + this.S(6, s);
+
+        GridWeakRef wref = new GridWeakRef(this);
+        this.activePopupLayerId = Layer.Popover(win, anchorX, anchorY, root, 276, 344, 0, () => {
+            DataGridWidget? g = wref.Target;
+            if (g != null && !g.closingPopupLayer) {
+                g.activePopupLayerId = 0;
+                g.ColumnChooserOpen = false;
+            }
+        }, 12);
+        return this.activePopupLayerId > 0;
+    }
+
+    private Node BuildColumnChooserNode() {
+        GridWeakRef wref = new GridWeakRef(this);
+        Node root = new Node(NodeKind.Column);
+        root.Gap = 8;
+
+        Node hdr = new Node(NodeKind.Heading);
+        hdr.Size = "sm";
+        hdr.Text = "列管理（显隐 · 冻结 · 排序）";
+        root.Add(hdr);
+
+        Node searchIn = new Node(NodeKind.Input);
+        searchIn.Size = "sm";
+        searchIn.PrefixIcon = "search";
+        searchIn.Clearable = true;
+        searchIn.Placeholder = "搜索列名...";
+        searchIn.Text = this.chooserSearch;
+
+        Node listHost = new Node(NodeKind.Column);
+        listHost.Flex = 1;
+        this.PopulateChooserList(wref, listHost);
+
+        searchIn.OnChange = (string q) => {
+            DataGridWidget? g = wref.Target;
+            Window? hw = g != null ? g.HostWindow : null;
+            if (g == null || hw == null) { return; }
+            g.chooserSearch = q != null ? q : "";
+            g.RebuildSubtreeChildren(hw, listHost, () => {
+                g.PopulateChooserList(wref, listHost);
+            });
+        };
+        root.Add(searchIn);
+        root.Add(listHost);
+
+        Node div = new Node(NodeKind.Divider);
+        root.Add(div);
+
+        Node footer = new Node(NodeKind.Row);
+        footer.Gap = 6;
+
+        Node showAllBtn = new Node(NodeKind.Button);
+        showAllBtn.Size = "sm";
+        showAllBtn.Text = "全部显示";
+        showAllBtn.Flex = 1;
+        showAllBtn.OnClick = () => {
+            DataGridWidget? g = wref.Target;
+            Window? hw = g != null ? g.HostWindow : null;
+            if (g == null || hw == null) { return; }
+            for (int i = 0; i < g.Model.Columns.Count; i = i + 1) {
+                g.Model.Columns[i].Visible = true;
+            }
+            g.Model.Version = g.Model.Version + 1;
+            g.RebuildSubtreeChildren(hw, listHost, () => {
+                g.PopulateChooserList(wref, listHost);
+            });
+        };
+        footer.Add(showAllBtn);
+
+        Node fitBtn = new Node(NodeKind.Button);
+        fitBtn.Size = "sm";
+        fitBtn.Text = "自适应宽";
+        fitBtn.Flex = 1;
+        fitBtn.OnClick = () => {
+            DataGridWidget? g = wref.Target;
+            if (g == null) { return; }
+            for (int i = 0; i < g.Model.Columns.Count; i = i + 1) {
+                g.Model.AutoFitColumn(g.Model.Columns[i].Key);
+            }
+            g.Model.Version = g.Model.Version + 1;
+        };
+        footer.Add(fitBtn);
+
+        Node doneBtn = new Node(NodeKind.PrimaryButton);
+        doneBtn.Size = "sm";
+        doneBtn.Text = "完成";
+        doneBtn.OnClick = () => {
+            DataGridWidget? g = wref.Target;
+            if (g == null) { return; }
+            g.ColumnChooserOpen = false;
+            g.CloseActivePopupLayer();
+        };
+        footer.Add(doneBtn);
+        root.Add(footer);
+        return root;
+    }
+
+    private void PopulateChooserList(GridWeakRef wref, Node listHost) {
+        List<int> colIdxs = this.FilteredChooserCols();
+        if (colIdxs.Count == 0) {
+            Node empty = new Node(NodeKind.Empty);
+            empty.Text = "没有匹配的列";
+            empty.Flex = 1;
+            listHost.Add(empty);
+            return;
+        }
+        Node scroll = new Node(NodeKind.Scroll);
+        scroll.Flex = 1;
+        scroll.Gap = 4;
+        scroll.Padding = 2;
+
+        for (int i = 0; i < colIdxs.Count; i = i + 1) {
+            int ci = colIdxs[i];
+            GridColumn col = this.Model.Columns[ci];
+            string colKey = col.Key;
+
+            Node row = new Node(NodeKind.Row);
+            row.Gap = 4;
+
+            Node cb = new Node(NodeKind.Checkbox);
+            cb.Text = col.Title;
+            cb.Checked = col.Visible;
+            cb.Flex = 1;
+            cb.OnToggle = (bool on) => {
+                DataGridWidget? g = wref.Target;
+                if (g == null) { return; }
+                g.Model.SetColumnVisible(colKey, on);
+                g.Model.Version = g.Model.Version + 1;
+            };
+            row.Add(cb);
+
+            Node pinBtn = new Node(col.Pinned != PinMode.None ? NodeKind.PrimaryButton : NodeKind.Button);
+            pinBtn.Size = "xs";
+            pinBtn.Text = col.Pinned == PinMode.Left ? "左固" : (col.Pinned == PinMode.Right ? "右固" : "固定");
+            pinBtn.Tooltip = "切换左固定 / 右固定 / 取消固定";
+            pinBtn.OnClick = () => {
+                DataGridWidget? g = wref.Target;
+                Window? hw = g != null ? g.HostWindow : null;
+                if (g == null || hw == null) { return; }
+                GridColumn? cur = g.Model.GetColumn(colKey);
+                if (cur == null) { return; }
+                PinMode nextPin = cur.Pinned == PinMode.None ? PinMode.Left : (cur.Pinned == PinMode.Left ? PinMode.Right : PinMode.None);
+                g.Model.SetColumnPin(colKey, nextPin);
+                g.Model.Version = g.Model.Version + 1;
+                g.RebuildSubtreeChildren(hw, listHost, () => {
+                    g.PopulateChooserList(wref, listHost);
+                });
+            };
+            row.Add(pinBtn);
+
+            Node upBtn = new Node(NodeKind.Button);
+            upBtn.Size = "xs";
+            upBtn.Text = "↑";
+            upBtn.Disabled = ci <= 0;
+            upBtn.OnClick = () => {
+                DataGridWidget? g = wref.Target;
+                Window? hw = g != null ? g.HostWindow : null;
+                if (g == null || hw == null) { return; }
+                int idx = g.FindModelColumnIndex(colKey);
+                if (idx > 0) {
+                    g.Model.MoveColumn(idx, idx - 1);
+                    g.Model.Version = g.Model.Version + 1;
+                    g.RebuildSubtreeChildren(hw, listHost, () => {
+                        g.PopulateChooserList(wref, listHost);
+                    });
+                }
+            };
+            row.Add(upBtn);
+
+            Node dnBtn = new Node(NodeKind.Button);
+            dnBtn.Size = "xs";
+            dnBtn.Text = "↓";
+            dnBtn.Disabled = ci + 1 >= this.Model.Columns.Count;
+            dnBtn.OnClick = () => {
+                DataGridWidget? g = wref.Target;
+                Window? hw = g != null ? g.HostWindow : null;
+                if (g == null || hw == null) { return; }
+                int idx = g.FindModelColumnIndex(colKey);
+                if (idx >= 0 && idx + 1 < g.Model.Columns.Count) {
+                    g.Model.MoveColumn(idx, idx + 1);
+                    g.Model.Version = g.Model.Version + 1;
+                    g.RebuildSubtreeChildren(hw, listHost, () => {
+                        g.PopulateChooserList(wref, listHost);
+                    });
+                }
+            };
+            row.Add(dnBtn);
+
+            scroll.Add(row);
+        }
+        listHost.Add(scroll);
+    }
+
+    // ==================== 2. 条件格式规则编辑器与管理（Layer.Popover 标准控件树） ====================
+    internal bool TryOpenCfPopupLayer(int localAnchorX, int localAnchorY) {
+        Window? win = this.HostWindow;
+        if (win == null || win.Closed) { return false; }
+        Node root = this.BuildCfPopupNode(win);
+        int winX = this.HostX + localAnchorX;
+        int winY = this.HostY + localAnchorY;
+
+        GridWeakRef wref = new GridWeakRef(this);
+        this.activePopupLayerId = Layer.Popover(win, winX, winY, root, 368, 384, 0, () => {
+            DataGridWidget? g = wref.Target;
+            if (g != null && !g.closingPopupLayer) {
+                g.activePopupLayerId = 0;
+                g.CfPopupOpen = false;
+            }
+        }, 12);
+        return this.activePopupLayerId > 0;
+    }
+
+    private void RefreshCfPopupLayer() {
+        Window? win = this.HostWindow;
+        if (win == null || win.Closed || !this.CfPopupOpen || this.activePopupLayerId <= 0) { return; }
+        Node nextRoot = this.BuildCfPopupNode(win);
+        Layer.UpdateContent(win, this.activePopupLayerId, nextRoot, 368, 384, false);
+    }
+
+    private static CfRuleKind CfKindAt(int idx) {
+        if (idx == 0) { return CfRuleKind.GreaterThan; }
+        if (idx == 1) { return CfRuleKind.LessThan; }
+        if (idx == 2) { return CfRuleKind.Between; }
+        if (idx == 3) { return CfRuleKind.Equals; }
+        if (idx == 4) { return CfRuleKind.Contains; }
+        if (idx == 5) { return CfRuleKind.TopN; }
+        if (idx == 6) { return CfRuleKind.AboveAverage; }
+        if (idx == 7) { return CfRuleKind.BelowAverage; }
+        if (idx == 8) { return CfRuleKind.DataBar; }
+        return CfRuleKind.ColorScale;
+    }
+
+    private static int CfKindIndex(CfRuleKind k) {
+        if (k == CfRuleKind.GreaterThan) { return 0; }
+        if (k == CfRuleKind.LessThan) { return 1; }
+        if (k == CfRuleKind.Between) { return 2; }
+        if (k == CfRuleKind.Equals) { return 3; }
+        if (k == CfRuleKind.Contains) { return 4; }
+        if (k == CfRuleKind.TopN) { return 5; }
+        if (k == CfRuleKind.AboveAverage) { return 6; }
+        if (k == CfRuleKind.BelowAverage) { return 7; }
+        if (k == CfRuleKind.DataBar) { return 8; }
+        return 9;
+    }
+
+    private Node BuildCfPopupNode(Window win) {
+        GridWeakRef wref = new GridWeakRef(this);
+        Node root = new Node(NodeKind.Column);
+        root.Gap = 8;
+
+        Node hdr = new Node(NodeKind.Heading);
+        hdr.Size = "sm";
+        hdr.Text = "条件格式规则";
+        root.Add(hdr);
+
+        Node tabSeg = new Node(NodeKind.Segmented);
+        tabSeg.Size = "sm";
+        tabSeg.Items.Add("新建规则");
+        tabSeg.Items.Add("管理与清除 (" + this.Model.CfRules.Count.ToString() + ")");
+        tabSeg.SelectedIndex = this.cfPopupTab == 1 ? 1 : 0;
+        tabSeg.OnSelect = (int idx) => {
+            DataGridWidget? g = wref.Target;
+            if (g == null || g.cfPopupTab == idx) { return; }
+            g.cfPopupTab = idx;
+            g.cfError = "";
+            if (idx == 1) { g.SyncCfClearChecks(); }
+            g.RefreshCfPopupLayer();
+        };
+        root.Add(tabSeg);
+
+        if (this.cfPopupTab == 0) {
+            Node form = new Node(NodeKind.Column);
+            form.Flex = 1;
+            form.Gap = 8;
+
+            // 1) 目标列下拉（标准 Select，可直接任选任意列或“全部列”）
+            Node colSel = new Node(NodeKind.Select);
+            colSel.Size = "sm";
+            colSel.Items.Add("全部列（整行规则）");
+            int selColIdx = 0;
+            for (int i = 0; i < this.Model.Columns.Count; i = i + 1) {
+                colSel.Items.Add(this.Model.Columns[i].Title);
+                if (this.Model.Columns[i].Key == this.CfPopupColKey) { selColIdx = i + 1; }
+            }
+            colSel.SelectedIndex = selColIdx;
+            colSel.OnSelect = (int idx) => {
+                DataGridWidget? g = wref.Target;
+                if (g == null) { return; }
+                g.CfPopupColKey = (idx > 0 && idx - 1 < g.Model.Columns.Count) ? g.Model.Columns[idx - 1].Key : "";
+                g.cfError = "";
+            };
+            form.Add(colSel);
+
+            // 2) 规则类型下拉（标准 Select，一次点选直达 10 种规则）
+            Node kindSel = new Node(NodeKind.Select);
+            kindSel.Size = "sm";
+            for (int ki = 0; ki < 10; ki = ki + 1) {
+                kindSel.Items.Add(DataGridWidget.CfKindLabel(DataGridWidget.CfKindAt(ki)));
+            }
+            kindSel.SelectedIndex = DataGridWidget.CfKindIndex(this.cfKind);
+            kindSel.OnSelect = (int idx) => {
+                DataGridWidget? g = wref.Target;
+                if (g == null) { return; }
+                g.cfKind = DataGridWidget.CfKindAt(idx);
+                g.cfError = "";
+                if (g.cfKind == CfRuleKind.TopN) {
+                    int tn = 0;
+                    if (!int.TryParse(g.cfVal1.Trim(), out tn) || tn <= 0) { g.cfVal1 = "5"; }
+                }
+                g.RefreshCfPopupLayer();
+            };
+            form.Add(kindSel);
+
+            // 3) 阈值输入
+            if (DataGridWidget.CfKindNeedsVal1(this.cfKind)) {
+                bool dual = DataGridWidget.CfKindNeedsVal2(this.cfKind);
+                Node valRow = new Node(NodeKind.Row);
+                valRow.Gap = 6;
+
+                Node vIn1 = new Node(NodeKind.Input);
+                vIn1.Size = "sm";
+                vIn1.Clearable = true;
+                vIn1.Placeholder = (this.cfKind == CfRuleKind.Contains || this.cfKind == CfRuleKind.Equals)
+                    ? "输入匹配文本..." : (this.cfKind == CfRuleKind.TopN ? "输入前 N 项数量..." : "输入阈值...");
+                vIn1.Text = this.cfVal1;
+                vIn1.Flex = 1;
+                vIn1.OnChange = (string v) => {
+                    DataGridWidget? g = wref.Target;
+                    if (g != null) { g.cfVal1 = v != null ? v : ""; g.cfError = ""; }
+                };
+                valRow.Add(vIn1);
+
+                if (dual) {
+                    Node tilde = new Node(NodeKind.Muted);
+                    tilde.Text = "~";
+                    valRow.Add(tilde);
+
+                    Node vIn2 = new Node(NodeKind.Input);
+                    vIn2.Size = "sm";
+                    vIn2.Clearable = true;
+                    vIn2.Placeholder = "上限阈值...";
+                    vIn2.Text = this.cfVal2;
+                    vIn2.Flex = 1;
+                    vIn2.OnChange = (string v) => {
+                        DataGridWidget? g = wref.Target;
+                        if (g != null) { g.cfVal2 = v != null ? v : ""; g.cfError = ""; }
+                    };
+                    valRow.Add(vIn2);
+                }
+                form.Add(valRow);
+            }
+
+            // 4) 强调配色选择
+            if (DataGridWidget.CfKindNeedsColor(this.cfKind)) {
+                string[] colorNames = new string[] { "宝石蓝", "翡翠绿", "珊瑚红", "琥珀橙", "紫罗兰" };
+                Node colorSeg = new Node(NodeKind.Segmented);
+                colorSeg.Size = "sm";
+                for (int i = 0; i < colorNames.Length; i = i + 1) { colorSeg.Items.Add(colorNames[i]); }
+                colorSeg.SelectedIndex = this.cfColorIdx >= 0 && this.cfColorIdx < 5 ? this.cfColorIdx : 0;
+                colorSeg.OnSelect = (int idx) => {
+                    DataGridWidget? g = wref.Target;
+                    if (g != null) { g.cfColorIdx = idx; }
+                };
+                form.Add(colorSeg);
+            } else {
+                Node scaleHint = new Node(NodeKind.Muted);
+                scaleHint.Text = "三色热力自动按本列最小值 → 中值 → 最大值映射红→黄→绿渐变。";
+                form.Add(scaleHint);
+            }
+
+            // 5) 加粗开关
+            if (DataGridWidget.CfKindNeedsBold(this.cfKind)) {
+                Node boldCb = new Node(NodeKind.Checkbox);
+                boldCb.Text = "命中单元格文本加粗";
+                boldCb.Checked = this.cfBold;
+                boldCb.OnToggle = (bool on) => {
+                    DataGridWidget? g = wref.Target;
+                    if (g != null) { g.cfBold = on; }
+                };
+                form.Add(boldCb);
+            }
+
+            if (this.cfError != "") {
+                Node errAlert = new Node(NodeKind.Alert);
+                errAlert.Variant = "error";
+                errAlert.Text = this.cfError;
+                form.Add(errAlert);
+            }
+
+            Node sp = new Node(NodeKind.Spacer);
+            sp.Flex = 1;
+            form.Add(sp);
+            root.Add(form);
+
+            Node div = new Node(NodeKind.Divider);
+            root.Add(div);
+
+            Node footer = new Node(NodeKind.Row);
+            footer.Gap = 8;
+            Node cancelBtn = new Node(NodeKind.Button);
+            cancelBtn.Text = "取消";
+            cancelBtn.Flex = 1;
+            cancelBtn.OnClick = () => {
+                DataGridWidget? g = wref.Target;
+                if (g == null) { return; }
+                g.CfPopupOpen = false;
+                g.CloseActivePopupLayer();
+            };
+            footer.Add(cancelBtn);
+
+            Node addBtn = new Node(NodeKind.PrimaryButton);
+            addBtn.Text = "添加规则";
+            addBtn.Flex = 1;
+            addBtn.OnClick = () => {
+                DataGridWidget? g = wref.Target;
+                if (g == null) { return; }
+                if (g.ApplyCfPopupRule()) {
+                    g.CfPopupOpen = false;
+                    g.CloseActivePopupLayer();
+                } else {
+                    g.RefreshCfPopupLayer();
+                }
+            };
+            footer.Add(addBtn);
+            root.Add(footer);
+        } else {
+            // 管理与清除规则页签
+            if (this.cfClearChecked.Count != this.Model.CfRules.Count) { this.SyncCfClearChecks(); }
+            if (this.Model.CfRules.Count == 0) {
+                Node empty = new Node(NodeKind.Empty);
+                empty.Text = "当前暂无条件格式规则";
+                empty.Flex = 1;
+                root.Add(empty);
+            } else {
+                Node scroll = new Node(NodeKind.Scroll);
+                scroll.Flex = 1;
+                scroll.Gap = 4;
+                for (int ri = 0; ri < this.Model.CfRules.Count; ri = ri + 1) {
+                    int ruleIdx = ri;
+                    CfRule r = this.Model.CfRules[ri];
+                    Node cb = new Node(NodeKind.Checkbox);
+                    cb.Text = this.DescribeCfRule(r);
+                    cb.Checked = ruleIdx < this.cfClearChecked.Count && this.cfClearChecked[ruleIdx];
+                    cb.OnToggle = (bool on) => {
+                        DataGridWidget? g = wref.Target;
+                        if (g != null && ruleIdx < g.cfClearChecked.Count) {
+                            g.cfClearChecked[ruleIdx] = on;
+                        }
+                    };
+                    scroll.Add(cb);
+                }
+                root.Add(scroll);
+            }
+
+            Node div = new Node(NodeKind.Divider);
+            root.Add(div);
+
+            Node footer = new Node(NodeKind.Row);
+            footer.Gap = 6;
+
+            Node delSelBtn = new Node(NodeKind.Button);
+            delSelBtn.Size = "sm";
+            delSelBtn.Text = "删除所选";
+            delSelBtn.Flex = 1;
+            delSelBtn.OnClick = () => {
+                DataGridWidget? g = wref.Target;
+                if (g == null) { return; }
+                for (int i = g.cfClearChecked.Count - 1; i >= 0; i = i - 1) {
+                    if (g.cfClearChecked[i]) { g.Model.RemoveCfRuleAt(i); }
+                }
+                g.SyncCfClearChecks();
+                g.RefreshCfPopupLayer();
+            };
+            footer.Add(delSelBtn);
+
+            Node clrAllBtn = new Node(NodeKind.Button);
+            clrAllBtn.Size = "sm";
+            clrAllBtn.Text = "清空全部";
+            clrAllBtn.Flex = 1;
+            clrAllBtn.OnClick = () => {
+                DataGridWidget? g = wref.Target;
+                if (g == null) { return; }
+                g.Model.ClearCfRules("");
+                g.SyncCfClearChecks();
+                g.RefreshCfPopupLayer();
+            };
+            footer.Add(clrAllBtn);
+
+            Node doneBtn = new Node(NodeKind.PrimaryButton);
+            doneBtn.Size = "sm";
+            doneBtn.Text = "完成";
+            doneBtn.OnClick = () => {
+                DataGridWidget? g = wref.Target;
+                if (g == null) { return; }
+                g.CfPopupOpen = false;
+                g.CloseActivePopupLayer();
+            };
+            footer.Add(doneBtn);
+            root.Add(footer);
+        }
+        return root;
+    }
+
+    // ==================== 3. 高级复合筛选构建器（Layer.Window 可拖拽浮窗标准控件树） ====================
+    internal bool TryOpenFilterBuilderLayer() {
+        Window? win = this.HostWindow;
+        if (win == null || win.Closed) { return false; }
+        Node root = this.BuildFilterBuilderNode(win);
+        GridWeakRef wref = new GridWeakRef(this);
+        this.activePopupLayerId = Layer.Window(win, "高级筛选构建器", root, 536, 396, true);
+        LayerEntry? le = win.FindLayerById(this.activePopupLayerId);
+        if (le != null) {
+            le.ShadeClose = true;
+            le.OnCancel = () => {
+                DataGridWidget? g = wref.Target;
+                if (g != null && !g.closingPopupLayer) {
+                    g.activePopupLayerId = 0;
+                    g.FilterBuilderOpen = false;
+                }
+            };
+        }
+        return this.activePopupLayerId > 0;
+    }
+
+    private void RefreshFilterBuilderLayer() {
+        Window? win = this.HostWindow;
+        if (win == null || win.Closed || !this.FilterBuilderOpen || this.activePopupLayerId <= 0) { return; }
+        Node nextRoot = this.BuildFilterBuilderNode(win);
+        Layer.UpdateContent(win, this.activePopupLayerId, nextRoot, 536, 396, false);
+    }
+
+    private static FilterOp FilterOpAt(int idx) {
+        if (idx == 0) { return FilterOp.Contains; }
+        if (idx == 1) { return FilterOp.Equals; }
+        if (idx == 2) { return FilterOp.NotEquals; }
+        if (idx == 3) { return FilterOp.StartsWith; }
+        if (idx == 4) { return FilterOp.EndsWith; }
+        if (idx == 5) { return FilterOp.GreaterThan; }
+        if (idx == 6) { return FilterOp.LessThan; }
+        if (idx == 7) { return FilterOp.GreaterOrEqual; }
+        if (idx == 8) { return FilterOp.LessOrEqual; }
+        if (idx == 9) { return FilterOp.IsEmpty; }
+        return FilterOp.IsNotEmpty;
+    }
+
+    private static int FilterOpIndex(FilterOp op) {
+        if (op == FilterOp.Contains) { return 0; }
+        if (op == FilterOp.Equals) { return 1; }
+        if (op == FilterOp.NotEquals) { return 2; }
+        if (op == FilterOp.StartsWith) { return 3; }
+        if (op == FilterOp.EndsWith) { return 4; }
+        if (op == FilterOp.GreaterThan) { return 5; }
+        if (op == FilterOp.LessThan) { return 6; }
+        if (op == FilterOp.GreaterOrEqual) { return 7; }
+        if (op == FilterOp.LessOrEqual) { return 8; }
+        if (op == FilterOp.IsEmpty) { return 9; }
+        return 10;
+    }
+
+    private Node BuildFilterBuilderNode(Window win) {
+        GridWeakRef wref = new GridWeakRef(this);
+        Node root = new Node(NodeKind.Column);
+        root.Gap = 8;
+
+        Node topRow = new Node(NodeKind.Row);
+        topRow.Gap = 8;
+
+        Node logicSeg = new Node(NodeKind.Segmented);
+        logicSeg.Size = "sm";
+        logicSeg.Items.Add("满足全部条件 (AND)");
+        logicSeg.Items.Add("满足任一条件 (OR)");
+        logicSeg.SelectedIndex = this.fbMatchAll ? 0 : 1;
+        logicSeg.OnSelect = (int idx) => {
+            DataGridWidget? g = wref.Target;
+            if (g != null) { g.fbMatchAll = (idx == 0); }
+        };
+        topRow.Add(logicSeg);
+
+        Node spTop = new Node(NodeKind.Spacer);
+        spTop.Flex = 1;
+        topRow.Add(spTop);
+
+        Node addBtn = new Node(NodeKind.Button);
+        addBtn.Size = "sm";
+        addBtn.Icon = "plus";
+        addBtn.Text = "添加条件";
+        addBtn.Disabled = this.fbRows.Count >= 20;
+        addBtn.OnClick = () => {
+            DataGridWidget? g = wref.Target;
+            if (g == null) { return; }
+            g.AddFilterBuilderCondition();
+            g.RefreshFilterBuilderLayer();
+        };
+        topRow.Add(addBtn);
+        root.Add(topRow);
+
+        if (this.fbRows.Count == 0) {
+            Node empty = new Node(NodeKind.Empty);
+            empty.Text = "暂无筛选条件，点击右上角「添加条件」";
+            empty.Flex = 1;
+            root.Add(empty);
+        } else {
+            Node scroll = new Node(NodeKind.Scroll);
+            scroll.Flex = 1;
+            scroll.Gap = 6;
+            scroll.Padding = 2;
+
+            for (int ri = 0; ri < this.fbRows.Count; ri = ri + 1) {
+                int rowIdx = ri;
+                FilterBuilderRow r = this.fbRows[ri];
+
+                Node row = new Node(NodeKind.Row);
+                row.Gap = 6;
+
+                Node colSel = new Node(NodeKind.Select);
+                colSel.Size = "sm";
+                colSel.Flex = 2;
+                int cSel = 0;
+                for (int ci = 0; ci < this.Model.Columns.Count; ci = ci + 1) {
+                    colSel.Items.Add(this.Model.Columns[ci].Title);
+                    if (this.Model.Columns[ci].Key == r.ColumnKey) { cSel = ci; }
+                }
+                colSel.SelectedIndex = cSel;
+                colSel.OnSelect = (int idx) => {
+                    DataGridWidget? g = wref.Target;
+                    if (g != null && rowIdx < g.fbRows.Count && idx >= 0 && idx < g.Model.Columns.Count) {
+                        g.fbRows[rowIdx].ColumnKey = g.Model.Columns[idx].Key;
+                    }
+                };
+                row.Add(colSel);
+
+                Node opSel = new Node(NodeKind.Select);
+                opSel.Size = "sm";
+                opSel.Flex = 2;
+                for (int oi = 0; oi < 11; oi = oi + 1) {
+                    opSel.Items.Add(DataGridWidget.FilterOpLabel(DataGridWidget.FilterOpAt(oi)));
+                }
+                opSel.SelectedIndex = DataGridWidget.FilterOpIndex(r.Op);
+                opSel.OnSelect = (int idx) => {
+                    DataGridWidget? g = wref.Target;
+                    if (g == null || rowIdx >= g.fbRows.Count) { return; }
+                    FilterOp prevOp = g.fbRows[rowIdx].Op;
+                    FilterOp nextOp = DataGridWidget.FilterOpAt(idx);
+                    g.fbRows[rowIdx].Op = nextOp;
+                    bool wasNoVal = prevOp == FilterOp.IsEmpty || prevOp == FilterOp.IsNotEmpty;
+                    bool nowNoVal = nextOp == FilterOp.IsEmpty || nextOp == FilterOp.IsNotEmpty;
+                    if (wasNoVal != nowNoVal) {
+                        g.RefreshFilterBuilderLayer();
+                    }
+                };
+                row.Add(opSel);
+
+                bool noVal = r.Op == FilterOp.IsEmpty || r.Op == FilterOp.IsNotEmpty;
+                Node valIn = new Node(NodeKind.Input);
+                valIn.Size = "sm";
+                valIn.Flex = 3;
+                valIn.Disabled = noVal;
+                valIn.Clearable = !noVal;
+                valIn.Placeholder = noVal ? "(无需输入值)" : "输入比较值...";
+                valIn.Text = noVal ? "" : r.Value;
+                valIn.OnChange = (string v) => {
+                    DataGridWidget? g = wref.Target;
+                    if (g != null && rowIdx < g.fbRows.Count) {
+                        g.fbRows[rowIdx].Value = v != null ? v : "";
+                    }
+                };
+                row.Add(valIn);
+
+                Node rmBtn = new Node(NodeKind.Button);
+                rmBtn.Size = "sm";
+                rmBtn.Icon = "trash";
+                rmBtn.Variant = "danger";
+                rmBtn.Tooltip = "移除此条件";
+                rmBtn.OnClick = () => {
+                    DataGridWidget? g = wref.Target;
+                    if (g == null || rowIdx >= g.fbRows.Count) { return; }
+                    g.fbRows.RemoveAt(rowIdx);
+                    g.RefreshFilterBuilderLayer();
+                };
+                row.Add(rmBtn);
+
+                scroll.Add(row);
+            }
+            root.Add(scroll);
+        }
+
+        Node div = new Node(NodeKind.Divider);
+        root.Add(div);
+
+        Node footer = new Node(NodeKind.Row);
+        footer.Gap = 8;
+
+        Node clrBtn = new Node(NodeKind.Button);
+        clrBtn.Text = "清空全部条件";
+        clrBtn.OnClick = () => {
+            DataGridWidget? g = wref.Target;
+            if (g == null) { return; }
+            g.fbRows.Clear();
+            g.Model.ColumnFilters.Clear();
+            g.Model.SetFilter(null);
+            g.FilterBuilderOpen = false;
+            g.CloseActivePopupLayer();
+        };
+        footer.Add(clrBtn);
+
+        Node spFtr = new Node(NodeKind.Spacer);
+        spFtr.Flex = 1;
+        footer.Add(spFtr);
+
+        Node cancelBtn = new Node(NodeKind.Button);
+        cancelBtn.Text = "取消";
+        cancelBtn.OnClick = () => {
+            DataGridWidget? g = wref.Target;
+            if (g == null) { return; }
+            g.FilterBuilderOpen = false;
+            g.CloseActivePopupLayer();
+        };
+        footer.Add(cancelBtn);
+
+        Node applyBtn = new Node(NodeKind.PrimaryButton);
+        applyBtn.Text = "应用高级筛选";
+        applyBtn.OnClick = () => {
+            DataGridWidget? g = wref.Target;
+            if (g == null) { return; }
+            g.ApplyFilterBuilder();
+        };
+        footer.Add(applyBtn);
+        root.Add(footer);
+        return root;
+    }
+
+    // ==================== 4. 单元格 Select 下拉选择浮层（Layer.Popover） ====================
+    internal bool TryOpenSelectPopupLayer(int rowIndex, string colKey, int localAnchorX, int localAnchorY, int colWidthPx) {
+        Window? win = this.HostWindow;
+        if (win == null || win.Closed || this.selectPopupOptions.Count == 0) { return false; }
+        int s = win.EffectiveScale();
+        string curVal = (rowIndex >= 0 && rowIndex < this.Model.Rows.Count) ? this.Model.Rows[rowIndex].Get(colKey) : "";
+
+        GridWeakRef wref = new GridWeakRef(this);
+        Node scroll = new Node(NodeKind.Scroll);
+        scroll.Gap = 2;
+        for (int i = 0; i < this.selectPopupOptions.Count; i = i + 1) {
+            string opt = this.selectPopupOptions[i];
+            bool isSel = opt == curVal;
+            Node btn = new Node(isSel ? NodeKind.PrimaryButton : NodeKind.Button);
+            btn.Size = "sm";
+            btn.Text = opt;
+            btn.OnClick = () => {
+                DataGridWidget? g = wref.Target;
+                if (g == null) { return; }
+                g.Model.EditCell(rowIndex, colKey, opt);
+                g.CloseSelectPopup();
+            };
+            scroll.Add(btn);
+        }
+
+        int wDp = (colWidthPx * 100 / (s > 0 ? s : 100));
+        if (wDp < 140) { wDp = 140; }
+        int visCnt = this.selectPopupOptions.Count < 8 ? this.selectPopupOptions.Count : 8;
+        int hDp = visCnt * 30 + 16;
+        int rowH = this.S(this.RowHeight, s);
+
+        this.activePopupLayerId = Layer.Popover(win, this.HostX + localAnchorX, this.HostY + localAnchorY, scroll, wDp, hDp, rowH, () => {
+            DataGridWidget? g = wref.Target;
+            if (g != null && !g.closingPopupLayer) {
+                g.activePopupLayerId = 0;
+                g.SelectPopupOpen = false;
+            }
+        }, 6);
+        return this.activePopupLayerId > 0;
+    }
+
+    // ==================== 5. 选区 / 列快捷可视化图表浮层（还原原版 ChartBar 选区图表） ====================
+    public bool OpenSelectionChartPopup(string targetColKey = "") {
+        Window? win = this.HostWindow;
+        if (win == null || win.Closed || this.Model.Columns.Count == 0) { return false; }
+
+        // 自动定位目标数值列与标签列
+        GridColumn? valCol = targetColKey != "" ? this.Model.GetColumn(targetColKey) : null;
+        if (valCol == null || !ColumnFilter.IsNumericColumn(valCol)) {
+            if (this.Model.ActiveRange.IsValid()) {
+                int cIdx = this.Model.ActiveRange.MinCol();
+                if (cIdx >= 0 && cIdx < this.Model.Columns.Count && ColumnFilter.IsNumericColumn(this.Model.Columns[cIdx])) {
+                    valCol = this.Model.Columns[cIdx];
+                }
+            }
+        }
+        if (valCol == null || !ColumnFilter.IsNumericColumn(valCol)) {
+            for (int i = 0; i < this.Model.Columns.Count; i = i + 1) {
+                if (this.Model.Columns[i].Visible && ColumnFilter.IsNumericColumn(this.Model.Columns[i])) {
+                    valCol = this.Model.Columns[i];
+                    break;
+                }
+            }
+        }
+        if (valCol == null) {
+            Layer.Toast(win, "当前表格没有可用于绘制图表的数值列");
+            return false;
+        }
+
+        GridColumn? lblCol = null;
+        for (int i = 0; i < this.Model.Columns.Count; i = i + 1) {
+            if (this.Model.Columns[i].Visible && this.Model.Columns[i].Key != valCol.Key) {
+                lblCol = this.Model.Columns[i];
+                break;
+            }
+        }
+
+        int rStart = 0;
+        int rEnd = this.Model.VisibleIndices.Count - 1;
+        if (this.Model.ActiveRange.IsValid() && (this.Model.ActiveRange.MaxRow() - this.Model.ActiveRange.MinRow()) >= 1) {
+            rStart = this.Model.ActiveRange.MinRow();
+            rEnd = this.Model.ActiveRange.MaxRow();
+        }
+        if (rStart < 0) { rStart = 0; }
+        if (rEnd >= this.Model.VisibleIndices.Count) { rEnd = this.Model.VisibleIndices.Count - 1; }
+
+        List<string> labels = new List<string>();
+        List<double> nums = new List<double>();
+        double minV = 0.0;
+        double maxV = 0.0;
+        double sumV = 0.0;
+        for (int vr = rStart; vr <= rEnd && nums.Count < 50; vr = vr + 1) {
+            int rIdx = this.Model.VisibleIndices[vr];
+            string raw = this.Model.EvaluateCell(rIdx, valCol);
+            double nv = 0.0;
+            if (ColumnFilter.TryParseCellNumber(raw, out nv)) {
+                string name = lblCol != null ? GridRow.FormatCell(this.Model.EvaluateCell(rIdx, lblCol), lblCol) : ("#" + (vr + 1).ToString());
+                if (name.Length == 0) { name = "#" + (vr + 1).ToString(); }
+                if (nums.Count == 0) { minV = nv; maxV = nv; }
+                else {
+                    if (nv < minV) { minV = nv; }
+                    if (nv > maxV) { maxV = nv; }
+                }
+                sumV = sumV + nv;
+                labels.Add(name);
+                nums.Add(nv);
+            }
+        }
+
+        Node root = new Node(NodeKind.Column);
+        root.Gap = 10;
+
+        if (nums.Count == 0) {
+            Node empty = new Node(NodeKind.Empty);
+            empty.Text = "所选范围内暂无有效数值数据";
+            empty.Flex = 1;
+            root.Add(empty);
+        } else {
+            double avgV = sumV / (double)nums.Count;
+            Node statRow = new Node(NodeKind.Row);
+            statRow.Gap = 8;
+
+            string[] sTitles = new string[] { "样本数", "求和", "均值", "最大" };
+            string[] sValues = new string[] {
+                nums.Count.ToString(),
+                GridRow.FormatSummary(sumV, valCol),
+                GridRow.FormatSummary(avgV, valCol),
+                GridRow.FormatSummary(maxV, valCol)
+            };
+            for (int si = 0; si < 4; si = si + 1) {
+                Node card = new Node(NodeKind.Card);
+                card.Padding = 8;
+                card.Gap = 2;
+                card.Flex = 1;
+                Node stLbl = new Node(NodeKind.Muted);
+                stLbl.Text = sTitles[si];
+                Node stVal = new Node(NodeKind.Heading);
+                stVal.Size = "sm";
+                stVal.Text = sValues[si];
+                card.Add(stLbl);
+                card.Add(stVal);
+                statRow.Add(card);
+            }
+            root.Add(statRow);
+
+            Node scroll = new Node(NodeKind.Scroll);
+            scroll.Flex = 1;
+            scroll.Gap = 6;
+            scroll.Padding = 2;
+
+            double absMax = Math.Abs(maxV) > Math.Abs(minV) ? Math.Abs(maxV) : Math.Abs(minV);
+            if (absMax < 1e-6) { absMax = 1.0; }
+            for (int i = 0; i < nums.Count; i = i + 1) {
+                Node itemCol = new Node(NodeKind.Column);
+                itemCol.Gap = 2;
+
+                Node lineTop = new Node(NodeKind.Row);
+                Node nm = new Node(NodeKind.Text);
+                nm.Text = labels[i];
+                nm.Flex = 1;
+                Node vl = new Node(NodeKind.Muted);
+                vl.Text = GridRow.FormatCell(GridFormula.FormatNum(nums[i]), valCol);
+                lineTop.Add(nm);
+                lineTop.Add(vl);
+                itemCol.Add(lineTop);
+
+                Node bar = new Node(NodeKind.Progress);
+                int pct = (int)(Math.Abs(nums[i]) * 100.0 / absMax + 0.5);
+                if (pct < 2 && nums[i] != 0.0) { pct = 2; }
+                if (pct > 100) { pct = 100; }
+                bar.Value = pct;
+                itemCol.Add(bar);
+
+                scroll.Add(itemCol);
+            }
+            root.Add(scroll);
+        }
+
+        if (this.ActiveChartLayerId > 0 && Layer.IsOpen(win, this.ActiveChartLayerId)) {
+            Layer.Close(win, this.ActiveChartLayerId);
+        }
+        this.ActiveChartLayerId = Layer.Window(win, "快捷数据图表 · " + valCol.Title, root, 460, 380, false);
+        return this.ActiveChartLayerId > 0;
+    }
+
+    // ==================== 6. 行列转置视图一键切换与还原 ====================
+    public void ToggleTransposeView() {
+        GridModel? saved = this.preTransposeModel;
+        if (this.IsTransposedView && saved != null) {
+            this.Model = saved;
+            this.preTransposeModel = null;
+            this.IsTransposedView = false;
+        } else {
+            this.preTransposeModel = this.Model;
+            GridModel trans = this.Model.Transpose();
+            trans.ShowSummaryFooter = false;
+            trans.Refresh();
+            this.Model = trans;
+            this.IsTransposedView = true;
+        }
+        this.ScrollX = 0;
+        this.ScrollY = 0;
+        this.cachedModelVersion = -1;
+        this.cachedStatsVersion = -1;
+    }
+}

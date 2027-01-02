@@ -1,0 +1,385 @@
+using System;
+using System.Collections.Generic;
+using Zan.Gui;
+using Zan.Gui.Core;
+using Zan.Gui.Native;
+using Zan.Gui.Overlay;
+using Zan.Gui.Render;
+using Zan.Gui.DataTable.Engine;
+using Zan.Gui.DataTable.View;
+
+namespace Zan.Gui.Tests;
+
+internal class OrderItemEntity {
+    public string Id;
+    public string Title;
+    public string Amount;
+    public string Stage;
+    public string DateStr;
+
+    public OrderItemEntity(string id, string title, string amount, string stage, string dt) {
+        this.Id = id;
+        this.Title = title;
+        this.Amount = amount;
+        this.Stage = stage;
+        this.DateStr = dt;
+    }
+}
+
+public static class DataGridLayerIntegrationTest {
+    private static Node? FindFirstKind(Node? root, NodeKind kind) {
+        if (root == null) { return null; }
+        if (root.Kind == kind) { return root; }
+        List<Node>? ch = root.RawChildren;
+        if (ch != null) {
+            for (int i = 0; i < ch.Count; i = i + 1) {
+                Node? found = DataGridLayerIntegrationTest.FindFirstKind(ch[i], kind);
+                if (found != null) { return found; }
+            }
+        }
+        return null;
+    }
+
+    private static Node? FindButtonWithText(Node? root, string needle) {
+        if (root == null) { return null; }
+        if ((root.Kind == NodeKind.Button || root.Kind == NodeKind.PrimaryButton || root.Kind == NodeKind.Link)
+            && root.Text != null && root.Text.Contains(needle)) {
+            return root;
+        }
+        List<Node>? ch = root.RawChildren;
+        if (ch != null) {
+            for (int i = 0; i < ch.Count; i = i + 1) {
+                Node? found = DataGridLayerIntegrationTest.FindButtonWithText(ch[i], needle);
+                if (found != null) { return found; }
+            }
+        }
+        return null;
+    }
+
+    public static int Main() {
+        // 1. 强类型泛型实体绑定 DataGrid.BindRows<T> + 超 200 去重值验证（250 行）
+        GridModel model = new GridModel();
+        GridColumn cTitle = new GridColumn("title", "商品标题", ColumnType.Text, 160);
+        GridColumn cAmount = new GridColumn("amount", "销售额", ColumnType.Number, 120);
+        cAmount.Editable = true;
+        GridColumn cStage = new GridColumn("stage", "状态", ColumnType.Select, 110);
+        cStage.Editable = true;
+        cStage.SelectOptions.Add("草稿");
+        cStage.SelectOptions.Add("已上架");
+        cStage.SelectOptions.Add("已售罄");
+        GridColumn cDate = new GridColumn("dt", "上架日期", ColumnType.Date, 120);
+        model.AddColumn(cTitle).AddColumn(cAmount).AddColumn(cStage).AddColumn(cDate);
+
+        List<OrderItemEntity> entities = new List<OrderItemEntity>();
+        for (int i = 0; i < 248; i = i + 1) {
+            string day = (i % 28 + 1) < 10 ? ("0" + (i % 28 + 1).ToString()) : (i % 28 + 1).ToString();
+            entities.Add(new OrderItemEntity(
+                "r" + i.ToString(),
+                "Item" + i.ToString(),
+                ((i + 1) * 10).ToString(),
+                (i % 2 == 0) ? "已上架" : "草稿",
+                "2026-11-" + day
+            ));
+        }
+        // 混入 2 行非数值状态文本，用于验证数值列“同时包含本列其他值 (IncludedStates)”
+        entities.Add(new OrderItemEntity("r248", "ItemPending", "待核算", "草稿", "2026-12-10"));
+        entities.Add(new OrderItemEntity("r249", "ItemArchived", "已封账", "已售罄", "2026-12-20"));
+
+        DataGrid table = new DataGrid(model);
+        table.BindRows<OrderItemEntity>(entities, (OrderItemEntity item, int idx) => {
+            return new GridRow(item.Id)
+                .Set("title", item.Title)
+                .Set("amount", item.Amount)
+                .Set("stage", item.Stage)
+                .Set("dt", item.DateStr);
+        });
+        if (model.Rows.Count != 250 || model.VisibleIndices.Count != 250) {
+            Console.WriteLine("FAIL BindRows<T> count=" + model.Rows.Count.ToString());
+            return 1;
+        }
+
+        // 主从明细 Mode 2 子表渲染（验证真子表表头/列分隔线/裁剪栈平衡）
+        model.DetailProvider = (GridRow parentRow) => {
+            GridModel sub = new GridModel();
+            sub.AddColumn(new GridColumn("sku", "SKU", ColumnType.Text, 100));
+            sub.AddColumn(new GridColumn("qty", "库存", ColumnType.Number, 80));
+            sub.AddColumn(new GridColumn("wh", "仓库", ColumnType.Text, 90));
+            sub.AddRow(new GridRow("s1").Set("sku", parentRow.Id + "-A").Set("qty", "35").Set("wh", "华东仓"));
+            sub.AddRow(new GridRow("s2").Set("sku", parentRow.Id + "-B").Set("qty", "12").Set("wh", "华南仓"));
+            sub.Refresh();
+            return RowDetailModel.FromChildGrid("SKU 库存明细", sub);
+        };
+        model.ToggleDetailExpand(0);
+
+        // 注册自定义表头扩展页签 GridHeaderTab
+        int customTabBuilds = 0;
+        table.View.AddCustomHeaderTab(new GridHeaderTab("quick_tag", "快捷标签", (GridModel gm, string colKey, Action closePopup) => {
+            customTabBuilds = customTabBuilds + 1;
+            Node box = new Node(NodeKind.Column);
+            Node btn = new Node(NodeKind.PrimaryButton);
+            btn.Text = "仅看Item24";
+            btn.OnClick = () => {
+                ColumnFilter cf = new ColumnFilter();
+                cf.TextMode = 3;
+                cf.TextQuery = "Item24";
+                gm.SetRichColumnFilter(colKey, cf);
+                closePopup();
+            };
+            box.Add(btn);
+            return box;
+        }, "title"));
+
+        // 挂载到真实 Window，验证 HostWindow / HostX / HostY 自动注入与 Layer.Popover 托管
+        Window win = new Window();
+        win.Show = false;
+        win.CustomTitleBar = false;
+        win.Width = 760;
+        win.Height = 460;
+        win.Scale = 100;
+
+        Node page = new Node(NodeKind.Column);
+        page.Padding = 12;
+        table.Flex = 1;
+        page.Add(table);
+        win.SetRoot(page);
+        win.SyncAndPublish();
+        int baseDynSlots = win.DynamicSlots.Count;
+
+        page.Layout(0, 0, 760, 460, 100);
+        FramePacket basePkt = FrameBuilder.Build(page, 760, 460, 100, win.Theme, win.FocusedSlot, 0);
+        if (table.View.HostWindow != win || basePkt.Cmds.Count < 40) {
+            Console.WriteLine("FAIL HostWindow sync or initial child-grid paint");
+            return 1;
+        }
+
+        // 2. 打开表头筛选弹层 -> 验证走 LayerKind.Popover、PaintOverlay 不重复自绘、搜索框自动获焦且未因 OnBlur 自关
+        table.View.OpenFilterPopup("title", 80, 36);
+        if (!table.View.FilterPopupOpen || win.ActiveLayers.Count != 1 || win.ActiveLayers[0].Kind != LayerKind.Popover) {
+            Console.WriteLine("FAIL FilterPopup did not open as LayerKind.Popover");
+            return 1;
+        }
+        if (win.FocusedSlot <= 0) {
+            Console.WriteLine("FAIL FilterPopup search Input did not auto-focus");
+            return 1;
+        }
+        List<DrawCmd> ovCmds = new List<DrawCmd>();
+        table.View.PaintOverlay(new PaintContext(ovCmds), win.Theme, table.X, table.Y, table.W, table.H, 100);
+        if (ovCmds.Count != 0) {
+            Console.WriteLine("FAIL PaintOverlay still drew legacy popup while Layer active: cmds=" + ovCmds.Count.ToString());
+            return 1;
+        }
+
+        // 验证底部近边自动向上翻转（anchorY = 410 靠近 460 窗口底边，Popover 顶边必须翻到表头上方 <= 410 - 36）
+        table.View.CloseFilterPopup();
+        table.View.OpenFilterPopup("title", 80, 400);
+        FramePacket flipPkt = FrameBuilder.Build(page, 760, 460, 100, win.Theme, win.FocusedSlot, 0);
+        PaintContext flipCtx = new PaintContext(flipPkt.Cmds);
+        Layer.EmitAll(win, win.ActiveLayers, flipCtx, flipPkt.Hits, flipPkt, win.Theme, 100, -1);
+        Node? popContent = win.ActiveLayers[0].Content;
+        if (popContent == null || popContent.Y >= (table.Y + 400 - 36)) {
+            Console.WriteLine("FAIL Popover did not flip upward near window bottom: popY=" + (popContent != null ? popContent.Y.ToString() : "-1"));
+            return 1;
+        }
+
+        // 验证超 200 候选值分页导航（250 个值 -> 4 页，存在“下一页 ▶”按钮）+ 搜索框直接键入过滤 + 自定义扩展页签
+        Node? nextBtn = DataGridLayerIntegrationTest.FindButtonWithText(popContent, "下一页");
+        if (nextBtn == null) {
+            Console.WriteLine("FAIL >200 distinct values pagination bar missing");
+            return 1;
+        }
+        win.HandleTextInput("Item240");
+        Node? searchNode = DataGridLayerIntegrationTest.FindFirstKind(win.ActiveLayers[0].Content, NodeKind.Input);
+        if (searchNode == null || searchNode.Text != "Item240") {
+            Console.WriteLine("FAIL real Input typing inside FilterPopup Layer");
+            return 1;
+        }
+
+        // 切到 Tab 1（文本页签）验证实时筛选 Live-filter
+        Node? tabSeg = DataGridLayerIntegrationTest.FindFirstKind(win.ActiveLayers[0].Content, NodeKind.Segmented);
+        if (tabSeg == null || tabSeg.Items.Count != 5 || tabSeg.OnSelect == null) {
+            Console.WriteLine("FAIL FilterPopup Segmented tabs (4 built-in + 1 custom)");
+            return 1;
+        }
+        tabSeg.OnSelect!(1); // 文本页签（自动聚焦输入）
+        win.HandleTextInput("Item24");
+        // Item24, Item240..Item247 = 9 行，无需点确定即实时生效
+        if (model.VisibleIndices.Count != 9) {
+            Console.WriteLine("FAIL Tab 1 live-filter as you type: vis=" + model.VisibleIndices.Count.ToString());
+            return 1;
+        }
+        // 切到第 5 个页签（自定义扩展页签 GridHeaderTab）并触发内部按钮
+        tabSeg = DataGridLayerIntegrationTest.FindFirstKind(win.ActiveLayers[0].Content, NodeKind.Segmented);
+        tabSeg!.OnSelect!(4);
+        if (customTabBuilds <= 0) {
+            Console.WriteLine("FAIL CustomHeaderTab builder was not invoked");
+            return 1;
+        }
+        Node? customBtn = DataGridLayerIntegrationTest.FindButtonWithText(win.ActiveLayers[0].Content, "仅看Item24");
+        if (customBtn == null || customBtn.OnClick == null) {
+            Console.WriteLine("FAIL CustomHeaderTab button missing");
+            return 1;
+        }
+        customBtn.OnClick!();
+        if (table.View.FilterPopupOpen || win.ActiveLayers.Count != 0 || model.VisibleIndices.Count != 9) {
+            Console.WriteLine("FAIL CustomHeaderTab action & close");
+            return 1;
+        }
+        model.ClearAllFilters();
+
+        // 3. 数值列双拇指区间滑块 Slider + “同时包含本列其他值 (IncludedStates)”
+        table.View.OpenFilterPopup("amount", 200, 36);
+        Node? amtSeg = DataGridLayerIntegrationTest.FindFirstKind(win.ActiveLayers[0].Content, NodeKind.Segmented);
+        amtSeg!.OnSelect!(3); // 切到“数值”页签
+        Node? rngSlider = DataGridLayerIntegrationTest.FindFirstKind(win.ActiveLayers[0].Content, NodeKind.Slider);
+        if (rngSlider == null || !rngSlider.MultiSelect || rngSlider.OnChange == null) {
+            Console.WriteLine("FAIL numeric range dual-thumb Slider missing");
+            return 1;
+        }
+        // 将滑块设为极窄区间 [10..50]（对应 5 行：10, 20, 30, 40, 50）
+        rngSlider.Value = 0;
+        rngSlider.Value2 = 16; // ~ 10 + 2470 * 0.016 = 50
+        rngSlider.OnChange!("0,16");
+
+        // 进入二级页“同时包含其他值 ▸”，勾选“待核算”（保留“待核算”，排除“已封账”）
+        Node? otherBtn = DataGridLayerIntegrationTest.FindButtonWithText(win.ActiveLayers[0].Content, "同时包含其他值");
+        if (otherBtn == null || otherBtn.OnClick == null) {
+            Console.WriteLine("FAIL IncludedStates entry button missing");
+            return 1;
+        }
+        otherBtn.OnClick!();
+        Node? pendingCb = null;
+        Node? curRoot = win.ActiveLayers[0].Content;
+        Node? scrNode = DataGridLayerIntegrationTest.FindFirstKind(curRoot, NodeKind.Scroll);
+        List<Node>? scrCh = scrNode != null ? scrNode.RawChildren : null;
+        if (scrCh != null) {
+            for (int ci = 0; ci < scrCh.Count; ci = ci + 1) {
+                if (scrCh[ci].Text == "待核算") { pendingCb = scrCh[ci]; }
+            }
+        }
+        if (pendingCb == null || pendingCb.OnToggle == null) {
+            Console.WriteLine("FAIL detected non-numeric state '待核算' checkbox missing");
+            return 1;
+        }
+        pendingCb.Checked = true;
+        pendingCb.OnToggle!(true);
+
+        Node? applyBtn = DataGridLayerIntegrationTest.FindButtonWithText(win.ActiveLayers[0].Content, "确定应用");
+        applyBtn!.OnClick!();
+        // 验证“待核算”被保留，而“已封账”被排除
+        bool sawPending = false;
+        bool sawArchived = false;
+        for (int vi = 0; vi < model.VisibleIndices.Count; vi = vi + 1) {
+            string aVal = model.Rows[model.VisibleIndices[vi]].Get("amount");
+            if (aVal == "待核算") { sawPending = true; }
+            if (aVal == "已封账") { sawArchived = true; }
+        }
+        if (!sawPending || sawArchived || model.VisibleIndices.Count < 5 || model.VisibleIndices.Count > 8) {
+            Console.WriteLine("FAIL Slider + IncludedStates filter result: vis=" + model.VisibleIndices.Count.ToString()
+                + " pending=" + sawPending.ToString() + " archived=" + sawArchived.ToString());
+            return 1;
+        }
+        model.ClearAllFilters();
+
+        // 4. 日期列内嵌 Calendar 选择器
+        table.View.OpenFilterPopup("dt", 420, 36);
+        Node? dtSeg = DataGridLayerIntegrationTest.FindFirstKind(win.ActiveLayers[0].Content, NodeKind.Segmented);
+        dtSeg!.OnSelect!(3); // 切到“日期”页签
+        // 点击起始日历图标按钮进入子页 4
+        Node? calEntryBtn = null;
+        List<Node> allStack = new List<Node>();
+        allStack.Add(win.ActiveLayers[0].Content!);
+        while (allStack.Count > 0) {
+            Node cur = allStack[allStack.Count - 1];
+            allStack.RemoveAt(allStack.Count - 1);
+            if (cur.Kind == NodeKind.Button && cur.Tooltip == "日历选择起始日期") { calEntryBtn = cur; break; }
+            List<Node>? curCh = cur.RawChildren;
+            if (curCh != null) {
+                for (int k = 0; k < curCh.Count; k = k + 1) { allStack.Add(curCh[k]); }
+            }
+        }
+        if (calEntryBtn == null || calEntryBtn.OnClick == null) {
+            Console.WriteLine("FAIL date calendar entry button missing");
+            return 1;
+        }
+        calEntryBtn.OnClick!();
+        Node? calNode = DataGridLayerIntegrationTest.FindFirstKind(win.ActiveLayers[0].Content, NodeKind.Calendar);
+        if (calNode == null || calNode.OnChange == null) {
+            Console.WriteLine("FAIL embedded NodeKind.Calendar missing");
+            return 1;
+        }
+        calNode.OnChange!("2026-12-01");
+        Node? dtApply = DataGridLayerIntegrationTest.FindButtonWithText(win.ActiveLayers[0].Content, "确定应用");
+        dtApply!.OnClick!();
+        if (model.VisibleIndices.Count != 2) {
+            Console.WriteLine("FAIL Calendar date range filter: expected 2 Dec rows, got " + model.VisibleIndices.Count.ToString());
+            return 1;
+        }
+        model.ClearAllFilters();
+
+        // 5. 列管理器 / 条件格式 / 高级筛选构建器 / 单元格下拉 选择器全套 Layer 互斥、Esc 关闭与 DynamicSlots 零膨胀
+        table.View.OpenColumnChooser();
+        if (!table.View.ColumnChooserOpen || win.ActiveLayers.Count != 1 || win.ActiveLayers[0].Kind != LayerKind.Popover) {
+            Console.WriteLine("FAIL ColumnChooser Layer.Popover");
+            return 1;
+        }
+        table.View.OpenCfPopup("amount", 120, 60, 0);
+        if (table.View.ColumnChooserOpen || !table.View.CfPopupOpen || win.ActiveLayers.Count != 1) {
+            Console.WriteLine("FAIL CfPopup mutual exclusion");
+            return 1;
+        }
+        table.View.OpenFilterBuilder();
+        if (table.View.CfPopupOpen || !table.View.FilterBuilderOpen || win.ActiveLayers.Count != 1 || win.ActiveLayers[0].Kind != LayerKind.Window) {
+            Console.WriteLine("FAIL FilterBuilder Layer.Window");
+            return 1;
+        }
+        win.HandleKeyDown(NativeEvent.KeyEsc, 0);
+        if (table.View.FilterBuilderOpen || win.ActiveLayers.Count != 0) {
+            Console.WriteLine("FAIL Esc did not dismiss FilterBuilder Layer and sync state");
+            return 1;
+        }
+        table.View.OpenSelectPopup(0, "stage", 300, 80, 110);
+        if (!table.View.SelectPopupOpen || win.ActiveLayers.Count != 1) {
+            Console.WriteLine("FAIL SelectPopup Layer.Popover");
+            return 1;
+        }
+        Node? selOptBtn = DataGridLayerIntegrationTest.FindButtonWithText(win.ActiveLayers[0].Content, "已售罄");
+        if (selOptBtn == null || selOptBtn.OnClick == null) {
+            Console.WriteLine("FAIL SelectPopup option button missing");
+            return 1;
+        }
+        selOptBtn.OnClick!();
+        if (table.View.SelectPopupOpen || win.ActiveLayers.Count != 0 || model.Rows[0].Get("stage") != "已售罄") {
+            Console.WriteLine("FAIL SelectPopup option commit");
+            return 1;
+        }
+
+        // 6. 选区快捷图表浮窗 OpenSelectionChartPopup + 行列转置一键切换与还原 ToggleTransposeView
+        model.SetCellRange(0, 1, 9, 1);
+        if (!table.View.OpenSelectionChartPopup("amount") || win.ActiveLayers.Count != 1 || win.ActiveLayers[0].Kind != LayerKind.Window) {
+            Console.WriteLine("FAIL OpenSelectionChartPopup Layer.Window");
+            return 1;
+        }
+        Layer.CloseAll(win);
+
+        table.View.ToggleTransposeView();
+        if (!table.View.IsTransposedView || table.View.Model.Rows.Count != 4) {
+            Console.WriteLine("FAIL ToggleTransposeView enter: rows=" + table.View.Model.Rows.Count.ToString());
+            return 1;
+        }
+        table.View.ToggleTransposeView();
+        if (table.View.IsTransposedView || table.View.Model != model || table.View.Model.Rows.Count != 250) {
+            Console.WriteLine("FAIL ToggleTransposeView restore");
+            return 1;
+        }
+
+        // 验证反复开关全部 Layer 后 DynamicSlots 完全回收、零残留
+        if (win.DynamicSlots.Count != baseDynSlots) {
+            Console.WriteLine("FAIL DynamicSlots leaked: base=" + baseDynSlots.ToString() + " cur=" + win.DynamicSlots.Count.ToString());
+            return 1;
+        }
+
+        win.ReleaseTree();
+        Console.WriteLine("PASS DataGridLayerIntegrationTest (Popover/Window layers, upward flip, 250-value paging, live text, range Slider, IncludedStates, Calendar, CustomHeaderTab, Chart, Transpose, ChildGrid, 0 slot/ARC leaks)");
+        return 0;
+    }
+}
