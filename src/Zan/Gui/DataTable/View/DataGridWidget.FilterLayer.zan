@@ -152,24 +152,18 @@ public partial class DataGridWidget {
         }
     }
 
+    private const int FilterPopupUnifiedHeightDp = 404;
+
     private void ComputeFilterLayerSize(GridColumn? col, List<GridHeaderTab> customTabs, out int widthDp, out int heightDp) {
         widthDp = 356;
+        heightDp = DataGridWidget.FilterPopupUnifiedHeightDp;
         bool showBuiltIn = (col == null || col.Filterable || customTabs.Count == 0);
         int builtInCount = showBuiltIn ? 4 : 0;
         if (this.filterPopupTab >= builtInCount && (this.filterPopupTab - builtInCount) < customTabs.Count) {
             GridHeaderTab ct = customTabs[this.filterPopupTab - builtInCount];
             if (ct.PrefWidth > widthDp) { widthDp = ct.PrefWidth; }
-            heightDp = ct.PrefHeight > 0 ? ct.PrefHeight : 360;
-            return;
+            if (ct.PrefHeight > 0) { heightDp = ct.PrefHeight; }
         }
-        if (this.filterPopupTab == 0) { heightDp = 402; return; }
-        if (this.filterPopupTab == 1) { heightDp = 298; return; }
-        if (this.filterPopupTab == 2) { heightDp = 372; return; }
-        if (this.filterRulePage == 4 || this.filterRulePage == 5) { heightDp = 404; return; }
-        if (this.filterRulePage == 3) { heightDp = 348; return; }
-        if (this.filterRulePage == 2) { heightDp = 368; return; }
-        if (this.filterRulePage == 1) { heightDp = 364; return; }
-        heightDp = 354;
     }
 
     internal bool TryOpenFilterPopupLayer(string colKey, int localAnchorX, int localAnchorY) {
