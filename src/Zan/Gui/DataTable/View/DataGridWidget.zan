@@ -781,6 +781,20 @@ public partial class DataGridWidget : CustomWidget {
     }
 
     public override void OnMouseUp(int localX, int localY, int widthPx, int heightPx, int button, int modifiers) {
+        if (this.HasActiveLayerPopup()) {
+            this.isDraggingVScroll = false;
+            this.isDraggingHScroll = false;
+            this.isResizingCol = false;
+            this.resizeColKey = "";
+            this.isDraggingCol = false;
+            this.dragColFromIdx = -1;
+            this.pendingSortColKey = "";
+            this.isDraggingFill = false;
+            this.isSelectingRange = false;
+            this.rowSelDragAdditive = false;
+            this.rowSelDragLastRow = -1;
+            return;
+        }
         int s = this.lastScale > 0 ? this.lastScale : 100;
         if (this.isDraggingVScroll) { this.isDraggingVScroll = false; return; }
         if (this.isDraggingHScroll) { this.isDraggingHScroll = false; return; }

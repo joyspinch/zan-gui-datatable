@@ -62,9 +62,25 @@ public partial class DataGridWidget {
         }
     }
 
-    internal bool HasActiveLayerPopup() {
+    internal void SyncLayerPopupFlags() {
+        if (this.activePopupLayerId <= 0 || this.closingPopupLayer) { return; }
         Window? w = this.HostWindow;
-        return w != null && this.activePopupLayerId > 0 && Layer.IsOpen(w, this.activePopupLayerId);
+        if (w == null || w.Closed || !Layer.IsOpen(w, this.activePopupLayerId)) {
+            this.activePopupLayerId = 0;
+            this.FilterPopupOpen = false;
+            this.FilterPopupColKey = "";
+            this.filterPopupSearch = "";
+            this.filterPopupHoverIdx = -1;
+            this.ColumnChooserOpen = false;
+            this.CfPopupOpen = false;
+            this.FilterBuilderOpen = false;
+            this.SelectPopupOpen = false;
+        }
+    }
+
+    internal bool HasActiveLayerPopup() {
+        this.SyncLayerPopupFlags();
+        return this.activePopupLayerId > 0;
     }
 
     internal void CloseActivePopupLayer() {
@@ -146,13 +162,13 @@ public partial class DataGridWidget {
             return;
         }
         if (this.filterPopupTab == 0) { heightDp = 402; return; }
-        if (this.filterPopupTab == 1) { heightDp = 266; return; }
-        if (this.filterPopupTab == 2) { heightDp = 368; return; }
-        if (this.filterRulePage == 4 || this.filterRulePage == 5) { heightDp = 398; return; }
-        if (this.filterRulePage == 3) { heightDp = 340; return; }
-        if (this.filterRulePage == 2) { heightDp = 360; return; }
-        if (this.filterRulePage == 1) { heightDp = 352; return; }
-        heightDp = 344;
+        if (this.filterPopupTab == 1) { heightDp = 298; return; }
+        if (this.filterPopupTab == 2) { heightDp = 372; return; }
+        if (this.filterRulePage == 4 || this.filterRulePage == 5) { heightDp = 404; return; }
+        if (this.filterRulePage == 3) { heightDp = 348; return; }
+        if (this.filterRulePage == 2) { heightDp = 368; return; }
+        if (this.filterRulePage == 1) { heightDp = 364; return; }
+        heightDp = 354;
     }
 
     internal bool TryOpenFilterPopupLayer(string colKey, int localAnchorX, int localAnchorY) {
@@ -567,6 +583,12 @@ public partial class DataGridWidget {
         body.Flex = 1;
         body.Gap = 10;
 
+        Node queryIn = new Node(NodeKind.Input);
+        queryIn.Size = "sm";
+        queryIn.Clearable = true;
+        queryIn.Placeholder = "输入筛选文本（实时生效）...";
+        queryIn.Text = this.filterDraft.TextQuery;
+
         Node modeSeg = new Node(NodeKind.Segmented);
         modeSeg.Size = "sm";
         modeSeg.Items.Add("包含");
@@ -579,13 +601,12 @@ public partial class DataGridWidget {
             if (g == null) { return; }
             g.filterDraft.TextMode = idx + 1;
             if (g.filterDraft.TextQuery.Length > 0) { g.LiveApplyDraftToModel(); }
+            Window? hw = g.HostWindow;
+            if (hw != null && !hw.Closed && queryIn.SlotId >= 0) {
+                Layer.FocusNode(hw, queryIn);
+            }
         };
         body.Add(modeSeg);
-
-        Node queryIn = new Node(NodeKind.Input);
-        queryIn.Clearable = true;
-        queryIn.Placeholder = "输入筛选文本（实时生效）...";
-        queryIn.Text = this.filterDraft.TextQuery;
         queryIn.OnChange = (string val) => {
             DataGridWidget? g = wref.Target;
             if (g == null) { return; }
